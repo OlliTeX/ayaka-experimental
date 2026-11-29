@@ -1,5 +1,6 @@
 import _ from 'lodash'
 import Path from 'node:path'
+import resolveCompileImageName from '../../util/compileImageName.mjs'
 let ProjectEditorHandler
 
 export default ProjectEditorHandler = {
@@ -13,6 +14,10 @@ export default ProjectEditorHandler = {
     isRestrictedUser,
     accessRequestData = {}
   ) {
+    // A stale stored image (no longer offered by the deployment) is
+    // presented as the deployment default, so the compile settings match
+    // what the project actually compiles with (see resolveCompileImageName).
+    const imageName = resolveCompileImageName(project.imageName)
     const result = {
       _id: project._id,
       name: project.name,
@@ -33,10 +38,7 @@ export default ProjectEditorHandler = {
       languageToolLanguage: project.languageToolLanguage,
       png2pdf: project.png2pdf,
       deletedByExternalDataSource: project.deletedByExternalDataSource || false,
-      imageName:
-        project.imageName != null
-          ? Path.basename(project.imageName)
-          : undefined,
+      imageName: imageName != null ? Path.basename(imageName) : undefined,
     }
 
     if (isRestrictedUser) {
