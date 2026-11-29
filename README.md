@@ -79,6 +79,51 @@ Last but not least, Ayakaleaf Pro is open-source, free to use and modify. You ca
 > 
 > Ayakaleaf Pro is an independent project developed and maintained by the [ayaka-notes](https://github.com/ayaka-notes).
 
+## Experimental Support
+
+This branch (`uni-build-12A-2026`, 283 commits ahead of upstream) layers a set of experimental extensions on top of Ayakaleaf Pro. They ship in the same image, but are provided as-is: some are gated behind environment variables, some are feature-complete, some are work in progress.
+
+**Editors & UI**
+
+- Image Editor (edit raster images in the browser, from the file view; PNG stays PNG, others re-encode to JPEG)
+- SVG Editor (SVG-Edit in the browser; SVG → PDF/PNG conversion from the file tree)
+- draw.io Canvas Editor (offline bundle; draw.io → PDF/PNG conversion)
+- TikZ WYSIWYG Editor (edit `.tikz` files with live preview; export to PNG/SVG/PDF)
+- Symbol Palette Draw Mode (hand-write math symbols, recognized client-side via onnxruntime)
+- Word Count for Selections (Word count dialog shows the selection alongside the document)
+- Equation Editor (toolbar button in the LaTeX editor)
+- Custom Keybindings (client/server grammar parity)
+- Duplicate Action (duplicate files/projects from the file tree, permission-gated)
+
+**Language & AI**
+
+- LanguageTool (grammar and spelling annotations)
+- LLM/MCP (bring-your-own models; per-user gating)
+
+**Sync & Integration**
+
+- WebDAV (2-way project sync)
+- WakaTime (editor activity tracking)
+- Review Bundle (personal-access-token API for review comments; import/export bundle)
+
+**Builds & Conversions**
+
+- Pandoc Builds (dedicated `overleaf-pandoc` image, Makefile support)
+- PNG → PDF Builds (gated by `ENABLE_PNG2PDF_CONVERSIONS`; Optimise images toggle)
+- ImageMagick PDF Coder (unblocked for base conversions)
+
+**Admin & Operations**
+
+- Admin: Active Projects (see what each user has open)
+- System Messages (site-wide banners)
+- Instance Stats (admin metrics page, nightly crontab)
+- Project Inspection (codebase-analysis rail, opt-in via `PROJECT_INSPECTION_ENABLED`)
+
+**Customization**
+
+- Logo Changer (`tools/logo-changer`, source SVGs + generated assets tracked)
+- i18n (18 languages, locale patching at image build time)
+
 ## Installation
 
 If you just want to try Ayakaleaf Pro without setting up a server, you can use our [Ayakaleaf Pro Playground](https://github.com/ayaka-notes/ayakaleaf-pro-playground). It provides a preconfigured GitHub Codespaces environment that lets you launch and explore Ayakaleaf Pro directly in your browser.
