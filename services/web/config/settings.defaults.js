@@ -1613,7 +1613,6 @@ module.exports = {
     'dropbox',
     'zotero',
     'mendeley',
-    'tpr-webmodule',
     'typst',
     'workbench',
     'llm',
