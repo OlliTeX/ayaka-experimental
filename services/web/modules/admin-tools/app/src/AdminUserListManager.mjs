@@ -5,9 +5,6 @@ import { DeletedUser } from '../../../../app/src/models/DeletedUser.mjs'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
 import UserSessionsManager from '../../../../app/src/Features/User/UserSessionsManager.mjs'
 import PersonalAccessTokenManager from '../../../oauth2-server/app/src/OAuthPersonalAccessTokenManager.mjs'
-import { GitHubSyncUserCredentials } from '../../../github-sync/app/models/githubSyncUserCredentials.mjs'
-import { GitLabSyncUserCredentials } from '../../../gitlab-sync/app/models/gitlabSyncUserCredentials.mjs'
-import { GiteaSyncUserCredentials } from '../../../gitea-sync/app/models/giteaSyncUserCredentials.mjs'
 import {
   aggregatePage,
   countOptions,
@@ -393,12 +390,11 @@ function formatDetails(user, providerNames) {
 
 async function getIntegrations(user) {
   const userId = user._id
-  const [tokens, github, gitlab, gitea] = await Promise.all([
+  const [tokens, gitSync] = await Promise.all([
     // tokens keep user_id as a string (the session's user id)
     PersonalAccessTokenManager.listTokens(userId.toString()),
-    GitHubSyncUserCredentials.exists({ userId }),
-    GitLabSyncUserCredentials.exists({ userId }),
-    GiteaSyncUserCredentials.exists({ userId }),
+    // git-sync tokens live on the user document (select: false field)
+    User.findById(userId).select('+gitSync').lean(),
   ])
   return {
     gitTokens: tokens.map(token => ({
@@ -409,9 +405,9 @@ async function getIntegrations(user) {
       lastUsedAt: token.lastUsedAt,
     })),
     linked: {
-      github: Boolean(github),
-      gitlab: Boolean(gitlab),
-      gitea: Boolean(gitea),
+      github: Boolean(gitSync?.gitSync?.github),
+      gitlab: Boolean(gitSync?.gitSync?.gitlab),
+      gitea: Boolean(gitSync?.gitSync?.gitea),
       dropbox: Boolean(user.dropbox?.access_token?.uid),
       zotero: Boolean(user.refProviders?.zotero),
       mendeley: Boolean(user.refProviders?.mendeley),

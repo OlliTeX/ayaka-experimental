@@ -20,6 +20,7 @@ export interface Meta {
           | 'upload'
           | 'git-bridge'
           | 'github'
+          | 'nextcloud'
           | 'history-resync'
           | 'history-migration'
       }

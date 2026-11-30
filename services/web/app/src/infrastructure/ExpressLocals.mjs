@@ -427,6 +427,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       enablePandocConversions: Settings.enablePandocConversions,
       enableProjectInspection: !!Settings.projectInspection?.enable,
       typstEnabled: Settings.typst?.enabled === true,
+      nextcloudSyncEnabled: Boolean(Settings.nextcloudSync),
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
       llmAllowUserSettings: Settings.llm?.allowUserSettings ?? false,

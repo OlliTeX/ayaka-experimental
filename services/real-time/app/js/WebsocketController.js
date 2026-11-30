@@ -100,6 +100,7 @@ export default WebsocketController = {
         client.ol_context.is_restricted_user = !!userMetadata.isRestrictedUser
         client.ol_context.is_token_member = !!userMetadata.isTokenMember
         client.ol_context.is_invited_member = !!userMetadata.isInvitedMember
+        if (userMetadata.notifyNextcloudOnJoin) client.ol_context.nextcloudSync = true
 
         RoomManager.joinProject(client, projectId, function (err) {
           if (err) {
@@ -115,6 +116,17 @@ export default WebsocketController = {
             },
             'user joined project'
           )
+          if (userMetadata.notifyNextcloudOnJoin) {
+            // The worker can now observe this connection in the presence store.
+            WebApiManager.promises.notifyNextcloud(projectId, 'editor-joined').catch(
+              err => {
+                logger.warn(
+                  { err, projectId },
+                  'could not notify Nextcloud sync of editor join'
+                )
+              }
+            )
+          }
           callback(
             null,
             project,

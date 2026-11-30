@@ -58,7 +58,7 @@ function NewProjectButton({
   align = 'start',
 }: NewProjectButtonProps) {
   const { t } = useTranslation()
-  const { templateLinks } = getMeta('ol-ExposedSettings')
+  const { templateLinks, nextcloudSyncEnabled } = getMeta('ol-ExposedSettings')
   const [modal, setModal] =
     useState<Nullable<NewProjectButtonModalVariant>>(null)
   const portalTemplates = getMeta('ol-portalTemplates') || []
@@ -189,9 +189,17 @@ function NewProjectButton({
     'importProjectFromGiteaMenu'
   )
 
+  const [importProjectFromNextcloudMenu] = !nextcloudSyncEnabled ? [] : importOverleafModules(
+    'importProjectFromNextcloudMenu'
+  )
+
   const ImportProjectFromGiteaMenu: JSXElementConstructor<{
     onClick: (e: React.MouseEvent) => void
   }> = importProjectFromGiteaMenu?.import.default
+
+  const ImportProjectFromNextcloudMenu: JSXElementConstructor<{
+    onClick: (e: React.MouseEvent) => void
+  }> = importProjectFromNextcloudMenu?.import.default
 
   const [importProjectFromWebdavMenu] = importOverleafModules(
     'importProjectFromWebdavMenu'
@@ -319,6 +327,18 @@ function NewProjectButton({
                     handleModalMenuClick(e, {
                       modalVariant: 'import_from_gitea',
                       dropdownMenuEvent: 'import-from-gitea',
+                    })
+                  }
+                />
+              </li>
+            )}
+            {ImportProjectFromNextcloudMenu && (
+              <li role="none">
+                <ImportProjectFromNextcloudMenu
+                  onClick={e =>
+                    handleModalMenuClick(e, {
+                      modalVariant: 'import_from_nextcloud',
+                      dropdownMenuEvent: 'import-from-nextcloud',
                     })
                   }
                 />

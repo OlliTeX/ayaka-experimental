@@ -249,6 +249,40 @@ export const UserSchema = new Schema(
       accessToken: { type: String },
       refreshToken: { type: String },
     },
+    // Encrypted git-sync (GitHub/GitLab/Gitea) user tokens, stored on the
+    // user document (select: false — never included in default reads).
+    // Written by the per-provider TokenManagers; the legacy
+    // *SyncUserCredentials collections are superseded (migration
+    // 20261130000000_migrate_git_sync_credentials_to_users.mjs moves them).
+    gitSync: {
+      type: new Schema(
+        {
+          github: String,
+          gitlab: String,
+          gitea: String,
+        },
+        { _id: false }
+      ),
+      select: false,
+    },
+    // Nextcloud account link (services/nextcloud-sync): the user's Nextcloud
+    // server + uid, the service's link id and encrypted credentials.
+    // select: false — never included in default reads.
+    nextcloud: {
+      type: new Schema(
+        {
+          server: String,
+          uid: String,
+          linkId: String,
+          credentialId: String,
+          projectSettingsVersion: Number,
+          encrypted: String,
+          authError: Boolean,
+        },
+        { _id: false }
+      ),
+      select: false,
+    },
     awareOfV2: { type: Boolean, default: false },
     samlIdentifiers: { type: Array, default: [] },
     thirdPartyIdentifiers: { type: Array, default: [] },

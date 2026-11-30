@@ -1,12 +1,11 @@
 import OError from '@overleaf/o-error'
 import AccessTokenEncryptor from '@overleaf/access-token-encryptor'
-import Mongo from '../../../../app/src/Features/Helpers/Mongo.mjs'
 import LockManager from '../../../../app/src/infrastructure/LockManager.mjs'
-import { GiteaSyncUserCredentials } from '../models/giteaSyncUserCredentials.mjs'
+import { User } from '../../../../app/src/models/User.mjs'
 import { InvalidTokenError } from './GitSyncErrors.mjs'
 import GiteaApiClient from './GiteaApiClient.mjs'
 
-const { normalizeQuery } = Mongo
+
 
 // refresh a little before Gitea expires the access token (after 1 hour)
 const EXPIRY_MARGIN_MS = 5 * 60 * 1000
@@ -38,9 +37,10 @@ async function decryptCredentials(credentialsEncrypted) {
 }
 
 async function getUserCredentials(userId) {
-  const credentials = await GiteaSyncUserCredentials.findOne(normalizeQuery({ userId }))
-  if (!credentials) throw new InvalidTokenError('no user token', { userId, status: 400 })
-  return await decryptCredentials(credentials.gitea)
+  const user = await User.findById(userId).select('+gitSync').lean()
+  const encrypted = user?.gitSync?.gitea
+  if (!encrypted) throw new InvalidTokenError('no user token', { userId, status: 400 })
+  return await decryptCredentials(encrypted)
 }
 
 function isExpiring({ expiresAt }) {
@@ -88,17 +88,21 @@ async function getUserToken(userId) {
 // credentials: { accessToken, refreshToken, expiresAt }
 async function saveUserToken(userId, credentials) {
   const credentialsEncrypted = await encryptCredentials(credentials)
-  return await GiteaSyncUserCredentials.findOneAndUpdate(
-    normalizeQuery({ userId }),
-    { $set: { gitea: credentialsEncrypted } },
-    { upsert: true }
+  const previous = await User.findOne({ _id: userId }).select('+gitSync').lean()
+  const result = await User.updateOne(
+    { _id: userId },
+    { $set: { 'gitSync.gitea': credentialsEncrypted } }
   )
+  if (result.matchedCount !== 1) {
+    throw new InvalidTokenError('user not found', { userId, status: 404 })
+  }
+  return previous
 }
 
 // Gitea has no API to revoke an OAuth token: unlinking forgets it, and the
 // user revokes the grant in Gitea (Settings > Applications)
 async function removeUserToken(userId) {
-  await GiteaSyncUserCredentials.deleteOne(normalizeQuery({ userId }))
+  await User.updateOne({ _id: userId }, { $unset: { 'gitSync.gitea': '' } })
 }
 
 export default {

@@ -79,7 +79,7 @@ function buildHeaders(token) {
   return {
     Accept: 'application/json',
     'Content-Type': 'application/json',
-    'User-Agent': 'Overleaf-CEP-Gitea-Sync',
+    'User-Agent': 'Overleaf CE+ Gitea Sync',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   }
 }
@@ -214,7 +214,7 @@ function requestToken(params, operation) {
     method: 'POST',
     headers: {
       Accept: 'application/json',
-      'User-Agent': 'Overleaf-CEP-Gitea-Sync',
+      'User-Agent': 'Overleaf CE+ Gitea Sync',
     },
     body: new URLSearchParams({
       ...params,

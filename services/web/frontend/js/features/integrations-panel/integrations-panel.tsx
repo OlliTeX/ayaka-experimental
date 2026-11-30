@@ -10,8 +10,12 @@ const allIntegrationPanelComponents = importOverleafModules(
   'integrationPanelComponents'
 ) as { import: { default: ElementType }; path: string }[]
 
+const nextcloudSyncEnabled = getMeta('ol-ExposedSettings').nextcloudSyncEnabled
+
 const integrationPanelComponents = allIntegrationPanelComponents.filter(
-  ({ path }) => wakaTimeEnabled || !path.includes('wakatime')
+  ({ path }) =>
+    (wakaTimeEnabled || !path.includes('wakatime')) &&
+    (nextcloudSyncEnabled || !path.includes('nextcloud'))
 )
 
 export default function IntegrationsPanel() {

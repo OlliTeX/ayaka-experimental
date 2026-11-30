@@ -1,12 +1,9 @@
 import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
 import AccessTokenEncryptor from '@overleaf/access-token-encryptor'
-import Mongo from '../../../../app/src/Features/Helpers/Mongo.mjs'
-import { GitHubSyncUserCredentials } from '../models/githubSyncUserCredentials.mjs'
+import { User } from '../../../../app/src/models/User.mjs'
 import { InvalidTokenError } from './GitSyncErrors.mjs'
 import GitHubApiClient from './GitHubApiClient.mjs'
-
-const { normalizeQuery } = Mongo
 
 // encrypt / decrypt helpers
 const accessTokenEncryptor = new AccessTokenEncryptor({
@@ -34,22 +31,26 @@ async function decryptAccessToken(tokenEncrypted) {
 
 // ------------------------- exports -------------------------- //
 async function getUserToken(userId) {
-  const credentials = await GitHubSyncUserCredentials.findOne(normalizeQuery({ userId }))
-  if (!credentials) throw new InvalidTokenError('no user token', { userId, status: 400 })
-  return await decryptAccessToken(credentials.github)
+  const user = await User.findById(userId).select('+gitSync').lean()
+  const encrypted = user?.gitSync?.github
+  if (!encrypted) throw new InvalidTokenError('no user token', { userId, status: 400 })
+  return await decryptAccessToken(encrypted)
 }
 
 async function saveUserToken(userId, accessToken) {
   const tokenEncrypted = await encryptAccessToken(accessToken)
-  const previous = await GitHubSyncUserCredentials.findOneAndUpdate(
-    normalizeQuery({ userId }),
-    { $set: { github: tokenEncrypted } },
-    { upsert: true }
+  const previous = await User.findOne({ _id: userId }).select('+gitSync').lean()
+  const result = await User.updateOne(
+    { _id: userId },
+    { $set: { 'gitSync.github': tokenEncrypted } }
   )
+  if (result.matchedCount !== 1) {
+    throw new InvalidTokenError('user not found', { userId, status: 404 })
+  }
   // linking again (e.g. another account) replaces the token: revoke the old
   // one, fire-and-forget like removeUserToken
-  if (previous) {
-    decryptAccessToken(previous.github)
+  if (previous?.gitSync?.github) {
+    decryptAccessToken(previous.gitSync.github)
       .then(token => GitHubApiClient.revokeToken(token))
       .catch(err => {
         logger.warn({ err, userId }, 'failed to revoke replaced user token')
@@ -71,7 +72,7 @@ async function removeUserToken(userId) {
       logger.warn({ err, userId }, 'failed to revoke user token')
     })
   }
-  await GitHubSyncUserCredentials.deleteOne(normalizeQuery({ userId }))
+  await User.updateOne({ _id: userId }, { $unset: { 'gitSync.github': '' } })
   return
 }
 

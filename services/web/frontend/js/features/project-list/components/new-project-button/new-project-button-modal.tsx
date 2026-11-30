@@ -18,6 +18,7 @@ export type NewProjectButtonModalVariant =
   | 'import_from_github'
   | 'import_from_gitlab'
   | 'import_from_gitea'
+  | 'import_from_nextcloud'
   | 'import_from_webdav'
   | 'import_docx'
   | 'import_markdown'
@@ -51,6 +52,13 @@ function NewProjectButtonModal({
   const ImportProjectFromGiteaModalWrapper: JSXElementConstructor<{
     onHide: () => void
   }> = importProjectFromGiteaModalWrapper?.import.default
+
+  const [importProjectFromNextcloudModalWrapper] = importOverleafModules(
+    'importProjectFromNextcloudModalWrapper'
+  )
+  const ImportProjectFromNextcloudModalWrapper: JSXElementConstructor<{
+    onHide: () => void
+  }> = importProjectFromNextcloudModalWrapper?.import.default
   const [typstNewProjectModalWrapper] = importOverleafModules(
     'typstNewProjectModalWrapper'
   )
@@ -119,6 +127,8 @@ function NewProjectButtonModal({
       return <ImportProjectFromGitlabModalWrapper onHide={onHide} />
     case 'import_from_gitea':
       return <ImportProjectFromGiteaModalWrapper onHide={onHide} />
+    case 'import_from_nextcloud':
+      return <ImportProjectFromNextcloudModalWrapper onHide={onHide} />
     case 'import_from_webdav':
       return <ImportProjectFromWebdavModalWrapper onHide={onHide} />
     default:

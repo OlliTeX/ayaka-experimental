@@ -254,6 +254,10 @@ module.exports = {
     realTime: {
       url: `http://${process.env.REALTIME_HOST || '127.0.0.1'}:3026`,
     },
+    nextcloudSync: {
+      url: process.env.NEXTCLOUD_SYNC_SERVICE_URL ||
+        `http://${process.env.NEXTCLOUD_SYNC_HOST || '127.0.0.1'}:${process.env.NEXTCLOUD_SYNC_PORT || 3067}`,
+    },
     linkedUrlProxy: {
       url: `http://${process.env.LINKED_URL_PROXY_HOST || '127.0.0.1'}:3066`,
     },
@@ -1213,6 +1217,10 @@ module.exports = {
     rootContextProviders: [
       Path.resolve(
         __dirname,
+        '../modules/nextcloud-sync/frontend/js/components/nextcloud-project-activity.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/workbench/frontend/js/assistant-dock-context'
       ),
       Path.resolve(
@@ -1259,6 +1267,10 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/nextcloud-sync/frontend/js/components/nextcloud-sync-widget.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/dropbox/frontend/js/components/dropbox-sync-widget.tsx'
       ),
       Path.resolve(
@@ -1290,6 +1302,18 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/github-sync/frontend/js/components/import-from-github-menu.tsx'
+      ),
+    ],
+    importProjectFromNextcloudModalWrapper: [
+      Path.resolve(
+        __dirname,
+        '../modules/nextcloud-sync/frontend/js/components/import-from-nextcloud-modal-wrapper.tsx'
+      ),
+    ],
+    importProjectFromNextcloudMenu: [
+      Path.resolve(
+        __dirname,
+        '../modules/nextcloud-sync/frontend/js/components/import-from-nextcloud-menu.tsx'
       ),
     ],
     importProjectFromGitlabModalWrapper: [
@@ -1469,6 +1493,10 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/nextcloud-sync/frontend/js/components/nextcloud-integration-card.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/dropbox/frontend/js/components/dropbox-integration-card.tsx'
       ),
       Path.resolve(
@@ -1609,6 +1637,7 @@ module.exports = {
     'github-sync',
     'gitlab-sync',
     'gitea-sync',
+    'nextcloud-sync',
     'webdav',
     'dropbox',
     'zotero',

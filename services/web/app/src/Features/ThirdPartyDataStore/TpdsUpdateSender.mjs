@@ -6,6 +6,7 @@ import metrics from '@overleaf/metrics'
 import Path from 'node:path'
 import { fetchNothing } from '@overleaf/fetch-utils'
 import settings from '@overleaf/settings'
+import Modules from '../../infrastructure/Modules.mjs'
 import CollaboratorsGetterModule from '../Collaborators/CollaboratorsGetter.mjs'
 import UserGetterModule from '../User/UserGetter.mjs'
 
@@ -192,6 +193,11 @@ async function enqueue(group, method, job) {
 }
 
 async function getProjectUsersIds(projectId) {
+  if (settings.nextcloudSync) {
+    Modules.promises.hooks.fire('projectContentChangedForSync', projectId).catch(err => {
+      logger.warn({ err, projectId }, 'could not queue Nextcloud synchronization')
+    })
+  }
   // get list of all user ids with access to project. project owner
   // will always be the first entry in the list.
   const userIds = await CollaboratorsGetter.getInvitedMemberIds(projectId)

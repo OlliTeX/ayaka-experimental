@@ -39,10 +39,13 @@ function LinkingSection() {
   )
 
   // hide linking widgets in CI
+  const nextcloudSyncEnabled = getMeta('ol-ExposedSettings').nextcloudSyncEnabled
   const integrationLinkingWidgets = getMeta('ol-hideLinkingWidgets')
     ? []
     : availableIntegrationLinkingWidgets.filter(
-        ({ path }) => wakaTimeEnabled || !path.includes('wakatime')
+        ({ path }) =>
+          (wakaTimeEnabled || !path.includes('wakatime')) &&
+          (nextcloudSyncEnabled || !path.includes('nextcloud-sync'))
       )
   const referenceLinkingWidgets = getMeta('ol-hideLinkingWidgets')
     ? []
@@ -57,7 +60,10 @@ function LinkingSection() {
   }[]
 
   const renderSyncSection =
-    getMeta('ol-isSaas') || getMeta('ol-gitBridgeEnabled') || wakaTimeEnabled
+    getMeta('ol-isSaas') ||
+    getMeta('ol-gitBridgeEnabled') ||
+    wakaTimeEnabled ||
+    nextcloudSyncEnabled
 
   const allIntegrationLinkingWidgets = integrationLinkingWidgets.concat(
     oauth2ServerComponents

@@ -61,4 +61,5 @@ export type ExposedSettings = {
   languageToolAvailable: boolean
   enablePandocConversions: boolean
   typstEnabled?: boolean
+  nextcloudSyncEnabled?: boolean
 }

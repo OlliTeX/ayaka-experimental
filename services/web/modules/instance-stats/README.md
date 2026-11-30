@@ -82,6 +82,12 @@ data: `/var/lib/overleaf/prometheus`, 30 d retention). The admin UI
 therefore needs **no external Prometheus, no exporters, no sensors** — the
 probes, the history store and the query API all live in the one container.
 
+> Caveats: the TSDB assumes a **single container per data volume** (two
+> Prometheus instances on the same volume would corrupt it). The service
+> logs to container stdout — if you don't cap docker logs
+> (`--log-opt max-size`/`max-file`), long-running deployments should set
+> them, as the stream is not covered by the app's logrotate.
+
 The API maps each UI stat to the matching `overleaf_instance_*` series
 (`query_range`/`query`) and **falls back to the local `instanceStats`
 collection automatically** when Prometheus is unavailable, so the module
@@ -102,6 +108,11 @@ Prometheus):
 environment:
   INSTANCE_STATS_ENABLED: "true"
 ```
+
+> Note: `INSTANCE_STATS_ENABLED` and the Prometheus settings are read at
+> process start — change any of them and restart the overleaf container.
+> (The cron collectors read the same defaults in their own process, so they
+> pick up changes on the next run.)
 
 Not covered: compile counts (this build does not persist compile timestamps
 in Mongo) — noted as a known gap.
@@ -174,8 +185,10 @@ node modules/instance-stats/app/src/collectFastStats.mjs
 # fill historical count metrics from DB timestamps (see above)
 node modules/instance-stats/app/src/backfillInstanceStats.mjs
 
-# seed ~400 days of fake data for testing (clears real data first!)
+# seed ~400 days of fake data for testing (additive by default; the explicit
+# INSTANCE_STATS_SEED_CLEAR=true flag wipes the whole collection first)
 INSTANCE_STATS_SEED_DAYS=400 node modules/instance-stats/app/src/seedInstanceStats.mjs
+# INSTANCE_STATS_SEED_CLEAR=true INSTANCE_STATS_SEED_DAYS=400 node ... # destructive
 
 # sanity-check stored shapes against the segmentation setting
 node modules/instance-stats/app/src/verifyInstanceStats.mjs
