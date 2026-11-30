@@ -20,9 +20,14 @@ export GRAMMAR_LLM_TAG ?= grammar-llm:$(BRANCH_NAME_TAG_SAFE)-$(MONOREPO_REVISIO
 export OVERLEAF_PNG2PDF ?= sharelatex/png2pdf:2026-06-24
 export OVERLEAF_PANDOC_TAG ?= overleaf-pandoc:local
 export OVERLEAF_GITBRIDGE_TAG ?= sharelatex/git-bridge:latest
-all: build-base build-community build-grammar-llm build-png2pdf build-pandoc build-git-bridge
+export OVERLEAF_TYPSF_BRANCH ?= ollitex/typst:$(BRANCH_NAME_TAG_SAFE)
+export OVERLEAF_TYPSF_LATEST ?= ollitex/typst:latest
+export OVERLEAF_TYPSF_TAG ?= ollitex/typst:$(BRANCH_NAME_TAG_SAFE)-$(MONOREPO_REVISION)
+export TINYMIST_REF ?= 4eef4a4c3929d27ac6444af447a1f78a0868f17b
+export TYPST_BUILD_IMG ?= sharelatex/typst-build:$(BRANCH_NAME_TAG_SAFE)-$(MONOREPO_REVISION)
+all: build-base build-community build-grammar-llm build-png2pdf build-pandoc build-git-bridge build-typst
 clean:
-	-docker rmi --force $(OVERLEAF_BASE_TAG) $(OVERLEAF_TAG) $(GRAMMAR_LLM_TAG) $(OVERLEAF_PNG2PDF) $(OVERLEAF_PANDOC_TAG) $(OVERLEAF_GITBRIDGE_TAG)
+	-docker rmi --force $(OVERLEAF_BASE_TAG) $(OVERLEAF_TAG) $(GRAMMAR_LLM_TAG) $(OVERLEAF_PNG2PDF) $(OVERLEAF_PANDOC_TAG) $(OVERLEAF_GITBRIDGE_TAG) $(OVERLEAF_TYPSF_TAG) $(TYPST_BUILD_IMG)
 
 refresh-cache: refresh-cache-branch
 refresh-cache-branch:
@@ -126,6 +131,59 @@ build-grammar-llm:
 	  --tag $(GRAMMAR_LLM_BRANCH) \
 	  --tag $(GRAMMAR_LLM_LATEST) \
 	  $(MONOREPO_ROOT)tools/containers/grammar-llm
+
+
+# --- Typst (clsi-typst sibling service + standalone runtime image) ----------
+# The typst compiler (tinymist, `synctex` branch) is NOT committed to the repo
+# (source tree + built binary are far too large). It is fetched (git clone of
+# the `synctex` branch, pinned to TINYMIST_REF) and compiled (cargo, static
+# musl) inside the `typst-build` stage of ./Dockerfile at build time. The
+# branch carries the unmerged `--synctex` feature; clsi-typst adapts the
+# resulting `output.synctex.gz` to the `output.sourcemap.json` sidecar (see
+# services/clsi-typst/app/js/SynctexAdapter.js).
+build-typst: ## Build the standalone Typst runtime image (typst-runtime stage) for clsi-typst sandboxed compiles
+	cp .dockerignore $(MONOREPO_ROOT)
+	docker build \
+	  --build-arg BUILDKIT_INLINE_CACHE=1 \
+	  --progress=plain \
+	  --build-arg TINYMIST_REF=$(TINYMIST_REF) \
+	  --label "com.overleaf.ce.revision=$(MONOREPO_REVISION)" \
+	  --cache-from $(OVERLEAF_TYPSF_LATEST) \
+	  --cache-from $(OVERLEAF_TYPSF_BRANCH) \
+	  --target typst-runtime \
+	  --file Dockerfile \
+	  --tag $(OVERLEAF_TYPSF_TAG) \
+	  --tag $(OVERLEAF_TYPSF_BRANCH) \
+	  $(MONOREPO_ROOT)
+	@echo "Built standalone Typst image: $(OVERLEAF_TYPSF_TAG)  (TINYMIST_REF=$(TINYMIST_REF))"
+
+# Build just the typst-build stage (download + compile) in isolation —
+# warms the BuildKit cargo cache and produces a reusable stage image.
+typst-build:
+	cp .dockerignore $(MONOREPO_ROOT)
+	docker build \
+	  --build-arg BUILDKIT_INLINE_CACHE=1 \
+	  --progress=plain \
+	  --build-arg TINYMIST_REF=$(TINYMIST_REF) \
+	  --cache-from $(TYPST_BUILD_IMG) \
+	  --target typst-build \
+	  --tag $(TYPST_BUILD_IMG) \
+	  --file Dockerfile \
+	  $(MONOREPO_ROOT)
+	@echo "Built typst-build stage: $(TYPST_BUILD_IMG)  (TINYMIST_REF=$(TINYMIST_REF))"
+
+# Prove the built compiler emits the SyncTeX sidecar: run it with --synctex
+# and confirm output.synctex.gz appears next to the compiled PDF.
+typst-verify:
+	docker run --rm $(TYPST_BUILD_IMG) sh -c ' \
+	  B=/app/target/release/tinymist; \
+	  "$$B" --version; \
+	  cd /tmp && printf "= T\n\n#let x = 42\n\nThe value is #x.\n" > t.typ && \
+	  "$$B" compile --synctex t.typ o.pdf && \
+	  echo "--- output.pdf + synctex sidecar ---" && \
+	  ls -la o.pdf o.synctex.gz && \
+	  echo "--- synctex (first 200 bytes) ---" && \
+	  head -c 200 o.synctex.gz | od -c | head -5'
 
 SHELLCHECK_OPTS = \
 	--shell=bash \

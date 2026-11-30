@@ -60,4 +60,5 @@ export type ExposedSettings = {
   linkedInInsightsPartnerId?: string
   languageToolAvailable: boolean
   enablePandocConversions: boolean
+  typstEnabled?: boolean
 }

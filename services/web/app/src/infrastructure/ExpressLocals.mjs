@@ -426,6 +426,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       languageToolAvailable: !!Settings.languageToolURL,
       enablePandocConversions: Settings.enablePandocConversions,
       enableProjectInspection: !!Settings.projectInspection?.enable,
+      typstEnabled: Settings.typst?.enabled === true,
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
       llmAllowUserSettings: Settings.llm?.allowUserSettings ?? false,
