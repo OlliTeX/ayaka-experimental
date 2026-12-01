@@ -170,6 +170,8 @@ ADD server-ce/config/crontab-deletion /etc/cron.d/crontab-deletion
 RUN chmod 600 /etc/cron.d/crontab-deletion
 ADD server-ce/config/crontab-instance-stats /etc/cron.d/crontab-instance-stats
 RUN chmod 600 /etc/cron.d/crontab-instance-stats
+ADD server-ce/config/crontab-notifications /etc/cron.d/crontab-notifications
+RUN chmod 600 /etc/cron.d/crontab-notifications
 
 # In-container Prometheus for instance statistics (optional but default-on)
 # ---------------------------------------------------------------------------
