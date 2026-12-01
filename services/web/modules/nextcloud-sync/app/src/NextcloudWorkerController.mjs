@@ -59,7 +59,12 @@ async function getJob(req, projectId) {
       projectId,
       linkId,
       lease,
-      server: { $in: Settings.nextcloudSync.servers },
+      server: {
+        $in: [
+          ...Settings.nextcloudSync.servers,
+          ...(Settings.nextcloudSync.grantedServers ?? []),
+        ],
+      },
       enabled: true,
       stopRequested: { $ne: true },
       due: { $gt: new Date() },

@@ -3,6 +3,7 @@ import { Readable } from 'node:stream'
 import { test } from 'node:test'
 import {
   allowedServers,
+  isGrantedServer,
   readBytes,
   safeSegment,
   serverNames,
@@ -107,4 +108,19 @@ test('server display names are optional and preserve positional gaps', () => {
     'https://one.example': 'First',
     'https://three.example': 'Third',
   })
+})
+
+test('isGrantedServer accepts only allow-listed HTTPS servers', () => {
+  const list = allowedServers(
+    'https://nuage01.apps.example, https://nuage02.apps.example'
+  )
+  assert.equal(isGrantedServer('https://nuage01.apps.example', list), true)
+  assert.equal(isGrantedServer('https://nuage02.apps.example/', list), true)
+  assert.equal(isGrantedServer('https://nuage01.apps.example/sub', list), false)
+  assert.equal(isGrantedServer('https://nuage03.apps.example', list), false)
+  assert.equal(isGrantedServer('http://nuage01.apps.example', list), false)
+  assert.equal(isGrantedServer('not a url', list), false)
+  // an empty allow-list accepts nothing
+  assert.equal(isGrantedServer('https://nuage01.apps.example', []), false)
+  assert.equal(isGrantedServer('https://nuage01.apps.example', null), false)
 })

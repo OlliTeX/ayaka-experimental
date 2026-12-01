@@ -1,5 +1,5 @@
 import { headersFor, request } from '@overleaf/nextcloud-sync/http'
-import { readBytes, safeSegment, serverUrl } from '@overleaf/nextcloud-sync/protocol'
+import { readBytes, safeSegment, serverUrl, isGrantedServer } from '@overleaf/nextcloud-sync/protocol'
 
 async function json(response) {
   return JSON.parse(
@@ -42,7 +42,12 @@ export async function beginLogin(server) {
   }
 }
 
-export async function finishLogin(server, flow) {
+// The granted server may differ from the configured one in gateway
+// deployments (the login flow is completed on the instance that issued the
+// app password). Accept it when it matches the admin allow-list passed in
+// (Settings.nextcloudSync.grantedServers); otherwise it must be the
+// configured server (previous strict behaviour).
+export async function finishLogin(server, flow, grantedServers = null) {
   const response = await request(
     flowUrl(server, flow.endpoint, 'poll'),
     {
@@ -56,8 +61,11 @@ export async function finishLogin(server, flow) {
     return null
   }
   const { server: grantedServer, loginName, appPassword } = await json(response)
+  const grantedOk =
+    serverUrl(grantedServer) === server ||
+    isGrantedServer(grantedServer, grantedServers)
   if (
-    serverUrl(grantedServer) !== server ||
+    !grantedOk ||
     typeof loginName !== 'string' ||
     !loginName ||
     loginName.includes(':') ||
@@ -66,7 +74,15 @@ export async function finishLogin(server, flow) {
   ) {
     throw new Error('Invalid Nextcloud login response')
   }
-  return { loginName, appPassword }
+  // Link to the instance that actually issued the app password — the
+  // WebDAV/OCS calls must target it.
+  return {
+    server: grantedOk && serverUrl(grantedServer) !== server
+      ? serverUrl(grantedServer)
+      : server,
+    loginName,
+    appPassword,
+  }
 }
 
 export async function accountId(server, credentials) {

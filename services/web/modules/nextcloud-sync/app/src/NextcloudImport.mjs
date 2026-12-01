@@ -19,7 +19,10 @@ export async function importAccount(userId, server, uid, deadline = Date.now() +
   const account = await store.account(userId)
   remainingImportTime(deadline)
   if (!account || account.suspended || account.authError ||
-      !Settings.nextcloudSync.servers.includes(account.server))
+      !Settings.nextcloudSync.servers.includes(account.server) &&
+      !(
+        Settings.nextcloudSync.grantedServers ?? []
+      ).includes(account.server))
     throw new SyncError('auth')
   if (account.server !== server || account.uid !== uid)
     throw new SyncError('changed')

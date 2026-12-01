@@ -92,6 +92,28 @@ export function allowedServers(value) {
   return [...new Set(servers)]
 }
 
+// A login flow can be completed on a different Nextcloud instance than the
+// one configured (gateway deployments: SSO stays on the gateway, the login
+// flow is granted by a child instance — the app password is only valid on
+// the child, and so are the WebDAV/OCS calls). The admin can allow-list the
+// instances that may grant logins with NEXTCLOUD_SYNC_GRANTED_SERVERS; the
+// granted server must match an allow-listed URL exactly.
+export function isGrantedServer(granted, grantedAllowlist) {
+  if (!granted || !Array.isArray(grantedAllowlist) || !grantedAllowlist.length) {
+    return false
+  }
+  let url
+  try {
+    url = new URL(granted)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) return false
+  return grantedAllowlist.some(
+    (entry) => serverUrl(String(entry)) === serverUrl(url)
+  )
+}
+
 // Names are display-only and follow the order of the normalized server list.
 export function serverNames(servers, value) {
   const names = (value ?? '').split(',').map((name) => name.trim())
