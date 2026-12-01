@@ -11,9 +11,14 @@ block content
 							.page-header
 								h1 Admin Panel
 							//- The Active Projects tab moved to its own page
+							//- Dedicated admin pages (Notifications: email + browser push)
 							.row-spaced
 								a.btn.btn-primary(href='/admin/active-projects')
 									span Active Projects →
+									.p.text-secondary
+									| Notification dispatch (email + browser pop-ups) is managed on the
+									a.btn.btn-primary(href='/admin/notifications')
+										span Notifications page →
 							.p.text-secondary
 								| Instance-wide banner messages (shown to users) are managed on the
 								a System messages page

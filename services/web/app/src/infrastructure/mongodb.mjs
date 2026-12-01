@@ -92,6 +92,7 @@ export const db = {
   librarySizes: libraryCollection('librarySizes'),
   librarySyncStates: libraryCollection('librarySyncStates'),
   messages: internalDb.collection('messages'),
+  notificationSettings: internalDb.collection('notificationSettings'),
   migrations: internalDb.collection('migrations'),
   notifications: internalDb.collection('notifications'),
   emailNotifications: internalDb.collection('emailNotifications'),

@@ -1,5 +1,6 @@
 import logger from '@overleaf/logger'
 import ActiveProjectsController from './ActiveProjectsController.mjs'
+import NotificationAdminController from './NotificationAdminController.mjs'
 import AuthenticationController from '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
 import AuthorizationMiddleware from '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
 import AdminProjectController from './AdminProjectController.mjs'
@@ -158,6 +159,36 @@ export default {
       AdminProjectController.purgeDeletedProject
     )
 
+
+    // Notification dispatch management (email + browser push, web process)
+    webRouter.get('/admin/notifications',
+      admin,
+      NotificationAdminController.notificationsAdminPage
+    )
+    webRouter.post('/admin/notifications/state',
+      admin,
+      NotificationAdminController.state
+    )
+    webRouter.post('/admin/notifications/dry-run',
+      admin,
+      NotificationAdminController.setDryRun
+    )
+    webRouter.post('/admin/notifications/user-url',
+      admin,
+      NotificationAdminController.setUserUrl
+    )
+    webRouter.post('/admin/notifications/test',
+      admin,
+      NotificationAdminController.testSend
+    )
+    webRouter.post('/admin/notifications/queue/retry',
+      admin,
+      NotificationAdminController.queueRetry
+    )
+    webRouter.post('/admin/notifications/queue/clear',
+      admin,
+      NotificationAdminController.queueClear
+    )
     // the active projects live list (login check first, like the other
     // routes: the polling client gets a 401, not the /restricted redirect)
     webRouter.get('/admin/active-projects', admin, ActiveProjectsController.activeProjectsPage)
