@@ -6,6 +6,14 @@ import RedisWrapper from '../../../../app/src/infrastructure/RedisWrapper.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
+// Load the instance-stats module entry point for its side effect: index.mjs is
+// the single place that sets `Settings.instanceStats` (when
+// INSTANCE_STATS_ENABLED=true). This cron runs collectInstanceStats.mjs as a
+// standalone Node process that never goes through the web module loader, so
+// without this import `Settings.instanceStats` is undefined here and the guard
+// in main() skips collection. Keep this side-effecting import.
+import '../../index.mjs'
+
 const execFileAsync = promisify(execFile)
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -150,6 +158,18 @@ function cumulativeSeries(pairs, dayEnds) {
 }
 
 async function collectS3StorageAndHistory({ day, generatedAt }) {
+  // The full bucket listing is the expensive part. The collector runs hourly
+  // to keep the day's counts fresh; re-listing every hour would multiply the
+  // S3/API load for no benefit. If this day's S3-derived stats already exist,
+  // skip the listing (idempotent; first run of the day still collects).
+  const dayStats = await InstanceStat.find(
+    { statKey: { $in: ['s3_storage', 'top10_projects', 'file_sizes'] }, day },
+    { statKey: 1 }
+  ).lean()
+  if (dayStats.length === 3) {
+    logger.debug({ day }, 'S3 stats already collected for this day — skipping bucket listing')
+    return
+  }
   let entries
   try {
     entries = await listS3Objects()
