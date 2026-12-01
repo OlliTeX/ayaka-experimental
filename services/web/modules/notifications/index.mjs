@@ -38,16 +38,28 @@ const NotificationsModule = {
       chatMessageSent: scheduleCommentNotifications,
 
       // ── A: hooks that already fire ────────────────────────────────
+      // The core fires these with raw ids (including BSON ObjectIds, which
+      // are typeof 'object'), so take the explicit { projectId } shape first
+      // and fall back to String(id) — never a?.projectId on a bare id.
       projectExpired: ev('projectExpiring', a => ({
         projectId:
-          a && typeof a === 'object' ? a.projectId : a ? String(a) : null,
+          a && typeof a === 'object' && a.projectId !== undefined
+            ? String(a.projectId)
+            : a
+              ? String(a)
+              : null,
       })),
       deactivateProject: ev('projectArchived', a => ({
-        projectId: a && typeof a === 'object' ? a.projectId : String(a),
+        projectId:
+          a && typeof a === 'object' && a.projectId !== undefined
+            ? String(a.projectId)
+            : a
+              ? String(a)
+              : null,
       })),
-      preDuplicateProject: ev('projectDuplicated', ({ originalProjectId, owner }) => ({
-        projectId: originalProjectId ? String(originalProjectId) : null,
-        actorId: owner ? String(owner) : null,
+      preDuplicateProject: ev('projectDuplicated', (a) => ({
+        projectId: a?.originalProjectId ? String(a.originalProjectId) : null,
+        actorId: a?.owner ? String(a.owner) : null,
       })),
       userEmailChanged: ev('emailChanged', (user, email) => ({
         targetUserId: user?._id ? String(user._id) : null,

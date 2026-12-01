@@ -405,7 +405,12 @@ async function expireDeletedProject(projectId) {
       ),
       ChatApiHandler.promises.destroyProject(deletedProject.project._id),
       ProjectAuditLogEntry.deleteMany({ projectId }),
-      Modules.promises.hooks.fire('projectExpired', deletedProject.project._id),
+      // Best-effort, like the sibling projectDeleted fire below.
+      Modules.promises.hooks
+        .fire('projectExpired', deletedProject.project._id)
+        .catch(err =>
+          logger.warn({ err, projectId }, 'failed to fire projectExpired hook')
+        ),
       // Also notify members that the project is permanently gone.
       Modules.promises.hooks
         .fire('projectDeleted', {

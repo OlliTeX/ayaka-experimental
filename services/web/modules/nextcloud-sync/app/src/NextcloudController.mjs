@@ -15,7 +15,10 @@ import { store } from './NextcloudStore.mjs'
 import { link, unlink } from './NextcloudAccount.mjs'
 import { warningStates } from '@overleaf/nextcloud-sync/protocol'
 
-const { servers, serverNames } = Settings.nextcloudSync
+const { servers, serverNames, grantedServers = [] } = Settings.nextcloudSync
+// Servers an account may legitimately be linked to: the configured ones plus
+// the allow-listed gateway child instances (overleaf-cep#282).
+const knownServers = [...servers, ...grantedServers]
 const projectParams = z.object({ project_id: zz.objectId() })
 const projectSchema = z.object({ params: projectParams })
 const lastEditorSchema = z.object({
@@ -69,7 +72,7 @@ async function status(req, res) {
     server: account?.server,
     linked: Boolean(account),
     needsAuth: Boolean(account?.authError),
-    serverUnavailable: Boolean(account && !servers.includes(account.server)),
+    serverUnavailable: Boolean(account && !knownServers.includes(account.server)),
     uid: account?.uid,
   })
 }
@@ -114,10 +117,21 @@ async function poll(req, res) {
   }
   const { server } = flow
   try {
-    const credentials = await finishLogin(server, flow)
+    // The granted server may be a gateway child instance (admin allow-list
+    // NEXTCLOUD_SYNC_GRANTED_SERVERS, overleaf-cep#282).
+    const credentials = await finishLogin(
+      server,
+      flow,
+      Settings.nextcloudSync.grantedServers
+    )
     if (!credentials) return res.json({ linked: false })
     delete req.session.nextcloudFlow
-    await link(userId, server, credentials, flow.previousLinkId)
+    await link(
+      userId,
+      credentials.server,
+      credentials,
+      flow.previousLinkId
+    )
   } catch (err) {
     if (err.code === 'already-linked' || err.code === 'different-account') {
       return res.status(409).json({ reason: err.code })
@@ -143,7 +157,7 @@ async function projectContext(userId, projectId) {
   return {
     account,
     mode: member.mode,
-    state: !servers.includes(account.server)
+    state: !knownServers.includes(account.server)
       ? 'server-unavailable'
       : account.authError
         ? 'auth'
@@ -204,7 +218,7 @@ async function projectStatus(req, res) {
         ? job.paths
         : job.conflicts?.map((file) => file.path))
     : undefined
-  const serverAvailable = servers.includes(context.account.server)
+  const serverAvailable = knownServers.includes(context.account.server)
   const folderUrl =
     job?.folderId && serverAvailable
       ? context.account.server + '/index.php/f/' + encodeURIComponent(job.folderId)

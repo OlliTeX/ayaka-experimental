@@ -12,7 +12,8 @@ import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import Metrics from '@overleaf/metrics'
 
-const { servers } = Settings.nextcloudSync
+const { servers, grantedServers = [] } = Settings.nextcloudSync
+const knownServers = [...servers, ...grantedServers]
 const latencyBuckets = [
   25, 100, 500, 1000, 5000, 15_000, 60_000, 300_000, 900_000,
 ]
@@ -75,7 +76,7 @@ async function processJob(job, shutdown) {
       await store.projects.deleteOne({ _id: job._id, lease: job.lease })
       return 'stale-account'
     }
-    if (!servers.includes(account.server)) throw new SyncError('stopped')
+    if (!knownServers.includes(account.server)) throw new SyncError('stopped')
     credentialId = account.credentialId
     if (job.pending) throw new SyncError('review', job.pending)
     assertWorkerAccount(account, job, credentialId)

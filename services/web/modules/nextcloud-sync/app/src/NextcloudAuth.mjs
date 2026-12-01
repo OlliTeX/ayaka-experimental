@@ -61,9 +61,19 @@ export async function finishLogin(server, flow, grantedServers = null) {
     return null
   }
   const { server: grantedServer, loginName, appPassword } = await json(response)
+  if (typeof grantedServer !== 'string') {
+    throw new Error('Invalid Nextcloud login response')
+  }
+  // isGrantedServer is safe on arbitrary input (returns false on bad URLs).
+  let grantedUrl = null
+  try {
+    grantedUrl = serverUrl(grantedServer)
+  } catch {
+    grantedUrl = null
+  }
   const grantedOk =
-    serverUrl(grantedServer) === server ||
-    isGrantedServer(grantedServer, grantedServers)
+    grantedUrl === server ||
+    (grantedUrl !== null && isGrantedServer(grantedServer, grantedServers))
   if (
     !grantedOk ||
     typeof loginName !== 'string' ||
@@ -77,9 +87,7 @@ export async function finishLogin(server, flow, grantedServers = null) {
   // Link to the instance that actually issued the app password — the
   // WebDAV/OCS calls must target it.
   return {
-    server: grantedOk && serverUrl(grantedServer) !== server
-      ? serverUrl(grantedServer)
-      : server,
+    server: grantedUrl !== server ? grantedUrl : server,
     loginName,
     appPassword,
   }

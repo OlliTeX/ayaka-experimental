@@ -13,11 +13,28 @@ if (
   )
 }
 
+// Gateway child instances allowed to grant a login flow (overleaf-cep#282);
+// same env var and validation as the web module.
+const grantedServers = (process.env.NEXTCLOUD_SYNC_GRANTED_SERVERS ?? '')
+  .split(',')
+  .map((server) => server.trim())
+  .filter(Boolean)
+  .map((server) => {
+    const url = new URL(server)
+    if (url.protocol !== 'https:' || url.username || url.password) {
+      throw new Error(
+        'NEXTCLOUD_SYNC_GRANTED_SERVERS entries must be HTTPS URLs'
+      )
+    }
+    return url.toString().replace(/\/$/, '')
+  })
+
 module.exports = {
   nextcloudSync:
     process.env.NEXTCLOUD_SYNC_ENABLED?.toLowerCase() === 'true'
       ? {
           servers: allowedServers(process.env.NEXTCLOUD_SYNC_SERVERS),
+          grantedServers: [...new Set(grantedServers)],
           interval: syncIntervalMs(
             process.env.NEXTCLOUD_SYNC_INTERVAL_SECONDS ?? 300
           ),

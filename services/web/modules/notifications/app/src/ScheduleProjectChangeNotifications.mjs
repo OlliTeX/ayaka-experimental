@@ -214,7 +214,9 @@ export async function scheduleProjectChangeNotifications({
       { upsert: true }
     )
 
-    scheduled += result.upsertedCount ? 1 : 0
+    // An upsert that refreshes an existing doc reports upsertedCount 0 but
+    // modifiedCount 1 — both mean this recipient was (re)scheduled.
+    scheduled += result.upsertedCount || result.modifiedCount ? 1 : 0
   }
 
   logger.debug(
@@ -337,7 +339,9 @@ export async function scheduleCommentNotifications({
       { upsert: true }
     )
 
-    scheduled += result.upsertedCount ? 1 : 0
+    // An upsert that refreshes an existing doc reports upsertedCount 0 but
+    // modifiedCount 1 — both mean this recipient was (re)scheduled.
+    scheduled += result.upsertedCount || result.modifiedCount ? 1 : 0
   }
 
   logger.debug(
