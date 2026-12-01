@@ -158,6 +158,21 @@ One folder per module in `toolkit/suites/`, named and nested like
   default instance and all on in the `enabled/` variant, with git-bridge,
   which GitHub Sync needs; there also what an admin turned off for one user,
   and every sync turned off for another.
+- `typst/` – Typst projects (services/clsi-typst): creating from the New
+  project menu and over HTTP, the basic and example templates (figure and
+  bibliography in the file tree), compiling to a PDF, SyncTeX from the PDF
+  to the code, and a Typst syntax error that shows in the logs and
+  recompiles after the fix.
+- `system-messages/` – the admin message API (create, list, delete) and
+  its surfaces: an `auth` message on the login page only, an `editor`
+  message in the editor but not on the login page or project list, removal,
+  and `GET /system/messages` for logged-in versus anonymous users.
+- `word-count/` – File → Word count: the whole-document count without a
+  selection, and the Selection section (words, headings) when the editor
+  has a selection.
+- `instance-stats/` – the admin instance-statistics page and JSON API with
+  the module enabled, access denied to non-admins. The `disabled/` variant
+  runs with `INSTANCE_STATS_ENABLED=false` and expects no routes.
 - `admin-tools/` – the admin panel, `/admin/user` and `/admin/project`:
   who may open it; the user list (search by name, email and id, every Status, Login and Role
   filter with its counts, sorting, pages and page sizes, the deleted-match

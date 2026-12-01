@@ -34,6 +34,22 @@ export function createProject(
   )
 }
 
+// Creates a Typst project over HTTP (POST /project/new/typst) and returns
+// its id. The 'basic' template (default) titles main.typ with the project
+// name; 'example' adds the frog figure and sample.bib.
+export function createTypstProject(
+  projectName: string,
+  template: 'basic' | 'article' | 'example' = 'basic'
+): Cypress.Chainable<string> {
+  visitForCsrfToken()
+  return postWithCsrf('/project/new/typst', { projectName, template }).then(
+    response => {
+      expect(response.status).to.equal(200)
+      return response.body.project_id as string
+    }
+  )
+}
+
 export function openProject(projectId: string) {
   cy.visit(`/project/${projectId}`)
   waitForMainDocToLoad()
