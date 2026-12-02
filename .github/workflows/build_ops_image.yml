@@ -2,7 +2,7 @@
 # This workflow is used to build overleaf image automatically
 #
 # Published at:
-#     ghcr.io/ayaka-notes/overleaf-pro/ops
+#     ghcr.io/ayaka-notes/ayakaleaf-pro/ops
 #
 # ---------------------------------
 
@@ -103,7 +103,7 @@ jobs:
 
       # GHCR image names must be lowercase
       - name: "Set image name"
-        run: echo "IMAGE_NAME=${GITHUB_REPOSITORY_OWNER,,}/overleaf-pro" >> $GITHUB_ENV
+        run: echo "IMAGE_NAME=${GITHUB_REPOSITORY_OWNER,,}/ayakaleaf-pro" >> $GITHUB_ENV
 
       - name: "Login to GitHub Container Registry"
         uses: docker/login-action@v4
@@ -162,7 +162,7 @@ jobs:
           push: false
           pull: true
           tags: |
-            overleaf-pro-base:ci
+            ayakaleaf-pro-base:ci
           no-cache: ${{ inputs.no_cache || false }}
           cache-from: type=gha,scope=base-${{ matrix.arch }}-${{ hashFiles('server-ce/Dockerfile-base') }}
           cache-to: type=gha,mode=max,scope=base-${{ matrix.arch }}-${{ hashFiles('server-ce/Dockerfile-base') }}
@@ -205,16 +205,16 @@ jobs:
           load: true
           pull: false
           build-args: |
-            OVERLEAF_BASE_TAG=overleaf-pro-base:ci
+            OVERLEAF_BASE_TAG=ayakaleaf-pro-base:ci
           tags: |
             ${{env.DOCKER_REGISTRY}}/${{env.IMAGE_NAME}}/ops:${{ needs.prepare.outputs.tag }}-${{ matrix.arch }}
             ${{ needs.prepare.outputs.latest && format('{0}/{1}/ops:latest-{2}', env.DOCKER_REGISTRY, env.IMAGE_NAME, matrix.arch) || '' }}
           annotations: |
-            org.opencontainers.image.title=overleaf-pro-ops
+            org.opencontainers.image.title=ayakaleaf-pro-ops
             org.opencontainers.image.description=Overleaf Pro operations image, built from every push to server-pro, maintained by ayaka-notes. For testing only.
             org.opencontainers.image.source=https://github.com/ayaka-notes/ayakaleaf-pro
             org.opencontainers.image.version=${{ needs.prepare.outputs.revision }}
-            space.ayaka.overleaf-pro.ops.revision=${{ needs.prepare.outputs.revision }}
+            space.ayaka.ayakaleaf-pro.ops.revision=${{ needs.prepare.outputs.revision }}
           # Cache from the latest server-pro image of this platform, its cache is inlined on push
           no-cache: ${{ inputs.no_cache || false }}
           cache-from: type=registry,ref=${{env.DOCKER_REGISTRY}}/${{env.IMAGE_NAME}}/ops:latest-${{ matrix.arch }}
@@ -243,7 +243,7 @@ jobs:
     steps:
       # GHCR image names must be lowercase
       - name: "Set image name"
-        run: echo "IMAGE_NAME=${GITHUB_REPOSITORY_OWNER,,}/overleaf-pro" >> $GITHUB_ENV
+        run: echo "IMAGE_NAME=${GITHUB_REPOSITORY_OWNER,,}/ayakaleaf-pro" >> $GITHUB_ENV
 
       - name: "Login to GitHub Container Registry"
         uses: docker/login-action@v4
@@ -271,11 +271,11 @@ jobs:
           fi
           revision=${{ needs.prepare.outputs.revision }}
           docker buildx imagetools create "${tags[@]}" \
-            --annotation "index:org.opencontainers.image.title=overleaf-pro-ops" \
+            --annotation "index:org.opencontainers.image.title=ayakaleaf-pro-ops" \
             --annotation "index:org.opencontainers.image.description=Overleaf Pro operations image, built from every push to server-pro, maintained by ayaka-notes. For testing only." \
             --annotation "index:org.opencontainers.image.source=https://github.com/ayaka-notes/ayakaleaf-pro" \
             --annotation "index:org.opencontainers.image.version=$revision" \
-            --annotation "index:space.ayaka.overleaf-pro.ops.revision=$revision" \
+            --annotation "index:space.ayaka.ayakaleaf-pro.ops.revision=$revision" \
             "$image:$tag-amd64" "$image:$tag-arm64"
           docker buildx imagetools inspect "$image:$tag"
 
@@ -284,7 +284,7 @@ jobs:
         if: github.repository_owner == 'ayaka-notes'
         uses: snok/container-retention-policy@v3.1.0
         with:
-          image-names: overleaf-pro/ops*
+          image-names: ayakaleaf-pro/ops*
           # Keep latest and latest-<arch>, the scheduled tests and the build cache use them
           image-tags: "!latest*"
           cut-off: 7d

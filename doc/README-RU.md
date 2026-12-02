@@ -9,7 +9,7 @@
   <a href="https://ayakaleaf-pro.ayaka.space">Документация</a> •
   <a href="https://github.com/ayaka-notes/ayakaleaf-pro-playground">Playground</a> •
   <a href="https://ayakaleaf-pro.ayaka.space/blog">Блог</a> •
-  <a href="https://github.com/orgs/ayaka-notes/packages/container/package/overleaf-pro">Docker-образ</a> •
+  <a href="https://github.com/orgs/ayaka-notes/packages/container/package/ayakaleaf-pro">Docker-образ</a> •
   <a href="https://github.com/ayaka-notes/texlive-full">TeXLive</a> •
   <a href="https://ayakaleaf-pro.ayaka.space/dev">Разработчикам</a> •
   <a href="#авторы">Авторы</a> •

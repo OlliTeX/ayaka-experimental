@@ -11,7 +11,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-image=overleaf-pro-e2e-git-bridge
+image=ayakaleaf-pro-e2e-git-bridge
 version=$(head -n 1 "$TOOLKIT_DIR/config/version")
 
 docker build --tag "$image:$version" ../../../../../services/git-bridge

@@ -3,7 +3,7 @@
 # and push them to GitHub Container Registry
 #
 # Published at:
-#     ghcr.io/ayaka-notes/overleaf-pro/
+#     ghcr.io/ayaka-notes/ayakaleaf-pro/
 #
 # ---------------------------------
 
@@ -41,7 +41,7 @@ jobs:
           fi
           echo "LATEST_RELEASE_REF=$ref" >> $GITHUB_ENV
           # GHCR image names must be lowercase
-          echo "REGISTRY_IMAGE=${{ env.GHCR_REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/overleaf-pro" >> $GITHUB_ENV
+          echo "REGISTRY_IMAGE=${{ env.GHCR_REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/ayakaleaf-pro" >> $GITHUB_ENV
       - name: "Checkout Repository"
         uses: actions/checkout@v7
         with:
@@ -171,7 +171,7 @@ jobs:
       - name: Set image name
         run: |
           # GHCR image names must be lowercase
-          echo "REGISTRY_IMAGE=${{ env.GHCR_REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/overleaf-pro" >> $GITHUB_ENV
+          echo "REGISTRY_IMAGE=${{ env.GHCR_REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/ayakaleaf-pro" >> $GITHUB_ENV
 
       - name: Download digests
         uses: actions/download-artifact@v8
@@ -214,7 +214,7 @@ jobs:
         if: github.repository_owner == 'ayaka-notes'
         uses: snok/container-retention-policy@v3.1.0
         with:
-          image-names: overleaf-pro
+          image-names: ayakaleaf-pro
           cut-off: 1s
           account: ayaka-notes
           tag-selection: untagged
@@ -240,7 +240,7 @@ jobs:
           fi
           echo "LATEST_RELEASE_REF=$ref" >> $GITHUB_ENV
           # GHCR image names must be lowercase
-          echo "REGISTRY_IMAGE=${{ env.GHCR_REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/overleaf-pro" >> $GITHUB_ENV
+          echo "REGISTRY_IMAGE=${{ env.GHCR_REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/ayakaleaf-pro" >> $GITHUB_ENV
       - name: "Checkout Repository"
         uses: actions/checkout@v7
         with:
@@ -331,7 +331,7 @@ jobs:
       - name: Set image name
         run: |
           # GHCR image names must be lowercase
-          echo "REGISTRY_IMAGE=${{ env.GHCR_REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/overleaf-pro" >> $GITHUB_ENV
+          echo "REGISTRY_IMAGE=${{ env.GHCR_REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/ayakaleaf-pro" >> $GITHUB_ENV
 
       - name: Download digests
         uses: actions/download-artifact@v8
@@ -373,7 +373,7 @@ jobs:
         if: github.repository_owner == 'ayaka-notes'
         uses: snok/container-retention-policy@v3.1.0
         with:
-          image-names: overleaf-pro/git-bridge
+          image-names: ayakaleaf-pro/git-bridge
           cut-off: 1s
           account: ayaka-notes
           tag-selection: untagged

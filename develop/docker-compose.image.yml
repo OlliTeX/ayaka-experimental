@@ -1,48 +1,48 @@
 services:
   chat:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:chat
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:chat
 
   clsi:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:clsi
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:clsi
 
   docstore:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:docstore
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:docstore
 
   document-updater:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:document-updater
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:document-updater
 
   filestore:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:filestore
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:filestore
 
   git-bridge:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:git-bridge
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:git-bridge
 
   history-v1:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:history-v1
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:history-v1
 
   ldap:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:ldap
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:ldap
 
   linked-url-proxy:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:linked-url-proxy
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:linked-url-proxy
 
   notifications:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:notifications
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:notifications
 
   project-history:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:project-history
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:project-history
 
   real-time:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:real-time
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:real-time
 
   saml:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:saml
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:saml
 
   third-party-datastore:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:third-party-datastore
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:third-party-datastore
 
   web:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:web
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:web
 
   webpack:
-    image: ghcr.io/ayaka-notes/overleaf-pro/dev:webpack
+    image: ghcr.io/ayaka-notes/ayakaleaf-pro/dev:webpack

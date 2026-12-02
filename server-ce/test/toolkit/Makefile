@@ -28,10 +28,10 @@ TOOLKIT_NETWORK ?= overleaf$(INSTANCE)_default
 export CONTAINER_PREFIX := $(if $(INSTANCE),e2e$(INSTANCE)-)
 
 # Image under test, tagged locally as OVERLEAF_IMAGE_NAME:<toolkit version>
-OVERLEAF_IMAGE ?= ghcr.io/ayaka-notes/overleaf-pro/ops:latest
+OVERLEAF_IMAGE ?= ghcr.io/ayaka-notes/ayakaleaf-pro/ops:latest
 OVERLEAF_IMAGE_NAME := $(shell sed -n 's/^OVERLEAF_IMAGE_NAME=//p' config/overleaf.rc)$(INSTANCE_SUFFIX)
 
-CYPRESS_IMAGE ?= overleaf-pro-e2e-cypress
+CYPRESS_IMAGE ?= ayakaleaf-pro-e2e-cypress
 # The learn suite caches the whole wiki before the web service starts
 STARTUP_TIMEOUT ?= 600
 

@@ -8,37 +8,47 @@ GITBRIDGE_DIR := $(MONOREPO_ROOT)services/git-bridge
 export MONOREPO_REVISION := $(shell git rev-parse HEAD)
 export BRANCH_NAME ?= $(shell git rev-parse --abbrev-ref HEAD)
 export BRANCH_NAME_TAG_SAFE ?= $(subst /,--,$(BRANCH_NAME))
-export OVERLEAF_BASE_BRANCH ?= sharelatex/sharelatex-base:$(BRANCH_NAME_TAG_SAFE)
-export OVERLEAF_BASE_LATEST ?= sharelatex/sharelatex-base
-export OVERLEAF_BASE_TAG ?= sharelatex/sharelatex-base:$(BRANCH_NAME_TAG_SAFE)-$(MONOREPO_REVISION)
-export OVERLEAF_BRANCH ?= sharelatex/sharelatex:$(BRANCH_NAME_TAG_SAFE)
-export OVERLEAF_LATEST ?= sharelatex/sharelatex
-export OVERLEAF_TAG ?= sharelatex/sharelatex:$(BRANCH_NAME_TAG_SAFE)-$(MONOREPO_REVISION)
+
+# ---------------------------------------------------------------------------
+# Central image version/tag — defined HERE, not derived from the git branch.
+# Every published image is tagged with this version (see the *_BRANCH / *_TAG
+# definitions below). Change it once to retag everything, or override per run:
+#   make all IMAGE_TAG=6.3.5
+#   IMAGE_TAG=2026.12.1 make all
+# ---------------------------------------------------------------------------
+export IMAGE_TAG ?= 6.3.4
+export IMAGE_TAG_REV ?= $(IMAGE_TAG)-$(MONOREPO_REVISION)
+export OVERLEAF_BASE_BRANCH ?= ollitex/ayaka-experimental-base:$(IMAGE_TAG)
+export OVERLEAF_BASE_LATEST ?= ollitex/ayaka-experimental-base:latest
+export OVERLEAF_BASE_TAG ?= ollitex/ayaka-experimental-base:$(IMAGE_TAG_REV)
+export OVERLEAF_BRANCH ?= ollitex/ayaka-experimental-main:$(IMAGE_TAG)
+export OVERLEAF_LATEST ?= ollitex/ayaka-experimental-main:latest
+export OVERLEAF_TAG ?= ollitex/ayaka-experimental-main:$(IMAGE_TAG_REV)
 
 # Modified TexLive images (texlive-full, with the Overleaf CE png2pdf
 # "slow PNG" protocol LatexMk). Dockerfiles live in $(TEXLIVE_DIR)/<year>.
-# Tag scheme follows ayaka-notes/texlive-full: <year>.1, where .1 is the
+# Tag scheme follows texlive-full: <year>.1, where .1 is the
 # (image) version, not the month. Builds are tagged with the suffix
 # (default -png2pdf) so they do not clobber upstream texlive-full:<year>.1.
 TEXLIVE_DIR ?= $(MONOREPO_ROOT)texlive
-export TEXLIVE_IMAGE ?= ghcr.io/ayaka-notes/texlive-full
+export TEXLIVE_IMAGE ?= ollitex/ayaka-experimental-texlive
 export TLNET_CACHE_IMAGE ?= ghcr.io/ayaka-notes/tlnet-cache
 export TEXLIVE_TAG_SUFFIX ?= -png2pdf
 # apt mirror for the texlive base images; default is stock Ubuntu. On
 # networks where *.ubuntu.com:80 is blocked, e.g.
 #   make texlive-2026 UBUNTU_MIRROR=http://mirrors.tuna.tsinghua.edu.cn/ubuntu
 export UBUNTU_MIRROR ?= http://archive.ubuntu.com/ubuntu
-export GRAMMAR_LLM_LATEST ?= grammar-llm
-export GRAMMAR_LLM_BRANCH ?= grammar-llm:$(BRANCH_NAME_TAG_SAFE)
-export GRAMMAR_LLM_TAG ?= grammar-llm:$(BRANCH_NAME_TAG_SAFE)-$(MONOREPO_REVISION)
-export OVERLEAF_PNG2PDF ?= sharelatex/png2pdf:2026-06-24
-export OVERLEAF_PANDOC_TAG ?= overleaf-pandoc:local
-export OVERLEAF_GITBRIDGE_TAG ?= sharelatex/git-bridge:latest
-export OVERLEAF_TYPSF_BRANCH ?= ollitex/typst:$(BRANCH_NAME_TAG_SAFE)
-export OVERLEAF_TYPSF_LATEST ?= ollitex/typst:latest
-export OVERLEAF_TYPSF_TAG ?= ollitex/typst:$(BRANCH_NAME_TAG_SAFE)-$(MONOREPO_REVISION)
+export GRAMMAR_LLM_LATEST ?= ollitex/ayaka-experimental-grammar-llm:latest
+export GRAMMAR_LLM_BRANCH ?= ollitex/ayaka-experimental-grammar-llm:$(IMAGE_TAG)
+export GRAMMAR_LLM_TAG ?= ollitex/ayaka-experimental-grammar-llm:$(IMAGE_TAG_REV)
+export OVERLEAF_PNG2PDF ?= ollitex/ayaka-experimental-png2pdf:2026-06-24
+export OVERLEAF_PANDOC_TAG ?= ollitex/ayaka-experimental-pandoc:local
+export OVERLEAF_GITBRIDGE_TAG ?= ollitex/ayaka-experimental-git-bridge:latest
+export OVERLEAF_TYPSF_BRANCH ?= ollitex/ayaka-experimental-typst:$(IMAGE_TAG)
+export OVERLEAF_TYPSF_LATEST ?= ollitex/ayaka-experimental-typst:latest
+export OVERLEAF_TYPSF_TAG ?= ollitex/ayaka-experimental-typst:$(IMAGE_TAG_REV)
 export TINYMIST_REF ?= 4eef4a4c3929d27ac6444af447a1f78a0868f17b
-export TYPST_BUILD_IMG ?= sharelatex/typst-build:$(BRANCH_NAME_TAG_SAFE)-$(MONOREPO_REVISION)
+export TYPST_BUILD_IMG ?= sharelatex/typst-build:$(IMAGE_TAG_REV)
 all: build-base build-community build-grammar-llm build-png2pdf build-pandoc build-git-bridge build-typst texlive-2026
 clean:
 	-docker rmi --force $(OVERLEAF_BASE_TAG) $(OVERLEAF_TAG) $(GRAMMAR_LLM_TAG) $(OVERLEAF_PNG2PDF) $(OVERLEAF_PANDOC_TAG) $(OVERLEAF_GITBRIDGE_TAG) $(OVERLEAF_TYPSF_TAG) $(TYPST_BUILD_IMG)
@@ -123,7 +133,7 @@ build-git-bridge:
 	  $(GITBRIDGE_DIR)
 # texlive-base <base-tag>
 # Make the texlive-full base image (Ubuntu + system deps + fonts + R)
-# for a year family available locally: pull ghcr.io/ayaka-notes/texlive-full:base-<base-tag>
+# for a year family available locally: pull $(TEXLIVE_IMAGE):base-<base-tag>
 # first; build $(TEXLIVE_DIR)/Base/Dockerfile.<base-tag> only if the pull fails
 # (e.g. offline or registry unreachable).
 define texlive_base
