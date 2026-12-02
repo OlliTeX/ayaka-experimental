@@ -71,6 +71,10 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
         try {
           setPdfJsWrapper(new PDFJSWrapper(parent.firstChild as HTMLDivElement))
         } catch (error: any) {
+          console.error(
+            'handleContainer PDFJSWrapper construction failed',
+            error
+          )
           setLoadingError(true)
           captureException(error)
         }
@@ -200,6 +204,7 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
         })
         .catch(error => {
           if (abortController.signal.aborted) return
+          console.error('loadDocument rejected', error)
           debugConsole.error(error)
           setError('rendering-error')
         })
@@ -326,7 +331,10 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
   }, [scale, pdfJsWrapper])
 
   useEffect(() => {
-    if (pdfJsWrapper && initialised) {
+    // rotation === 0 is the default and a no-op; skip it so we don't run the
+    // full-page rotate/update pass before every page has rendered (which throws
+    // inside pdfjs-dist on pages whose viewport is not yet created).
+    if (pdfJsWrapper && initialised && rotation !== 0) {
       pdfJsWrapper.rotatePages(rotation)
     }
   }, [rotation, pdfJsWrapper, initialised])

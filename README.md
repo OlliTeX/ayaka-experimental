@@ -105,9 +105,11 @@ This branch (`uni-build-12A-2026`, 283 commits ahead of upstream) layers a set o
 - WebDAV (2-way project sync)
 - WakaTime (editor activity tracking)
 - Review Bundle (personal-access-token API for review comments; import/export bundle)
+- Notifications (simplified service: SMTP email + Web Push)
 
 **Builds & Conversions**
 
+- Typst (new project type + `typst` compiler via `services/clsi-typst`; on by default, `COMPILE_TYPEST_ENABLED=false` to disable)
 - Pandoc Builds (dedicated `overleaf-pandoc` image, Makefile support)
 - PNG → PDF Builds (gated by `ENABLE_PNG2PDF_CONVERSIONS`; Optimise images toggle)
 - ImageMagick PDF Coder (unblocked for base conversions)

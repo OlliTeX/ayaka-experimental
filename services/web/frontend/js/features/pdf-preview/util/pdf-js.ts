@@ -4,10 +4,24 @@ import type { DocumentInitParameters } from 'pdfjs-dist/types/src/display/api'
 
 export { PDFJS }
 
-PDFJS.GlobalWorkerOptions.workerPort = new Worker(
+const pdfWorker = new Worker(
   /* webpackChunkName: "pdf-worker" */
   new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url) // NOTE: .mjs extension
 )
+// TEMP DEBUG: worker-side failures never reach the main-thread console.
+pdfWorker.addEventListener('error', (e: any) =>
+  console.error(
+    'pdfjs worker error',
+    e && e.message,
+    e && e.filename,
+    e && e.lineno,
+    e && e.error
+  )
+)
+pdfWorker.addEventListener('messageerror', (e: any) =>
+  console.error('pdfjs worker messageerror', e && e.error)
+)
+PDFJS.GlobalWorkerOptions.workerPort = pdfWorker
 
 export const imageResourcesPath = '/images/pdfjs-dist/'
 const cMapUrl = '/js/pdfjs-dist/cmaps/'

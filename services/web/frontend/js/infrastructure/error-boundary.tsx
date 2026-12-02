@@ -6,6 +6,11 @@ import {
 import { ComponentType, ErrorInfo } from 'react'
 
 function errorHandler(error: Error, errorInfo: ErrorInfo) {
+  console.error(
+    'react error-boundary caught',
+    error,
+    errorInfo.componentStack
+  )
   captureException(error, {
     extra: {
       componentStack: errorInfo.componentStack,

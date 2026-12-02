@@ -271,33 +271,40 @@ export default class PDFJSWrapper {
       return
     }
 
-    const numPages = this.viewer.pdfDocument.numPages
+    // Not every page has a viewport yet (lazy rendering); pdfjs-dist's internal
+    // update path throws on those, so operate only on rendered pages and treat
+    // any residual failure as non-fatal rather than crashing the whole viewer.
+    try {
+      const numPages = this.viewer.pdfDocument.numPages
 
-    for (let pageIndex = 0; pageIndex < numPages; pageIndex++) {
-      const pageView = this.viewer.getPageView(pageIndex)
-      if (!pageView || !pageView.pdfPage) {
-        continue
+      for (let pageIndex = 0; pageIndex < numPages; pageIndex++) {
+        const pageView = this.viewer.getPageView(pageIndex)
+        if (!pageView || !pageView.pdfPage || !pageView.viewport) {
+          continue
+        }
+
+        const currentScale = pageView.viewport.scale
+        const page = pageView.pdfPage
+        const viewport = page.getViewport({ scale: currentScale, rotation })
+
+        pageView.viewport = viewport
+
+        const canvas = pageView.div?.querySelector('canvas') as HTMLCanvasElement
+        if (canvas) {
+          const devicePixelRatio = window.devicePixelRatio || 1
+          canvas.width = viewport.width * devicePixelRatio
+          canvas.height = viewport.height * devicePixelRatio
+          canvas.style.width = `${viewport.width}px`
+          canvas.style.height = `${viewport.height}px`
+        }
+
+        pageView.update()
       }
 
-      const currentScale = pageView.viewport.scale
-      const page = pageView.pdfPage
-      const viewport = page.getViewport({ scale: currentScale, rotation })
-
-      pageView.viewport = viewport
-
-      const canvas = pageView.div?.querySelector('canvas') as HTMLCanvasElement
-      if (canvas) {
-        const devicePixelRatio = window.devicePixelRatio || 1
-        canvas.width = viewport.width * devicePixelRatio
-        canvas.height = viewport.height * devicePixelRatio
-        canvas.style.width = `${viewport.width}px`
-        canvas.style.height = `${viewport.height}px`
-      }
-
-      pageView.update()
+      this.viewer.update()
+    } catch (error) {
+      console.error('rotatePages: non-fatal update failure', error)
     }
-
-    this.viewer.update()
   }
 
   isVisible() {
