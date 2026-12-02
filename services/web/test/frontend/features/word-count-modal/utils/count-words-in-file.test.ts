@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { countWordsInFile } from '@/features/word-count-modal/utils/count-words-in-file'
+import { countWordsInFile, countWordsInContent } from '@/features/word-count-modal/utils/count-words-in-file'
 import { WordCountData } from '@/features/word-count-modal/components/word-count-data'
 import { createSegmenters } from '@/features/word-count-modal/utils/segmenters'
 import { expect } from 'chai'
@@ -132,6 +132,35 @@ describe('word-count', function () {
     )
 
     expect(this.data).to.deep.include({
+      abstractCharacters: 8,
+      abstractWords: 2,
+      captionCharacters: 16,
+      captionWords: 4,
+      footnoteCharacters: 8,
+      footnoteWords: 2,
+      headCharacters: 305,
+      headWords: 53,
+      mathInline: 2,
+      mathDisplay: 4,
+      otherCharacters: 10,
+      otherWords: 2,
+      textCharacters: 201,
+      textWords: 44,
+    })
+  })
+
+  it('countWordsInContent (worker core) matches the current-file, no-include count', function () {
+    // The Web Worker (word-count.worker.ts) calls countWordsInContent with the
+    // open file's plain text. It must produce exactly the same figures as
+    // countWordsInFile with includeIncludedFiles=false for that same file, so
+    // the off-main-thread path is behaviourally identical to the old inline
+    // path.
+    const content = this.projectSnapshot.getDocContents('word-count.tex')
+    expect(content).to.not.be.null
+
+    const data = countWordsInContent(content as string, 'word-count.tex', this.segmenters)
+
+    expect(data).to.deep.include({
       abstractCharacters: 8,
       abstractWords: 2,
       captionCharacters: 16,

@@ -1,7 +1,7 @@
 import path from 'path-browserify'
 import { SyntaxNodeRef, Tree } from '@lezer/common'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
-import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
+import type { ProjectSnapshot } from '@/infrastructure/project-snapshot'
 import { debugConsole } from '@/utils/debugging'
 
 export type IncludedFile = {

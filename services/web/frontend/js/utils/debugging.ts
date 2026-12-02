@@ -7,6 +7,7 @@ type DebugConsole = {
 }
 
 export const debugging =
+  typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('debug') === 'true'
 export const debugConsole: DebugConsole = debugging
   ? console

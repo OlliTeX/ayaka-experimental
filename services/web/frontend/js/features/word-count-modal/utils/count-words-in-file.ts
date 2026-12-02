@@ -1,5 +1,6 @@
 import { WordCountData } from '@/features/word-count-modal/components/word-count-data'
 import { NodeType, SyntaxNodeRef } from '@lezer/common'
+import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import { debugConsole } from '@/utils/debugging'
 import { findPreambleExtent } from '@/features/word-count-modal/utils/find-preamble-extent'
 import { Segmenters } from './segmenters'
@@ -131,6 +132,50 @@ export const countWordsInFile = (
       segmenters,
     ),
   )
+}
+
+/**
+ * Count the words in a single file's content, without following any
+ * \input/\include into the rest of the project. This is the worker-safe core
+ * behind the File → Word count modal: the caller (main thread) reads the
+ * open file's content, ships the plain string to the Web Worker, and the
+ * worker parses + segments it there so the editor's main thread never blocks.
+ * It is intentionally independent of ProjectSnapshot so it can run anywhere
+ * (worker or test) with just the text.
+ */
+export const countWordsInContent = (
+  content: string,
+  docPath: string,
+  segmenters: Segmenters,
+): WordCountData => {
+  const data: WordCountData = {
+    encode: 'ascii',
+    textWords: 0,
+    textCharacters: 0,
+    headWords: 0,
+    headCharacters: 0,
+    abstractWords: 0,
+    abstractCharacters: 0,
+    captionWords: 0,
+    captionCharacters: 0,
+    footnoteWords: 0,
+    footnoteCharacters: 0,
+    outside: 0,
+    otherWords: 0,
+    otherCharacters: 0,
+    headers: 0,
+    elements: 0,
+    mathInline: 0,
+    mathDisplay: 0,
+    errors: 0,
+    messages: '',
+  }
+
+  const tree = LaTeXLanguage.parser.parse(content)
+  // recurse = () => {} — do NOT descend into \input/\include; count this file
+  // only, matching the modal's "current file" scope.
+  countWordsInParsedFile(data, { docPath, content, tree }, () => {}, segmenters)
+  return data
 }
 
 const countWordsInParsedFile = (

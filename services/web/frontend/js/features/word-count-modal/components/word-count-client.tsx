@@ -1,4 +1,4 @@
-import { FC, useEffect, useMemo, useRef, useState } from 'react'
+import { FC, useEffect, useRef, useState } from 'react'
 import { WordCountData } from '@/features/word-count-modal/components/word-count-data'
 import { WordCountError } from '@/features/word-count-modal/components/word-count-error'
 import { useProjectContext } from '@/shared/context/project-context'
@@ -10,8 +10,7 @@ import { DocumentContainer } from '@/features/ide-react/editor/document-containe
 import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
 import { debugConsole } from '@/utils/debugging'
 import { signalWithTimeout } from '@/utils/abort-signal'
-import { countWordsInFile } from '@/features/word-count-modal/utils/count-words-in-file'
-import { createSegmenters } from '@/features/word-count-modal/utils/segmenters'
+import { getWordCountWorkerClient } from '@/features/word-count-modal/utils/word-count-worker-client'
 import { WordCountsClient } from './word-counts-client'
 import LoadingSpinner from '@/shared/components/loading-spinner'
 
@@ -42,12 +41,8 @@ export const WordCountClient: FC = () => {
     | null
   >(null)
 
-  const segmenters = useMemo(() => {
-    return createSegmenters(spellCheckLanguage?.replace(/_/, '-'))
-  }, [spellCheckLanguage])
-
   useEffect(() => {
-    if (currentDocument && segmenters) {
+    if (currentDocument) {
       const countedKey = {
         doc: currentDocument.doc_id || currentDocument,
         lang: spellCheckLanguage ?? null,
@@ -69,45 +64,29 @@ export const WordCountClient: FC = () => {
         // document and walked every \input/\include, so it always reported the
         // project's word count regardless of which file was open. We anchor on
         // the open doc and do NOT follow its includes into the rest of the
-        // project (includeIncludedFiles = false below), which is also how the
-        // Selection section already counts (standalone parse, no include walk).
+        // project, which is also how the Selection section already counts
+        // (standalone parse, no include walk). The heavy lezer parse +
+        // Intl.Segmenter work runs in a Web Worker so a large open file never
+        // blocks the editor's main thread.
         const currentDocId = currentDocument.doc_id
         if (!currentDocId) return null
 
         const currentDocPath = pathInFolder(currentDocId)
         if (!currentDocPath) return null
 
-        const data: WordCountData = {
-          encode: 'ascii',
-          textWords: 0,
-          textCharacters: 0,
-          headWords: 0,
-          headCharacters: 0,
-          abstractWords: 0,
-          abstractCharacters: 0,
-          captionWords: 0,
-          captionCharacters: 0,
-          footnoteWords: 0,
-          footnoteCharacters: 0,
-          outside: 0,
-          otherWords: 0,
-          otherCharacters: 0,
-          headers: 0,
-          elements: 0,
-          mathInline: 0,
-          mathDisplay: 0,
-          errors: 0,
-          messages: '',
-        }
+        const content = projectSnapshot.getDocContents(currentDocPath)
+        if (content == null) return null
 
-        countWordsInFile(
-          data,
-          projectSnapshot,
+        const locale = spellCheckLanguage?.replace(/_/, '-')
+        const data = await getWordCountWorkerClient().countFile(
+          content,
           currentDocPath,
-          '/',
-          segmenters,
-          false,
+          locale,
         )
+
+        // The modal may have closed (abort) while the worker was counting —
+        // drop the stale result instead of writing to an unmounted component.
+        if (signal.aborted) return null
 
         return data
       }
@@ -158,7 +137,7 @@ export const WordCountClient: FC = () => {
     signal,
     openDocs,
     projectSnapshot,
-    segmenters,
+    spellCheckLanguage,
     currentDocument,
     pathInFolder,
   ])

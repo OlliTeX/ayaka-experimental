@@ -8,12 +8,11 @@ import {
 import OLButton from '@/shared/components/ol/ol-button'
 import { WordCountClient } from './word-count-client'
 import SplitTestBadge from '@/shared/components/split-test-badge'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
 import { useProjectSettingsContext } from '@/features/ide-settings/context/project-settings-context'
-import { createSegmenters } from '@/features/word-count-modal/utils/segmenters'
-import { countWordsInSelection } from '@/features/word-count-modal/utils/count-words-in-selection'
-import { createSentenceSegmenter } from '@/features/word-count-modal/utils/sentence-segmenter'
+import { getWordCountWorkerClient } from '@/features/word-count-modal/utils/word-count-worker-client'
+import type { SelectedWordCountResult } from '@/features/word-count-modal/utils/count-words-in-selection'
 import { getPendingSelection } from '@/features/word-count-modal/utils/word-count-selection'
 import { debugConsole } from '@/utils/debugging'
 
@@ -30,30 +29,32 @@ function SelectionCountSection() {
   const { spellCheckLanguage } = useProjectSettingsContext()
   const selection = getPendingSelection()
 
-  const data = useMemo(() => {
-    if (!selection) return null
-    // createSegmenters always returns a usable object (it falls back to a
-    // generic segmenter when Intl.Segmenter is unavailable), so no null handling
-    const segmenters = createSegmenters(
-      spellCheckLanguage?.replace(/_/, '-')
-    )
-    const sentenceSegmenter = createSentenceSegmenter(
-      spellCheckLanguage?.replace(/_/, '-')
-    )
-    try {
-      // count the selection within its own document text — the utility
-      // parses full content and counts only the supplied range
-      const full = selection.text
-      const result = countWordsInSelection(
-        full,
-        { from: 0, to: full.length },
-        segmenters,
-        sentenceSegmenter
-      )
-      return result
-    } catch (error) {
-      debugConsole.error(error)
-      return null
+  const [data, setData] = useState<SelectedWordCountResult | null>(null)
+
+  // The selection count is computed in the same Web Worker as the file count,
+  // so a large selection never blocks the editor's main thread. It covers the
+  // captured selection text only (words, sentences, headers, inline/display
+  // math), parsed standalone with no \input/\include walk.
+  useEffect(() => {
+    if (!selection) {
+      setData(null)
+      return
+    }
+    let cancelled = false
+    const full = selection.text
+    const locale = spellCheckLanguage?.replace(/_/, '-')
+    getWordCountWorkerClient()
+      .countSelection(full, 0, full.length, locale)
+      .then(result => {
+        if (!cancelled) setData(result)
+      })
+      .catch(error => {
+        if (cancelled) return
+        debugConsole.error(error)
+        setData(null)
+      })
+    return () => {
+      cancelled = true
     }
   }, [selection, spellCheckLanguage])
 
