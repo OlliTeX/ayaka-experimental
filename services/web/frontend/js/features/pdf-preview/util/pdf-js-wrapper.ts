@@ -187,7 +187,11 @@ export default class PDFJSWrapper {
       return
     }
 
-    const { viewport } = this.viewer.getPageView(page)
+    const pageView = this.viewer.getPageView(page)
+    if (!pageView || !pageView.viewport) {
+      return
+    }
+    const { viewport } = pageView
 
     const pageRect = canvas.getBoundingClientRect()
 
@@ -222,6 +226,13 @@ export default class PDFJSWrapper {
     }
 
     const pageView = this.viewer.getPageView(pageIndex)
+    if (!pageView || !pageView.div || !pageView.viewport) {
+      return {
+        page: pageIndex,
+        offset: { top: 0, left: 0 },
+        pageSize: { height: 0, width: 0 },
+      }
+    }
     const pageRect = pageView.div.getBoundingClientRect()
 
     const dy = containerRect.top - pageRect.top
