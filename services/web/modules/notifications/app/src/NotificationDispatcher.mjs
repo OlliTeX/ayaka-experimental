@@ -206,6 +206,16 @@ function getDirectTransport() {
   return _directTransportPromise
 }
 
+// Escape HTML in user-visible body content (project names are
+// owner-controllable) before the markdown-ish substitutions run.
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
 export async function sendDirectEmail(recipientEmail, { title, body, url = null }) {
   const transport = await getDirectTransport()
   const Settings = (await import('@overleaf/settings')).default
@@ -215,7 +225,7 @@ export async function sendDirectEmail(recipientEmail, { title, body, url = null 
     from,
     subject: title,
     text: body,
-    html: `<p>${body
+    html: `<p>${escapeHtml(body)
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
       .replace(/\n/g, '<br/>')}</p>`,

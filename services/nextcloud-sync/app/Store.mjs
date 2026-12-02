@@ -16,11 +16,12 @@ export const redisClient = RedisWrapper.createClient({
   commandTimeout: 5000,
 })
 const db = client.db()
-const { servers, interval } = Settings.nextcloudSync
+const { servers, interval, grantedServers = [] } = Settings.nextcloudSync
 export const store = new SyncStore(
   db.collection('users'),
   db.collection('nextcloudProjects'),
-  servers,
+  // Accounts may be linked to a gateway child instance (overleaf-cep#282).
+  [...servers, ...grantedServers],
   interval,
   db.collection('projects'),
   createFolderLocker(redisClient)

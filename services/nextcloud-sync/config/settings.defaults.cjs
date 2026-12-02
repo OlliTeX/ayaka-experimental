@@ -1,4 +1,4 @@
-const { allowedServers, syncIntervalMs } = require('@overleaf/nextcloud-sync/protocol')
+const { allowedServers, serverUrl, syncIntervalMs } = require('@overleaf/nextcloud-sync/protocol')
 
 const workerConcurrency = Number(
   process.env.NEXTCLOUD_SYNC_WORKER_CONCURRENCY ?? 4
@@ -19,15 +19,9 @@ const grantedServers = (process.env.NEXTCLOUD_SYNC_GRANTED_SERVERS ?? '')
   .split(',')
   .map((server) => server.trim())
   .filter(Boolean)
-  .map((server) => {
-    const url = new URL(server)
-    if (url.protocol !== 'https:' || url.username || url.password) {
-      throw new Error(
-        'NEXTCLOUD_SYNC_GRANTED_SERVERS entries must be HTTPS URLs'
-      )
-    }
-    return url.toString().replace(/\/$/, '')
-  })
+  .map((server) =>
+    serverUrl(server)
+  )
 
 module.exports = {
   nextcloudSync:

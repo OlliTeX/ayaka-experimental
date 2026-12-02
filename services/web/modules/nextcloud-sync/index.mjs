@@ -3,6 +3,7 @@ import {
   allowedServers,
   isGrantedServer,
   serverNames,
+  serverUrl,
   syncIntervalMs,
 } from '@overleaf/nextcloud-sync/protocol'
 
@@ -14,14 +15,10 @@ function allowedGrantedServers(value) {
     .split(',')
     .map((server) => server.trim())
     .filter(Boolean)
-    .map((server) => {
-      const url = new URL(server)
-      if (url.protocol !== 'https:' || url.username || url.password)
-        throw new Error(
-          'NEXTCLOUD_SYNC_GRANTED_SERVERS entries must be HTTPS URLs'
-        )
-      return new URL(server).toString().replace(/\/$/, '')
-    })
+    // serverUrl (shared protocol helper) rejects non-HTTPS, userinfo,
+    // query strings, and fragments, and normalizes trailing slashes —
+    // the exact shape isGrantedServer compares against.
+    .map((server) => serverUrl(server))
   return [...new Set(servers)]
 }
 

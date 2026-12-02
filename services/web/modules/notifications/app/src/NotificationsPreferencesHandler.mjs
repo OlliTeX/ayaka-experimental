@@ -149,6 +149,16 @@ async function saveChannelConfiguration(userId, { channels = {} }) {
     const channel = getChannel(type)
     if (!channel?.browserPush || !values || typeof values !== 'object') continue
     if (values.subscription) {
+      // The dispatcher POSTs to this endpoint server-side; only accept
+      // well-formed https endpoints (the ServiceWorker API guarantees
+      // https for real subscriptions).
+      const endpoint = values.subscription.endpoint
+      if (
+        typeof endpoint !== 'string' ||
+        !endpoint.startsWith('https://')
+      ) {
+        throw new Error('push subscription endpoint must be an https URL')
+      }
       set[`channels.${type}.subscription`] = values.subscription
     }
   }

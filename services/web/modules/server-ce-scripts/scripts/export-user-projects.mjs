@@ -159,7 +159,13 @@ async function exportAllUsersProjects(outputDir) {
     }
 
     console.log(`Processing user ${i + 1}/${users.length} (${user._id})`)
-    await exportUserProjectsToZip(user._id, outputFile)
+    try {
+      await exportUserProjectsToZip(user._id, outputFile)
+    } catch (err) {
+      // One user's failure must not abort the whole batch; the existsSync
+      // skip above makes re-runs safe for retrying the failed users.
+      console.error(`Failed to export user ${user._id}: ${err.message}`)
+    }
   }
 }
 
@@ -185,6 +191,16 @@ async function main() {
       .length > 1
   ) {
     console.error('Can only use one of: --user-id, --project-id, --export-all')
+    process.exit(1)
+  }
+
+  const OBJECT_ID_RX = /^[a-f0-9]{24}$/i
+  if (argv['user-id'] && !OBJECT_ID_RX.test(argv['user-id'])) {
+    console.error('--user-id must be a valid 24-character hex MongoDB ObjectId')
+    process.exit(1)
+  }
+  if (argv['project-id'] && !OBJECT_ID_RX.test(argv['project-id'])) {
+    console.error('--project-id must be a valid 24-character hex MongoDB ObjectId')
     process.exit(1)
   }
 

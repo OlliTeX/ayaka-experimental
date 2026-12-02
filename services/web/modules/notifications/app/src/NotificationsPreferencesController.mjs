@@ -263,9 +263,14 @@ async function savePushSubscription(req, res, next) {
       throw new Errors.InvalidError('invalid push subscription')
     }
     // A malformed endpoint would break the settings page rendering later;
-    // reject it at save time instead.
+    // reject it at save time instead. Browser push endpoints are always
+    // https (ServiceWorker API guarantees it) — enforce it here because
+    // the dispatcher POSTs to this endpoint server-side.
     try {
-      new URL(subscription.endpoint)
+      const endpoint = new URL(subscription.endpoint)
+      if (endpoint.protocol !== 'https:') {
+        throw new Error('push endpoints must be https')
+      }
     } catch {
       throw new Errors.InvalidError('invalid push subscription endpoint')
     }

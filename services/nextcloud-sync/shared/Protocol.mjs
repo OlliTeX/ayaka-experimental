@@ -102,16 +102,19 @@ export function isGrantedServer(granted, grantedAllowlist) {
   if (!granted || !Array.isArray(grantedAllowlist) || !grantedAllowlist.length) {
     return false
   }
-  let url
+  let grantedUrl
   try {
-    url = new URL(granted)
+    grantedUrl = serverUrl(granted)
   } catch {
     return false
   }
-  if (url.protocol !== 'https:' || url.username || url.password) return false
-  return grantedAllowlist.some(
-    (entry) => serverUrl(String(entry)) === serverUrl(url)
-  )
+  return grantedAllowlist.some((entry) => {
+    try {
+      return serverUrl(entry) === grantedUrl
+    } catch {
+      return false
+    }
+  })
 }
 
 // Names are display-only and follow the order of the normalized server list.

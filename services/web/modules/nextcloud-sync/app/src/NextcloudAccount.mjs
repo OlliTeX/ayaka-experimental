@@ -4,7 +4,6 @@ import { encryptor, store } from './NextcloudStore.mjs'
 import { accountId, revoke } from './NextcloudAuth.mjs'
 import { SyncError } from '@overleaf/nextcloud-sync/protocol'
 
-const { servers } = Settings.nextcloudSync
 
 export async function link(userId, server, credentials, previousLinkId) {
   let storing = false
@@ -53,7 +52,7 @@ export async function link(userId, server, credentials, previousLinkId) {
 
 export async function unlink(userId, options) {
   const account = await store.unlink(String(userId), options)
-  if (account && servers.includes(account.server)) {
+  if (account && store.servers.includes(account.server)) {
     try {
       await revoke(
         account.server,
