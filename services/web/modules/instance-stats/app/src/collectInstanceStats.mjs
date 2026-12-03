@@ -69,7 +69,11 @@ async function getRedisMemoryBytes() {
   } finally {
     try {
       await rclient.disconnect()
-    } catch {}
+    } catch (err) {
+      // Best-effort cleanup; a disconnect failure is not actionable here, but
+      // log it at debug so a persistently-broken redis client is discoverable.
+      logger.debug({ err }, '[instance-stats] redis disconnect failed (non-fatal)')
+    }
   }
 }
 

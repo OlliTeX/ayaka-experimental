@@ -157,6 +157,7 @@ async function seedTemplate(project, ownerId, template, projectName) {
  */
 export default {
   async newTypstProject(req, res) {
+    const start = Date.now()
     const currentUser = SessionManager.getSessionUser(req.session)
     const {
       first_name: firstName,
@@ -172,34 +173,63 @@ export default {
       ? body.template
       : 'basic'
 
-    // validateProjectName throws InvalidNameError → 400 plain text (blank,
-    // too long, contains / or \, untrimmed) — same as the TeX /project/new.
-    await ProjectDetailsHandler.promises.validateProjectName(projectName)
-
-    const project = await ProjectCreationHandler.promises.createBlankProject(
-      userId,
-      projectName,
-      { compiler: 'typst' }
+    logger.info(
+      { userId, template, ip: req.ip },
+      '[typst] project creation requested'
     )
 
-    await seedTemplate(project, userId, template, projectName)
+    try {
+      // validateProjectName throws InvalidNameError -> 400 plain text (blank,
+      // too long, contains / or \\, untrimmed) - same as the TeX /project/new.
+      await ProjectDetailsHandler.promises.validateProjectName(projectName)
 
-    ProjectAuditLogHandler.addEntryIfManagedInBackground(
-      project._id,
-      'project-created',
-      project.owner_ref,
-      req.ip
-    )
+      const project = await ProjectCreationHandler.promises.createBlankProject(
+        userId,
+        projectName,
+        { compiler: 'typst' }
+      )
 
-    res.json({
-      project_id: project._id,
-      owner_ref: project.owner_ref,
-      owner: {
-        first_name: firstName,
-        last_name: lastName,
-        email,
-        _id: userId,
-      },
-    })
+      await seedTemplate(project, userId, template, projectName)
+
+      ProjectAuditLogHandler.addEntryIfManagedInBackground(
+        project._id,
+        'project-created',
+        project.owner_ref,
+        req.ip
+      )
+
+      logger.info(
+        {
+          userId,
+          projectId: project._id,
+          template,
+          ms: Date.now() - start,
+        },
+        '[typst] project created'
+      )
+
+      res.json({
+        project_id: project._id,
+        owner_ref: project.owner_ref,
+        owner: {
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          _id: userId,
+        },
+      })
+    } catch (err) {
+      // Client errors (e.g. InvalidNameError -> 400) are expected; server
+      // errors are not. Log at the matching level and rethrow so the standard
+      // error handler still produces the correct status/body.
+      const isClientError = /InvalidName|blank|too long/i.test(
+        String(err.message)
+      )
+      ;(isClientError ? logger.warn : logger.error)(
+        { userId, template, err, ms: Date.now() - start },
+        '[typst] project creation failed'
+      )
+      throw err
+    }
   },
 }
