@@ -1,0 +1,42 @@
+#!/bin/sh
+# Pre-commit hook: scan staged content for secrets with gitleaks.
+#
+# Install:  make install-hooks   (sets core.hooksPath to tools/git-hooks)
+#           or: git config core.hooksPath tools/git-hooks
+#
+# Behaviour:
+#  - If gitleaks is installed, scans the staged diff; blocks the commit on a
+#    real finding (exit 1). Confirmed false positives are allowlisted in
+#    .gitleaks.toml at the repo root.
+#  - If gitleaks is NOT installed, prints a warning and allows the commit
+#    (the CI gitleaks job is the authoritative gate; we avoid breaking
+#    commits for contributors who lack the binary).
+#  - Bypass in an emergency:  git commit --no-verify  (then fix and re-add).
+
+set -u
+
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo ".")
+CONFIG="$REPO_ROOT/.gitleaks.toml"
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "⚠️  gitleaks not installed — skipping secret scan (CI will still gate)." >&2
+  echo "   Install: https://github.com/gitleaks/gitleaks/releases" >&2
+  exit 0
+fi
+
+# Only scan if there are staged changes.
+if git diff --cached --quiet 2>/dev/null; then
+  exit 0
+fi
+
+echo "🔒 gitleaks: scanning staged changes…"
+if gitleaks git "$REPO_ROOT" --staged --config "$CONFIG" --no-banner; then
+  exit 0
+else
+  echo "" >&2
+  echo "🚫 Secret(s) detected in staged changes. Commit blocked." >&2
+  echo "   Review the findings above. If a confirmed false positive, add a" >&2
+  echo "   narrow, documented allowlist entry to .gitleaks.toml (never embed a" >&2
+  echo "   real secret value). To bypass once: git commit --no-verify" >&2
+  exit 1
+fi

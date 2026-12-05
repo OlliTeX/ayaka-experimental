@@ -1,0 +1,168 @@
+// ESLint flat config for ayakaleaf-pro (eslint 10 + typescript-eslint v8).
+//
+// Replaces the deleted eslintrc-era configs. Scoped to HIGH-VALUE correctness
+// rules (real bugs, undefined vars, unresolved imports, hook misuse) rather than
+// exhaustive style — formatting is owned by Prettier (eslint-config-prettier
+// disables the rules that would fight it).
+//
+// Only packages already declared in the root package.json devDependencies are
+// imported (PnP fails on undeclared imports).
+//
+// Run:  yarn lint        (whole repo, --max-warnings 0)
+//       yarn lint:fix    (auto-fix)
+
+import js from '@eslint/js'
+import globals from 'globals'
+import tsPlugin from '@typescript-eslint/eslint-plugin'
+import tsParser from '@typescript-eslint/parser'
+import importPlugin from 'eslint-plugin-import'
+import promisePlugin from 'eslint-plugin-promise'
+import nPlugin from 'eslint-plugin-n'
+import mochaPlugin from 'eslint-plugin-mocha'
+import chaiFriendly from 'eslint-plugin-chai-friendly'
+import cypressPlugin from 'eslint-plugin-cypress'
+import reactPlugin from 'eslint-plugin-react'
+import reactHooksPlugin from 'eslint-plugin-react-hooks'
+import jsxA11yPlugin from 'eslint-plugin-jsx-a11y'
+import eslintConfigPrettier from 'eslint-config-prettier'
+
+const tsRecommendedRules = tsPlugin.configs.recommended.rules
+
+export default [
+  {
+    ignores: [
+      '**/node_modules/**',
+      '**/.yarn/**',
+      '**/.cache/**',
+      '**/public/static/**',
+      '**/public/javascripts/**',
+      '**/dist/**',
+      '**/build/**',
+      '**/coverage/**',
+      '**/*.min.js',
+      '**/locales_patches/**',
+      '**/public/img/**',
+    ],
+  },
+
+  // JS recommended baseline for every file.
+  js.configs.recommended,
+
+  // TypeScript sources: type-agnostic recommended rules + pragmatic overrides
+  // matching the old .eslintrc.js intent.
+  {
+    files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'],
+    languageOptions: {
+      parser: tsParser,
+      parserOptions: { ecmaVersion: 2022, sourceType: 'module' },
+      globals: { ...globals.browser, ...globals.node },
+    },
+    plugins: { '@typescript-eslint': tsPlugin },
+    rules: {
+      ...tsRecommendedRules,
+      // no-undef is a false-positive factory in TypeScript: it does not
+      // understand TS types, globals, enum members, or namespace-merged
+      // identifiers. typescript-eslint explicitly recommends disabling it for
+      // TS files (the TS compiler is the authority on undefined there).
+      'no-undef': 'off',
+      '@typescript-eslint/no-var-requires': 'off',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { args: 'none', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
+      ],
+      '@typescript-eslint/no-empty-function': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-this-alias': 'off',
+      '@typescript-eslint/no-non-null-assertion': 'off',
+      '@typescript-eslint/ban-ts-comment': 'off',
+      '@typescript-eslint/no-use-before-define': [
+        'error',
+        { functions: false, classes: false, variables: false },
+      ],
+    },
+  },
+
+  // Plain JS/JSX sources.
+  {
+    files: ['**/*.js', '**/*.mjs', '**/*.cjs', '**/*.jsx'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: { ...globals.browser, ...globals.node, ...globals.mocha },
+    },
+    rules: {
+      'no-unused-vars': [
+        'warn',
+        { args: 'none', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
+      ],
+      'no-use-before-define': [
+        'error',
+        { functions: false, classes: false, variables: false },
+      ],
+    },
+  },
+
+  // Plugins available repo-wide.
+  {
+    plugins: {
+      import: importPlugin,
+      promise: promisePlugin,
+      n: nPlugin,
+      mocha: mochaPlugin,
+      'chai-friendly': chaiFriendly,
+      cypress: cypressPlugin,
+      react: reactPlugin,
+      'react-hooks': reactHooksPlugin,
+      'jsx-a11y': jsxA11yPlugin,
+    },
+    settings: {
+      react: { version: 'detect' },
+    },
+    rules: {
+      'import/no-extraneous-dependencies': 'off',
+      'promise/always-return': 'off',
+      'promise/catch-or-return': 'off',
+      // React rules: the source already carries targeted eslint-disable comments
+      // for these; registering the plugins makes those directives resolve instead
+      // of erroring with "rule not found". Keep the high-value ones on.
+      'react/jsx-key': 'error',
+      'react/jsx-uses-react': 'off',
+      'react/react-in-jsx-scope': 'off',
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
+    },
+  },
+
+  // JSX/TSX accessibility rules.
+  {
+    files: ['**/*.tsx', '**/*.jsx'],
+    plugins: { 'jsx-a11y': jsxA11yPlugin },
+    rules: {
+      'jsx-a11y/anchor-has-content': 'warn',
+    },
+  },
+
+  // Test files: test globals + relaxed assertion rules.
+  {
+    files: [
+      '**/test/**',
+      '**/tests/**',
+      '**/*.test.*',
+      '**/*.spec.*',
+      '**/cypress/**',
+      '**/__mocks__/**',
+      '**/__fixtures__/**',
+    ],
+    languageOptions: {
+      globals: { ...globals.mocha, ...globals.node, ...globals.browser },
+    },
+    rules: {
+      'chai-friendly/no-unused-expressions': 'off',
+      'no-unused-expressions': 'off',
+      '@typescript-eslint/no-unused-expressions': 'off',
+    },
+  },
+
+  // Prettier owns formatting: must come last to disable conflicting rules.
+  eslintConfigPrettier,
+]

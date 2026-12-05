@@ -1,0 +1,95 @@
+# Gitleaks configuration for ayakaleaf-pro
+# https://github.com/gitleaks/gitleaks
+#
+# DESIGN RULES for this file:
+#  - NEVER embed a real secret value here (a tracked config that contains the
+#    secret is itself a leak). Rules match the SHAPE of a secret, not a value.
+#  - Global allowlists use top-level [[allowlists]] (NOT [[rules.allowlists]],
+#    which gitleaks scopes to the preceding rule only — see gitleaks#1742).
+#  - Allowlist entries are narrow and documented. They exist only for confirmed
+#    false-positive categories found by the 2026-12-05 full-history audit:
+#    vendor minified bundles, locale translation files, test fixtures with fake
+#    keys, intentional SAML test keys, and well-known local-dev compose creds.
+#    Do NOT add broad allowlists (e.g. all of doc/) — real secrets have been
+#    found in doc/ templates before.
+
+[extend]
+# Use gitleaks's built-in default rules as the base (generic-api-key, high
+# entropy, private-key, aws, github, dropbox, etc.).
+useDefault = true
+
+# --- Repo-specific SHAPE rules (match structure, never a literal value) ----------
+[[rules]]
+id = "overleaf-llm-key-secret"
+description = "AyakaLeaf LLM at-rest encryption secret assigned as a literal (LLM_KEY_SECRET: <hex>)"
+regex = '''(?i)LLM_KEY_SECRET\s*[:=]\s*['"]?([a-f0-9]{32,})['"]?'''
+secretGroup = 1
+keywords = ["llm_key_secret"]
+
+[[rules]]
+id = "overleaf-token-cipher-password"
+description = "WebDAV / git-sync token cipher password assigned as a literal"
+regex = '''(?i)(WEBDAV_TOKEN_CIPHER_PASSWORD|GITHUB_TOKEN_CIPHER_PASSWORD|TOKEN_CIPHER_PASSWORD)\s*[:=]\s*['"]?([A-Za-z0-9+/=]{24,})['"]?'''
+secretGroup = 2
+keywords = ["cipher_password"]
+
+# --- GLOBAL allowlists for confirmed false-positive categories -------------------
+# Top-level [[allowlists]] apply to every rule (including the extended defaults).
+# Each is a narrow, documented category verified during the 2026-12-05 audit.
+
+[[allowlists]]
+description = "Vendor minified bundles contain random strings that trip entropy/api-key rules"
+paths = [
+  '''^services/web/public/static/.*\.min\.js$''',
+  '''^services/web/public/static/svgeditor/.*\.js$''',
+  '''^services/web/public/static/tikz-editor/''',
+]
+
+[[allowlists]]
+description = "Locale translation files contain strings resembling tokens (e.g. fr.json dropbox words)"
+paths = [
+  '''^services/web/locales/''',
+  '''^services/web/.*\/locales/''',
+]
+
+[[allowlists]]
+description = "Test fixtures use obvious placeholder/fake secrets"
+paths = [
+  '''/test/''',
+  '''/tests/''',
+  '''\.test\.(mjs|js|ts|tsx|cjs)$''',
+  '''\.spec\.(mjs|js|ts|tsx)$''',
+  '''_test\.(js|mjs|ts)$''',
+  '''__fixtures__/''',
+  '''__mocks__/''',
+  '''/test-container/''',
+]
+
+[[allowlists]]
+description = "Intentional SAML/OIDC test keys for the auth test harness"
+paths = [
+  '''^develop/authentication/saml/''',
+  '''^tools/test-container/sso/''',
+  '''^services/web/test/acceptance/files/''',
+]
+
+[[allowlists]]
+description = "Well-known local-dev compose credentials (not production secrets)"
+paths = [
+  '''^develop/.*docker-compose.*\.ya?ml$''',
+  '''^tools/dev-tools/''',
+  '''^services/web/docker-compose\.common\.env$''',
+]
+
+[[allowlists]]
+description = "yarn integrity hashes in lockfiles are not secrets"
+paths = [
+  '''^yarn\.lock$''',
+  '''^\.yarnrc\.yml$''',
+  '''^.*\/yarn\.lock$''',
+]
+
+[[allowlists]]
+description = "WebDAV token-cipher LABEL is a public key-derivation version string (OL_WEBDAV-vN), not a secret"
+regexes = ['''OL_WEBDAV-v\d+''']
+regexTarget = "secret"
