@@ -20,7 +20,7 @@ const baselinePath = path.join(root, '.typecheck-baseline.json')
 const update = process.argv.includes('--update')
 
 // Run the backend type-check. tsc exits non-zero on errors but still prints them.
-let out = ''
+let out
 try {
   out = execFileSync('yarn', ['type-check:backend'], {
     cwd: path.join(root, 'services/web'),
