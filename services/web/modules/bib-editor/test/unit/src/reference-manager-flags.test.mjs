@@ -28,6 +28,14 @@ vi.mock('../../../../../app/src/Features/Authentication/SessionManager.mjs', () 
 vi.mock('../../../../../modules/workbench/app/src/WorkbenchAiClient.mjs', () => ({
   isConfigured: () => false,
 }))
+// LlmBridge imports the User model (-> Mongoose.mjs -> mongoose.connect at
+// import time); the reference-manager flags don't need it, so stub the lane
+// resolver to keep the Mongo connection out of the unit-test process.
+vi.mock('../../../../../modules/workbench/app/src/LlmBridge.mjs', () => ({
+  resolveWorkbenchLane: vi.fn(async () => null),
+  userHasLlmLane: vi.fn(async () => false),
+  default: { resolveWorkbenchLane: vi.fn(async () => null), userHasLlmLane: vi.fn(async () => false) },
+}))
 // UserGetter drags in the Mongo connection at import time; the handler only
 // needs user.features.
 vi.mock('../../../../../app/src/Features/User/UserGetter.mjs', () => ({

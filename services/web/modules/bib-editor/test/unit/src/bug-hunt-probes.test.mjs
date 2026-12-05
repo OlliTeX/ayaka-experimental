@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import { parseBibFile, serializeBibEntry } from '../../../frontend/js/utils/bib-parser.ts'
 import { planBibImport, planBibDelete, planBibBulkDelete } from '../../../frontend/js/utils/bib-write.ts'
