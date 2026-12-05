@@ -449,7 +449,7 @@
     "sinon": "^7.5.0",
     "sinon-chai": "^3.7.0",
     "sinon-mongoose": "^2.3.0",
-    "storybook": "^10.6.2",
+    "storybook": "10.3.5",
     "streamdown": "^2.2.0",
     "style-loader": "^4.0.0",
     "styled-components": "^5.3.11",
