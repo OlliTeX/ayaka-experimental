@@ -3,7 +3,9 @@ import {
   db,
   getCollectionInternal,
 } from '../../../../app/src/infrastructure/mongodb.mjs'
-import createEncryptor from '../../../git-sync/common/app/src/AccessTokenEncryptorHelper.mjs'
+// git-sync/common helpers ported verbatim from the overleaf-cep git-sync module
+// (this repo has no git-sync module); see git-sync-common/ for provenance.
+import createEncryptor from './git-sync-common/AccessTokenEncryptorHelper.mjs'
 import { WebProjectStore } from './WebProjectStore.mjs'
 import Settings from '@overleaf/settings'
 

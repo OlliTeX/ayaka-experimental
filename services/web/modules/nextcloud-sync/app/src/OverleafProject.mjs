@@ -4,12 +4,14 @@ import DocumentUpdater from '../../../../app/src/Features/DocumentUpdater/Docume
 import EditorController from '../../../../app/src/Features/Editor/EditorController.mjs'
 import FileTypeManager from '../../../../app/src/Features/Uploads/FileTypeManager.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
-import { runWithGitSyncLock } from '../../../git-sync/common/app/src/SyncLock.mjs'
-import History from '../../../git-sync/common/app/src/HistoryManager.mjs'
+// git-sync/common helpers ported verbatim from the overleaf-cep git-sync module
+// (this repo has no git-sync module); see git-sync-common/ for provenance.
+import { runWithGitSyncLock } from './git-sync-common/SyncLock.mjs'
+import History from './git-sync-common/HistoryManager.mjs'
 import {
   getEntryHash,
   inspectPullHistory,
-} from '../../../git-sync/common/app/src/GitMergeHelpers.mjs'
+} from './git-sync-common/GitMergeHelpers.mjs'
 import { SyncError } from '@overleaf/nextcloud-sync/protocol'
 
 function collision(path, tree) {
