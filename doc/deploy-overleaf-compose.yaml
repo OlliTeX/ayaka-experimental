@@ -32,7 +32,7 @@ services:
       LLM_ALLOW_USER_SETTINGS: "true"
 
       WEBDAV_ENABLED: true
-      WEBDAV_TOKEN_CIPHER_PASSWORD: lPiPt24iMM1xf+Vx6a+6uTLnaTIdV9PLZTScM4nfZXQ=
+      WEBDAV_TOKEN_CIPHER_PASSWORD: ${WEBDAV_TOKEN_CIPHER_PASSWORD}
 
 
       ## LanguageTool grammar check (services/web/modules/languagetool)
