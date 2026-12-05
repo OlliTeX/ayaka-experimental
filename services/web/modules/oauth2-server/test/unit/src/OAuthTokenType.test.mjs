@@ -93,4 +93,51 @@ describe('OAuth token types', function () {
       expect(doc.accessToken).not.to.equal('access')
     })
   })
+
+  describe('getAccessToken of the OAuth2 server', function () {
+    // Chainable query mock matching the mongoose chain getAccessToken uses:
+    // findOne(...).populate().populate().lean().exec()
+    const chain = result => {
+      const q = {
+        populate: () => q,
+        lean: () => q,
+        exec: async () => result,
+      }
+      return q
+    }
+
+    it('filters the lookup by token type so a PAT cannot authenticate', async function (ctx) {
+      const findOne = sinon.stub().callsFake(() => chain(null))
+      ctx.OauthAccessToken.findOne = findOne
+      const result = await ctx.Model.default.getAccessToken('olp_secret')
+      expect(result).to.equal(null)
+      expect(findOne).to.have.been.calledOnce
+      const filter = findOne.firstCall.args[0]
+      expect(filter).to.have.property('type')
+      // The type filter must accept the OAuth2 type (and legacy null) but NOT
+      // the personal-access-token type.
+      const types = filter.type.$in
+      expect(types).to.include(ctx.Model.OAUTH_TOKEN_TYPE)
+      expect(types).to.not.include('personal_access_token')
+    })
+
+    it('accepts a valid OAuth2 access token', async function (ctx) {
+      ctx.OauthAccessToken.findOne = sinon.stub().callsFake(() =>
+        chain({
+          _id: new ObjectId(),
+          type: ctx.Model.OAUTH_TOKEN_TYPE,
+          scope: 'mcp',
+          accessTokenExpiresAt: new Date(Date.now() + 60_000),
+          user_id: { _id: ctx.userId, email: 'a@b.c' },
+        })
+      )
+      // getAccessToken stamps lastUsedAt via OauthAccessToken.updateOne(...).exec()
+      ctx.OauthAccessToken.updateOne = sinon.stub().callsFake(() => ({
+        exec: async () => ({}),
+      }))
+      const token = await ctx.Model.default.getAccessToken('oauth_secret')
+      expect(token).to.have.property('accessToken')
+      expect(token.user).to.include({ email: 'a@b.c' })
+    })
+  })
 })

@@ -35,6 +35,11 @@ class OAuth2Model {
     const hashedToken = SecretsHelper.hashSecret(accessToken)
     const token = await OauthAccessToken.findOne({
       accessToken: hashedToken,
+      // Mirror the verifyToken hardening (upstream PR #212, Dennis Pfisterer):
+      // a personal access token must never authenticate an OAuth2 request.
+      // Accept OAUTH_TOKEN_TYPE and null (legacy OAuth2 tokens issued before
+      // saveToken stamped the type field), but reject PATs.
+      type: { $in: [OAUTH_TOKEN_TYPE, null] },
     })
       .populate('user_id')
       .populate('oauthApplication_id')
