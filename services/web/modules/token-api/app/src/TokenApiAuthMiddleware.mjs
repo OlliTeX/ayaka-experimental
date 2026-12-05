@@ -19,9 +19,9 @@ export const ID_REGEX = /^[0-9a-f]{24}$/
 export const objectId = z.string().regex(ID_REGEX)
 const BEARER = /^Bearer\s+(\S+)$/i
 
-// verifyToken does not filter by type or scope, and the token table also
-// holds other access token types: only accept personal access tokens
-// scoped to the git bridge, as the editor's git routes do.
+// verifyToken filters by type (personal_access_token) but not by scope, and
+// the token table also holds other access token types: only accept personal
+// access tokens scoped to the git bridge, as the editor's git routes do.
 async function getUserId(token) {
   const tokenInstance = await PersonalAccessTokenManager.verifyToken(token)
   if (!tokenInstance) return null
