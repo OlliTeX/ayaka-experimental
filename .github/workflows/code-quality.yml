@@ -1,0 +1,118 @@
+name: Code Quality
+
+# Quality gates for ayakaleaf-pro. These enforce "no regression" against
+# committed baselines so legacy debt cannot grow, and block new secrets.
+#
+# Gates:
+#   - secrets:    gitleaks scan of the working tree (blocks newly committed secrets)
+#   - lint:       eslint ratchet vs .eslint-baseline.json (no new lint findings)
+#   - typecheck:  tsc ratchet vs .typecheck-baseline.json (no new TS errors)
+#
+# Baselines are refreshed locally with:
+#   node tools/lint-ratchet.mjs --update
+#   node tools/typecheck-ratchet.mjs --update
+
+on:
+  pull_request:
+  push:
+    branches: [main, uni-build-12A-2026]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    name: Setup (yarn install)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.18.1"
+      - name: Enable yarn (corepack)
+        run: corepack enable
+      - name: Cache yarn
+        uses: actions/cache@v4
+        with:
+          path: |
+            .yarn/cache
+            .yarn/unplugged
+            node_modules
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+      - name: Install dependencies
+        run: yarn install --immutable
+      - name: Upload install state
+        uses: actions/upload-artifact@v4
+        with:
+          name: deps
+          path: |
+            .yarn/cache
+            .yarn/unplugged
+            node_modules
+            .pnp.cjs
+            .pnp.loader.mjs
+          retention-days: 1
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+      - name: Scan working tree for secrets
+        # dir mode scans the checked-out tree (== HEAD on CI). The config's
+        # narrow allowlists cover confirmed false-positive categories; any NEW
+        # real secret fails the gate.
+        run: gitleaks dir . --config .gitleaks.toml --no-banner --exit-code 1
+
+  lint:
+    name: ESLint ratchet
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.18.1"
+      - run: corepack enable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .yarn/cache
+            .yarn/unplugged
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+      - run: yarn install --immutable
+      - name: ESLint ratchet (no new findings vs baseline)
+        run: node tools/lint-ratchet.mjs
+
+  typecheck:
+    name: TypeScript ratchet
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.18.1"
+      - run: corepack enable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .yarn/cache
+            .yarn/unplugged
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+      - run: yarn install --immutable
+      - name: TypeScript ratchet (no new errors vs baseline)
+        run: node tools/typecheck-ratchet.mjs

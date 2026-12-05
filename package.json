@@ -190,16 +190,22 @@
   "scripts": {
     "format": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --check",
     "format:fix": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --write --check",
-    "format:styles": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --check '**/*.{css,scss}'",
-    "format:styles:fix": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --write --check '**/*.{css,scss}'",
-    "format:pug": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --check '**/*.pug'",
-    "format:pug:fix": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --write --check '**/*.pug'",
     "format:jenkins": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --check '**/Jenkinsfile'",
     "format:jenkins:fix": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --write --check '**/Jenkinsfile'",
     "format:monorepo-check": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --check '**/Jenkinsfile' 'google-ops/packer/jenkins/vm_config/init.groovy.d/*.groovy' '**/*.md' '**/docker-compose.yml' '**/docker-compose.*.yml' '.agents/**/*.js' '.agents/**/*.md' '.github/**/*.md' 'tools/monorepo-check/**/*.mjs' .pnp.register.mjs",
     "format:monorepo-check:fix": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --write --check '**/Jenkinsfile' 'google-ops/packer/jenkins/vm_config/init.groovy.d/*.groovy' '**/*.md' '**/docker-compose.yml' '**/docker-compose.*.yml' '.agents/**/*.js' '.agents/**/*.md' '.github/**/*.md' 'tools/monorepo-check/**/*.mjs' .pnp.register.mjs",
+    "format:pug": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --check '**/*.pug'",
+    "format:pug:fix": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --write --check '**/*.pug'",
+    "format:styles": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --check '**/*.{css,scss}'",
+    "format:styles:fix": "prettier --cache --cache-location ./.cache/prettier/.prettier-cache --write --check '**/*.{css,scss}'",
+    "hooks": "sh tools/git-hooks/install.sh",
     "lint": "eslint --cache --cache-location ./.cache/eslint/ --max-warnings 0",
-    "lint:fix": "eslint --cache --cache-location ./.cache/eslint/ --fix"
+    "lint:fix": "eslint --cache --cache-location ./.cache/eslint/ --fix",
+    "lint:ratchet": "node tools/lint-ratchet.mjs",
+    "lint:ratchet:update": "node tools/lint-ratchet.mjs --update",
+    "secrets": "gitleaks dir . --config .gitleaks.toml --no-banner --exit-code 1",
+    "typecheck:ratchet": "node tools/typecheck-ratchet.mjs",
+    "typecheck:ratchet:update": "node tools/typecheck-ratchet.mjs --update"
   },
   "workspaces": [
     "jobs/mirror-documentation",
