@@ -5,9 +5,9 @@
 
 # ---------------------------------------------
 # How to pull? 
-# $ docker pull ghcr.io/ayaka-notes/texlive-full:base-2026
+# $ docker pull ollitex/ayaka-experimental-texlive:base-2026
 # How to build?
-# $ docker build -t ghcr.io/ayaka-notes/texlive-full:base-2026 -f ./texlive/Base/Dockerfile.2026 ./texlive/Base
+# $ docker build -t ollitex/ayaka-experimental-texlive:base-2026 -f ./texlive/Base/Dockerfile.2026 ./texlive/Base
 # ---------------------------------------------
 
 # This Dockerfile is used to build texlive-full:base-2026
@@ -76,12 +76,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install dependencies
 # --------------------
+# NOTE (2026-12-06): jags is PINNED to 4.3.2-2.2404.0 — the CRAN noble-cran40
+# repo bumped jags to 5.0.2.1, and the pinned rjags 4-17 R package hard-rejects
+# JAGS 5 at configure time ("rjags requires JAGS 4.x.y"), which fails the whole
+# R-package install step. libproj-dev/libgeos-dev are added explicitly: without
+# them the sf/terra source builds fail ("proj_api.h not found") and take the
+# whole spatial stack (sf, terra, raster, stars, spdep, spatialreg, splm, sphet,
+# maptiles, leaflet*, tmap, tmaptools, lwgeom, cartogram, rworldmap, Ecfun,
+# JointAI-via-rjags) down with them.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     apt base-files base-passwd bash bsdutils chktex coinor-libcgl-dev coinor-libcgl1 coinor-libclp-dev coinor-libclp1 coinor-libcoinutils-dev coinor-libcoinutils3v5 coinor-libosi-dev coinor-libosi1v5 coinor-libsymphony-dev coinor-libsymphony3 coreutils culmus dash debconf debianutils default-jdk-headless diffutils dirmngr dot2tex dpkg e2fsprogs findutils gcc-14-base ghostscript gnuplot gpgv graphviz grep gsfonts gzip hostname imagemagick init-system-helpers inkscape libacl1 libamd3 libapt-pkg6.0t64 libassuan0 libattr1 libaudit-common libaudit1 libblkid1 libbz2-1.0 libc-bin libc6 libcap-ng0 libcap2 libcolamd3 libcom-err2 libcrypt1 libcurl4t64 libdebconfclient0 libexpat1 libext2fs2t64 libffi8 libfftw3-bin libfont-ttf-perl libfontconfig1 libfreetype6 libgcc-s1 libgcrypt20 libgdal34t64 libglpk40 libglut3.12 libgmp10 libgnutls30t64 libgpg-error0 libgsl27 libhogweed6t64 libidn12 libidn2-0 libijs-0.35 libio-string-perl libjbig2dec0 libjpeg8 liblcms2-2 liblz4-1 liblzma5 libmagick++-6.q16-9t64 libmagick++-6.q16hdri-9t64 libmd0 libmount1 libncurses6 libncursesw6 libnettle8t64 libnpth0t64 libopenjp2-7 libosmesa6 libp11-kit0 libpam-modules libpam-modules-bin libpam-runtime libpam0g libpaper1 libpcre2-8-0 libpdf-api2-perl libpdf-api2-xs-perl libpng16-16t64 libproc2-0 libseccomp2 libselinux1 libsemanage-common libsemanage2 libsepol2 libsmartcols1 libss2 libssl3t64 libstdc++6 libsuitesparseconfig7 libsystemd0 libtasn1-6 libtiff6 libtinfo6 libudev1 libudunits2-0 libunistring5 libuuid1 libxml2 libxxhash0 libzstd1 login logsave mawk mount ncurses-base ncurses-bin passwd perl perl-base procps python-is-python3 python3-numpy python3-pdfrw python3-pygments python3-scipy python3-simpy qpdf sed sensible-utils software-properties-common strace sysvinit-utils t1-cyrillic tar time ttf-bitstream-vera ubuntu-keyring unminimize util-linux wget zlib1g\
     make cmake build-essential gfortran\
     gnupg ca-certificates dirmngr \
     libblas-dev liblapack-dev libcurl4-openssl-dev libssl-dev libxml2-dev zlib1g-dev libfontconfig1-dev libmagick++-dev libudunits2-dev libgdal-dev\
-    libfftw3-dev libgmp-dev libgsl0-dev libharfbuzz-dev libfribidi-dev libmpfr-dev libuv1-dev jags\
+    libfftw3-dev libgmp-dev libgsl0-dev libharfbuzz-dev libfribidi-dev libmpfr-dev libuv1-dev \
+    libproj-dev libgeos-dev \
+    jags=4.3.2-2.2404.0 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install R at the exact upstream version, then hold it
