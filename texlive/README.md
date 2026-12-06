@@ -34,9 +34,16 @@ make texlive-tlnet-cache-2026  # optional local tlnet snapshot image
 - Base images are built with the stock Ubuntu apt mirrors by default; on
   restricted networks set `UBUNTU_MIRROR` (e.g.
   `make texlive-2026 UBUNTU_MIRROR=http://mirrors.tuna.tsinghua.edu.cn/ubuntu`).
-- Each year target first pulls `ghcr.io/ayaka-notes/texlive-full:base-<tag>`
-  (building `Base/Dockerfile.<tag>` locally only if the pull fails), and
-  docker pulls `ghcr.io/ayaka-notes/tlnet-cache:<year>` at build time.
+- Each year target first pulls `$(TEXLIVE_IMAGE):base-<tag>`
+  (`ollitex/ayaka-experimental-texlive:base-<tag>`; building
+  `Base/Dockerfile.<tag>` locally if the pull fails), and requires the tlnet
+  snapshot image `$(TLNET_CACHE_IMAGE):<year>`
+  (`ollitex/ayaka-experimental-tlnet-cache:<year>`) to exist locally —
+  provision it with `python3 TlnetCache/fetch_tlnet.py <YYYY/MM/DD>
+  TlnetCache && make texlive-tlnet-cache-<year>` (mirrors the official
+  texlive.info archive). Nothing is pulled from a third-party registry;
+  both references are overridable (`make texlive-2026
+  TEXLIVE_IMAGE=myrepo/texlive-base TLNET_CACHE_IMAGE=myrepo/tlnet-cache`).
 - Images are tagged `<image>:<year>.1-png2pdf` (`.1` is the image version,
   not the month; the suffix keeps them distinct from upstream
   `texlive-full:<year>.1`). Overridable:
@@ -49,4 +56,4 @@ make texlive-2026 TEXLIVE_IMAGE=my-registry/texlive-full TEXLIVE_TAG_SUFFIX=
 
 Point CLSI at a modified image via `TEX_LIVE_DOCKER_IMAGE` /
 `ALL_TEX_LIVE_DOCKER_IMAGES` (see `develop/dev.env`), e.g.
-`ghcr.io/ayaka-notes/texlive-full:2026.1-png2pdf`.
+`ollitex/ayaka-experimental-texlive:2026.1-png2pdf`.

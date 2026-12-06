@@ -4,7 +4,7 @@
 
 # ---------------------------------------------
 # How to build?
-# $ docker build -t ghcr.io/ayaka-notes/texlive-basic:2025.1 -f ./texlive/2025/Dockerfile.basic ./texlive/2025
+# $ docker build -t ollitex/ayaka-experimental-texlive-basic:2025.1 -f ./texlive/2025/Dockerfile.basic ./texlive/2025
 # ---------------------------------------------
 
 # Self-contained: starts from ubuntu instead of the base image and installs
@@ -14,7 +14,9 @@
 # such as GitHub Codespaces.
 
 # tlnet snapshot cache (flat data image), mounted during the TeX Live install
-FROM ghcr.io/ayaka-notes/tlnet-cache:2025 AS tlnet
+# Standalone tlnet snapshot reference (override: --build-arg TLNET_CACHE_IMAGE=...)
+ARG TLNET_CACHE_IMAGE=ollitex/ayaka-experimental-tlnet-cache:2025
+FROM ${TLNET_CACHE_IMAGE} AS tlnet
 
 FROM ubuntu:24.04
 

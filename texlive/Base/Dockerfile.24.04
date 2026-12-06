@@ -5,9 +5,9 @@
 
 # ---------------------------------------------
 # How to pull? 
-# $ docker pull ghcr.io/ayaka-notes/texlive-full:base-24.04
+# $ docker pull ollitex/ayaka-experimental-texlive:base-24.04
 # How to build?
-# $ docker build -t ghcr.io/ayaka-notes/texlive-full:base-24.04 -f ./texlive/Base/Dockerfile.24.04 ./texlive/Base
+# $ docker build -t ollitex/ayaka-experimental-texlive:base-24.04 -f ./texlive/Base/Dockerfile.24.04 ./texlive/Base
 # ---------------------------------------------
 
 # This Dockerfile is used to build texlive-full:base-24.04

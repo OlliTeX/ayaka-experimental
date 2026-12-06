@@ -32,7 +32,11 @@ export OVERLEAF_TAG ?= ollitex/ayaka-experimental-main:$(IMAGE_TAG_REV)
 # (default -png2pdf) so they do not clobber upstream texlive-full:<year>.1.
 TEXLIVE_DIR ?= $(MONOREPO_ROOT)texlive
 export TEXLIVE_IMAGE ?= ollitex/ayaka-experimental-texlive
-export TLNET_CACHE_IMAGE ?= ghcr.io/ayaka-notes/tlnet-cache
+# Standalone default: the tlnet snapshot data image is built LOCALLY from
+# $(TEXLIVE_DIR)/TlnetCache (fetch_tlnet.py mirrors the official texlive.info
+# archive). No third-party registry is required. Override to reuse a registry
+# copy, e.g.: make TLNET_CACHE_IMAGE=myrepo/tlnet-cache texlive-2026
+export TLNET_CACHE_IMAGE ?= ollitex/ayaka-experimental-tlnet-cache
 export TEXLIVE_TAG_SUFFIX ?= -png2pdf
 # apt mirror for the texlive base images; default is stock Ubuntu. On
 # networks where *.ubuntu.com:80 is blocked, e.g.
@@ -157,8 +161,11 @@ $(eval $(call texlive_base,2026))
 # Build the modified full TeXLive image for <year> from $(TEXLIVE_DIR)/<year>.
 define texlive_year
 texlive-$(1): texlive-ensure-base-$(2)
+	@docker image inspect $(TLNET_CACHE_IMAGE):$(1) >/dev/null 2>&1 || { echo "ERROR: tlnet snapshot image $(TLNET_CACHE_IMAGE):$(1) not available locally. Provision it with: python3 $(TEXLIVE_DIR)/TlnetCache/fetch_tlnet.py <YYYY/MM/DD> $(TEXLIVE_DIR)/TlnetCache && make texlive-tlnet-cache-$(1)" >&2; exit 1; }
 	docker build \
 	  --build-arg BUILDKIT_INLINE_CACHE=1 \
+	  --build-arg TLNET_CACHE_IMAGE=$(TLNET_CACHE_IMAGE):$(1) \
+	  --build-arg TEXLIVE_IMAGE=$(TEXLIVE_IMAGE):base-$(2) \
 	  --progress=plain \
 	  --tag $(TEXLIVE_IMAGE):$(1).1$(TEXLIVE_TAG_SUFFIX) \
 	  $(TEXLIVE_DIR)/$(1)

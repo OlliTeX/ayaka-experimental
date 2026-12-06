@@ -4,10 +4,15 @@
 
 # Use base image, see texlive/base
 # -----------------------------------
-# tlnet snapshot cache (flat data image), mounted during the TeX Live install
-FROM ghcr.io/ayaka-notes/tlnet-cache:2020 AS tlnet
+# Standalone image references (the server-ce Makefile passes both via
+# --build-arg; defaults keep manual docker builds self-contained):
+ARG TLNET_CACHE_IMAGE=ollitex/ayaka-experimental-tlnet-cache:2020
+ARG TEXLIVE_IMAGE=ollitex/ayaka-experimental-texlive:base-20.04
 
-FROM ghcr.io/ayaka-notes/texlive-full:base-20.04
+# tlnet snapshot cache (flat data image), mounted during the TeX Live install
+FROM ${TLNET_CACHE_IMAGE} AS tlnet
+
+FROM ${TEXLIVE_IMAGE}
 
 # LABEL
 # -----------------------------------
