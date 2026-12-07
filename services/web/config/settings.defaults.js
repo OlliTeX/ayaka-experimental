@@ -43,7 +43,6 @@ const parseTextExtensions = function (extensions) {
 const httpPermissionsPolicy = {
   blocked: [
     'accelerometer',
-    'browsing-topics',
     'camera',
     'display-capture',
     'encrypted-media',
