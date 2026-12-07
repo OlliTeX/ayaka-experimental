@@ -6,7 +6,6 @@ import type { Nullable } from '../../../../../types/utils'
 import WelcomeMessageLink from './welcome-message-new/welcome-message-link'
 import WelcomeMessageCreateNewProjectDropdown from './welcome-message-new/welcome-message-create-new-project-dropdown'
 import learnLatexImage from '../images/learn-latex.svg'
-import browseTemplatesImage from '../images/browse-templates.svg'
 import getMeta from '@/utils/meta'
 import OLPageContentCard from '@/shared/components/ol/ol-page-content-card'
 
@@ -15,7 +14,7 @@ export default function WelcomeMessage() {
   const [activeModal, setActiveModal] =
     useState<Nullable<NewProjectButtonModalVariant>>(null)
 
-  const { wikiEnabled, templatesEnabled } = getMeta('ol-ExposedSettings')
+  const { wikiEnabled } = getMeta('ol-ExposedSettings')
 
   return (
     <>
@@ -33,13 +32,6 @@ export default function WelcomeMessage() {
                   title="Learn LaTeX with a tutorial"
                   href="/learn/latex/Learn_LaTeX_in_30_minutes"
                   target="_blank"
-                />
-              )}
-              {templatesEnabled && (
-                <WelcomeMessageLink
-                  imgSrc={browseTemplatesImage}
-                  title="Browse templates"
-                  href="/templates"
                 />
               )}
             </div>
