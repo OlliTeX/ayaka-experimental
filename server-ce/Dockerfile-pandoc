@@ -22,9 +22,11 @@
 # Build (tag must match PANDOC_IMAGE in develop/dev.env):
 #   docker build -t overleaf-pandoc:local develop/pandoc
 #
-# Note: pinned to `latest` (pandoc 3.10 at time of writing). Pin to a specific
-# pandoc/core tag for fully reproducible builds.
-FROM pandoc/core:latest
+# The pandoc base is pinned for reproducible builds: PANDOC_CORE_VERSION drives
+# the FROM below. server-ce/Makefile passes PANDOC_BASE_VERSION via --build-arg
+# and tags the image with the same version; bump both together when upgrading.
+ARG PANDOC_CORE_VERSION=3.14
+FROM pandoc/core:${PANDOC_CORE_VERSION}
 
 ENTRYPOINT []
 

@@ -46,8 +46,13 @@ export GRAMMAR_LLM_LATEST ?= ollitex/ayaka-experimental-grammar-llm:latest
 export GRAMMAR_LLM_BRANCH ?= ollitex/ayaka-experimental-grammar-llm:$(IMAGE_TAG)
 export GRAMMAR_LLM_TAG ?= ollitex/ayaka-experimental-grammar-llm:$(IMAGE_TAG_REV)
 export OVERLEAF_PNG2PDF ?= ollitex/ayaka-experimental-png2pdf:2026-06-24
-export OVERLEAF_PANDOC_TAG ?= ollitex/ayaka-experimental-pandoc:local
+# The pandoc image carries the pandoc base version as its tag (we only add
+# zip + users on top of pandoc/core). Bump PANDOC_BASE_VERSION together with
+# the pinned FROM in Dockerfile-pandoc when upgrading pandoc.
+PANDOC_BASE_VERSION ?= 3.14
+export OVERLEAF_PANDOC_TAG ?= ollitex/ayaka-experimental-pandoc:$(PANDOC_BASE_VERSION)
 export OVERLEAF_GITBRIDGE_TAG ?= ollitex/ayaka-experimental-git-bridge:latest
+export OVERLEAF_GITBRIDGE_VERSION ?= ollitex/ayaka-experimental-git-bridge:$(IMAGE_TAG)
 export OVERLEAF_TYPSF_BRANCH ?= ollitex/ayaka-experimental-typst:$(IMAGE_TAG)
 export OVERLEAF_TYPSF_LATEST ?= ollitex/ayaka-experimental-typst:latest
 export OVERLEAF_TYPSF_TAG ?= ollitex/ayaka-experimental-typst:$(IMAGE_TAG_REV)
@@ -121,6 +126,7 @@ build-pandoc:
 	  --pull \
 	  --label "com.overleaf.ce.revision=$(MONOREPO_REVISION)" \
 	  --file Dockerfile-pandoc \
+	  --build-arg PANDOC_CORE_VERSION=$(PANDOC_BASE_VERSION) \
 	  --tag $(OVERLEAF_PANDOC_TAG) \
 	  $(MONOREPO_ROOT)
 # Builds the git-bridge jar inside the image (mvn stage), then the runtime.
@@ -134,6 +140,7 @@ build-git-bridge:
 	  --label "com.overleaf.ce.revision=$(MONOREPO_REVISION)" \
 	  --file $(GITBRIDGE_DIR)/Dockerfile \
 	  --tag $(OVERLEAF_GITBRIDGE_TAG) \
+	  --tag $(OVERLEAF_GITBRIDGE_VERSION) \
 	  $(GITBRIDGE_DIR)
 # texlive-base <base-tag>
 # Make the texlive-full base image (Ubuntu + system deps + fonts + R)
@@ -213,6 +220,7 @@ push-texlive:
 	docker push $(OVERLEAF_PNG2PDF)
 	docker push $(OVERLEAF_PANDOC_TAG)
 	docker push $(OVERLEAF_GITBRIDGE_TAG)
+	docker push $(OVERLEAF_GITBRIDGE_VERSION)
 build-grammar-llm:
 	docker build \
 	  --build-arg BUILDKIT_INLINE_CACHE=1 \
