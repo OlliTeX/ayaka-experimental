@@ -60,6 +60,7 @@ function WelcomeMessageCreateNewProjectDropdown({
 }: WelcomeMessageCreateNewProjectDropdownProps) {
   const { t } = useTranslation()
   const portalTemplates = getMeta('ol-portalTemplates') || []
+  const typstEnabled = getMeta('ol-ExposedSettings')?.typstEnabled === true
   const docxImportEnabled =
     useFeatureFlag('import-docx') &&
     getMeta('ol-ExposedSettings').enablePandocConversions
@@ -119,6 +120,23 @@ function WelcomeMessageCreateNewProjectDropdown({
             {t('blank_project')}
           </OLDropdownItem>
         </li>
+        {typstEnabled && (
+          <li role="none">
+            <OLDropdownItem
+              as="button"
+              onClick={e =>
+                handleDropdownItemClick(
+                  e,
+                  'blank_typst_project',
+                  'blank-typst-project'
+                )
+              }
+              tabIndex={-1}
+            >
+              {t('blank_typst_project')}
+            </OLDropdownItem>
+          </li>
+        )}
         <li role="none">
           <OLDropdownItem
             as="button"
