@@ -204,6 +204,7 @@ texlive-tlnet-cache:
 
 texlive-tlnet-cache-2026: TEXLIVE_YEAR=2026
 texlive-tlnet-cache-2026: texlive-tlnet-cache
+$(foreach y,2025 2024 2023 2022 2021 2020,$(eval texlive-tlnet-cache-$(y): TEXLIVE_YEAR=$(y))$(eval texlive-tlnet-cache-$(y): texlive-tlnet-cache))
 
 push:
 	docker push $(OVERLEAF_BASE_TAG)
@@ -312,6 +313,6 @@ shellcheck_fix:
 	build-base build-community build-grammar-llm build-png2pdf build-pandoc build-git-bridge \
 	texlive-2020 texlive-2021 texlive-2022 texlive-2023 texlive-2024 texlive-2025 texlive-2026 \
 	texlive-ensure-base-20.04 texlive-ensure-base-22.04 texlive-ensure-base-24.04 texlive-ensure-base-2026 \
-	texlive-slim texlive-tlnet-cache texlive-tlnet-cache-2026 \
+	texlive-slim texlive-tlnet-cache texlive-tlnet-cache-2020 texlive-tlnet-cache-2021 texlive-tlnet-cache-2022 texlive-tlnet-cache-2023 texlive-tlnet-cache-2024 texlive-tlnet-cache-2025 texlive-tlnet-cache-2026 \
 	push push-texlive \
 	shellcheck shellcheck_fix
