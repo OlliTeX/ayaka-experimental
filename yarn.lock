@@ -7154,6 +7154,7 @@ __metadata:
     "@ai-sdk/openai": "npm:^3.0.54"
     "@ai-sdk/openai-compatible": "npm:2.0.42"
     "@ai-sdk/react": "npm:^3.0.172"
+    "@aws-sdk/client-s3": "npm:^3.994.0"
     "@aws-sdk/client-sesv2": "npm:^3.994.0"
     "@babel/core": "npm:^7.28.5"
     "@babel/plugin-proposal-decorators": "npm:^7.28.0"
