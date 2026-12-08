@@ -341,6 +341,7 @@ async function loginPage(req, res) {
     title: Settings.nav?.login_support_title || 'login',
     login_support_title: Settings.nav?.login_support_title,
     login_support_text: Settings.nav?.login_support_text,
+    login_intro_text: Settings.nav?.login_intro_text,
     metadata,
     // #17b: auth-surface system messages -- see registerPage.
     systemMessages:

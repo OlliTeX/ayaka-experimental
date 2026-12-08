@@ -7,10 +7,9 @@ import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-
 import OLRow from '@/shared/components/ol/ol-row'
 import OLCol from '@/shared/components/ol/ol-col'
 import UsersPage from './components/users-page'
-import LicenseTab from './components/license-tab'
 
 // Laid out like account settings: the site navbar, then the content in the
-// same centred column. The two tabs are the top level, as before.
+// same centred column.
 function AdminUsersTabs() {
   const { t } = useTranslation()
   const [activeTab, setActiveTab] = useBookmarkableTabSet('users')
@@ -21,16 +20,10 @@ function AdminUsersTabs() {
         <Nav.Link eventKey="users" className="admin-panel-tab">
           {t('user_administration')}
         </Nav.Link>
-        <Nav.Link eventKey="license" className="admin-panel-tab">
-          {t('license')}
-        </Nav.Link>
       </Nav>
       <TabContent>
         <TabPane eventKey="users">
           <UsersPage />
-        </TabPane>
-        <TabPane eventKey="license">
-          <LicenseTab />
         </TabPane>
       </TabContent>
     </TabContainer>

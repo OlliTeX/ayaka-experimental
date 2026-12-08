@@ -369,6 +369,12 @@ if (process.env.OVERLEAF_LOGIN_SUPPORT_TITLE != null) {
   settings.nav.login_support_title = process.env.OVERLEAF_LOGIN_SUPPORT_TITLE
 }
 
+// Free-form (HTML allowed) text shown directly below the "Log in" heading on
+// /login — same pattern as OVERLEAF_LOGIN_SUPPORT_TEXT/_TITLE.
+if (process.env.OVERLEAF_LOGIN_INTRO_TEXT != null) {
+  settings.nav.login_intro_text = process.env.OVERLEAF_LOGIN_INTRO_TEXT
+}
+
 // Sending Email
 // -------------
 //
