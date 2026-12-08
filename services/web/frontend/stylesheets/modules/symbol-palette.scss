@@ -423,3 +423,25 @@
   cursor: pointer;
   padding: var(--spacing-01) var(--spacing-05);
 }
+
+// Narrow windows: stack the draw view so the fixed-aspect canvas panel
+// cannot squeeze the results/instructions column away (user report
+// 2026-12-08: in narrow windows the left column vanished entirely).
+@media (max-width: 700px) {
+  .symbol-palette-draw {
+    flex-direction: column;
+  }
+
+  .symbol-palette-draw-canvas-panel {
+    align-self: center;
+    flex: 0 0 auto;
+    width: min(100%, 45vh);
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  .symbol-palette-draw-results {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+}

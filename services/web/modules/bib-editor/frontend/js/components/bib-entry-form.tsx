@@ -42,7 +42,6 @@ import {
   formRowsFor,
   optionalVisibleFor,
   requiredStarMembers,
-  flattenRequired,
   isFormRebind,
 } from '../utils/bib-types'
 import {
@@ -329,23 +328,16 @@ export default function BibEntryForm({
     return key ? t(key) : null
   }
 
-  // Focus D3: on opening an entry, focus the first empty required field,
-  // falling back to the citation key.
+  // Focus (user report 2026-12-08): opening an entry form focuses the
+  // citation key input. The old "first empty required field" heuristic
+  // (Focus D3) landed on the last input in practice — its bib-field-<name>
+  // ids do not exist for every field — forcing users to scroll up.
   const focusOnceRef = useRef(false)
   useEffect(() => {
     if (focusOnceRef.current) return
     focusOnceRef.current = true
-    const firstEmpty = flattenRequired(
-      getEntryType(type)?.requiredFields || []
-    ).find(f => !fields[f]?.trim())
-    const targetId =
-      firstEmpty === 'author'
-        ? 'bib-field-author-0'
-        : firstEmpty
-        ? `bib-field-${firstEmpty}`
-        : 'bib-key'
     const raf = requestAnimationFrame(() => {
-      document.getElementById(targetId)?.focus()
+      document.getElementById('bib-key')?.focus()
     })
     return () => cancelAnimationFrame(raf)
   }, [type, fields])
