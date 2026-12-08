@@ -82,3 +82,22 @@ Hard-won items from standing up a fresh deployment; each was hit for real.
 - Suggested next: a bring-up smoke script (login → create project → compile →
   assert an entity survives a container restart) — it would have caught the
   missing-import 500s and image-tag mistakes in minutes.
+
+## Bring-up smoke script
+
+`tools/bringup-smoke.sh` implements the sequence that caught the real bugs:
+login → the missing-import pages (`/user/highlight`, `/user/keybind`) →
+create project → compile (sibling-container exit code, S3 history growth) →
+`docker compose restart` → assert the project and its content survive (a
+successful post-restart compile proves the docstore content survived). Env-driven:
+`SMOKE_BASE_URL`, `SMOKE_USER`/`SMOKE_PASS` (credentials from the environment
+only), `SMOKE_INSECURE=1` for self-signed TLS, optional `SMOKE_S3_HISTORY_BUCKETS`,
+`SMOKE_TEXLIVE_IMAGE`, `SMOKE_COMPOSE_DIR` + `SMOKE_RESTART_CMD`.
+
+## Pruning "obsolete" images — check config references first
+
+Deleting old local images is only safe after checking what running deployments
+reference **by name in their config** — e.g. the local deployment's
+`ALL_TEX_LIVE_DOCKER_IMAGES` pointed at `git.fb1.uni-bremen.de/davrot/texlive-full:*`
+tags; pruning them broke compiles until the tags were restored. Container-level
+`docker ps` checks do not catch config-level references.
