@@ -8,11 +8,16 @@ import SessionManager from '../../../../app/src/Features/Authentication/SessionM
 import { Project } from '../../../../app/src/models/Project.mjs'
 import WakaTimeApiClient from './WakaTimeApiClient.mjs'
 import TokenManager from './TokenManager.mjs'
+import { ServiceNotConfiguredError } from '../../../../app/src/Features/Errors/Errors.js'
 
 const MAX_BULK_HEARTBEATS = 50
 const OAUTH_REQUEST_TIMEOUT_MS = 15 * 1000
 
 function sendError(res, err, operation) {
+  // Unconfigured WakaTime is a normal state (the user never linked an
+  // account): answer 202 silently instead of logging two error lines per
+  // editor heartbeat on installs that do not use WakaTime.
+  if (err instanceof ServiceNotConfiguredError) return res.sendStatus(202)
   const info = OError.getFullInfo(err)
   const status = info?.status || 500
   logger.error(OError.getFullStack(err))
