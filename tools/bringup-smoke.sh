@@ -43,7 +43,9 @@ RESTART_CMD="${SMOKE_RESTART_CMD:-docker compose restart}"
 PASS_N=0; FAIL_N=0; SKIP_N=0
 JAR="$(mktemp)"
 BODY="$(mktemp)"
-trap 'rm -f "$JAR" "$BODY"' EXIT
+SIBFILE="$(mktemp)"
+SIBSEEN="$(mktemp)"
+trap 'rm -f "$JAR" "$BODY" "$SIBFILE" "$SIBFILE.dbg" "$SIBSEEN"' EXIT
 
 CURL=(-sS)
 if [[ "$INSECURE" == "1" ]]; then CURL+=(-k); fi
@@ -149,19 +151,57 @@ check "POST /project/new created a project" yes "$([[ -n "$PID" ]] && echo yes |
 [[ -n "$PID" ]] || { echo; echo "== summary: pass=$PASS_N fail=$FAIL_N skip=$SKIP_N"; exit 1; }
 
 # 5. s3 history growth (before compile)
-s3_bytes() { # s3_bytes -> total bytes across S3_BUCKETS (empty when unavailable)
+s3_bytes() { # s3_bytes -> total bytes across S3_BUCKETS; empty = not measurable
   command -v aws >/dev/null 2>&1 || { echo ""; return; }
-  local total=0 b out
+  local total=0 measured=no b out
   for b in $S3_BUCKETS; do
-    out=$(aws s3 ls --summarize --recursive "s3://$b" 2>/dev/null | awk '/Total Bytes/{print $3}')
-    [[ "$out" =~ ^[0-9]+$ ]] && total=$((total+out))
+    # aws s3 ls --summarize prints "Total Objects: N" and "Total Size: B"
+    out=$(aws s3 ls --summarize --recursive "s3://$b" 2>/dev/null | awk '/Total (Size|Bytes):/{print $3}')
+    if [[ "$out" =~ ^[0-9]+$ ]]; then total=$((total+out)); measured=yes; fi
   done
-  echo "$total"
+  if [[ "$measured" == "yes" ]]; then echo "$total"; else echo ""; fi
+}
+
+# The texlive sibling container may be removed shortly after it exits (or only
+# appear during one of the compile phases), so watch for it across ALL compile
+# phases: poll fast from before the first compile until just before cleanup,
+# record the first exited container that was not already there before the run
+# (stale siblings must not fake a pass).
+start_sibling_watcher() {
+  [[ -n "$TEXLIVE_IMG" ]] && command -v docker >/dev/null 2>&1 || return 0
+  docker ps -aq --filter ancestor="$TEXLIVE_IMG" 2>/dev/null | sort > "$SIBSEEN"
+  (
+    for i in $(seq 1 7200); do
+      for cid in $(docker ps -aq --filter ancestor="$TEXLIVE_IMG" 2>/dev/null); do
+        if ! grep -qx "$cid" "$SIBSEEN" 2>/dev/null; then
+          st=$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null)
+          if [[ "$st" == "exited" ]]; then
+            ec=$(docker inspect -f '{{.State.ExitCode}}' "$cid" 2>/dev/null)
+            if [[ "$ec" =~ ^-?[0-9]+$ ]]; then
+              echo "$ec" > "$SIBFILE"
+              [[ -n "${SMOKE_DEBUG:-}" ]] && echo "$i $cid ec=$ec" >> "$SIBFILE.dbg"
+              exit 0
+            fi
+          fi
+        fi
+      done
+      [[ -n "${SMOKE_DEBUG:-}" ]] && echo "$i" >> "$SIBFILE.dbg"
+      sleep 0.5
+    done
+  ) >/dev/null 2>&1 &
+  SIB_WATCHER=$!
+}
+stop_sibling_watcher() {
+  [[ -n "${SIB_WATCHER:-}" ]] || return 0
+  kill "$SIB_WATCHER" 2>/dev/null
+  wait "$SIB_WATCHER" 2>/dev/null
+  SIB_WATCHER=""
 }
 S3_BEFORE=""
 if [[ -n "$S3_BUCKETS" ]]; then S3_BEFORE="$(s3_bytes)"; fi
 
 # 6. compile (retry the in-progress statuses like the UI does)
+start_sibling_watcher
 compile_status=""
 for attempt in $(seq 1 60); do
   code=$(curl "${CURL[@]}" -b "$JAR" -c "$JAR" -o "$BODY" -w '%{http_code}' --max-time 300 \
@@ -185,26 +225,16 @@ if [[ "$compile_status" != "success" ]]; then
   echo "      compile response: $(head -c 200 "$BODY")"
 fi
 
-# 7. sibling container exited 0 (best effort; needs docker on this host)
-if [[ -n "$TEXLIVE_IMG" ]] && command -v docker >/dev/null 2>&1; then
-  CID=$(docker ps -aq --filter ancestor="$TEXLIVE_IMG" --filter status=exited 2>/dev/null | head -1)
-  if [[ -n "$CID" ]]; then
-    EC=$(docker inspect -f '{{.State.ExitCode}}' "$CID" 2>/dev/null)
-    check "texlive sibling container exit code" 0 "${EC:-?}"
-  else
-    skip "texlive sibling container" "none found locally (runs on the deploy host?)"
-  fi
-else
-  skip "texlive sibling container" "no docker / SMOKE_TEXLIVE_IMAGE unset"
-fi
+# 7. (the sibling-container check is evaluated at the very end — the watcher
+#    must cover BOTH compile phases, including the post-restart one)
 
 # 8. s3 history growth across the compile
 if [[ -n "$S3_BUCKETS" ]]; then
   S3_AFTER="$(s3_bytes)"
-  if [[ -n "$S3_BEFORE" && "$S3_BEFORE" != "$S3_AFTER" ]]; then
+  if [[ -n "$S3_BEFORE" && -n "$S3_AFTER" && "$S3_BEFORE" != "$S3_AFTER" ]]; then
     PASS_N=$((PASS_N+1)); echo "PASS  s3 history buckets grew ($S3_BEFORE -> $S3_AFTER bytes)"
-  elif [[ -z "$S3_BEFORE" ]]; then
-    skip "s3 history growth" "aws cli unavailable"
+  elif [[ -z "$S3_BEFORE" || -z "$S3_AFTER" ]]; then
+    skip "s3 history growth" "aws cli unavailable or buckets not measurable"
   else
     FAIL_N=$((FAIL_N+1)); echo "FAIL  s3 history buckets did not grow ($S3_BEFORE -> $S3_AFTER)"
   fi
@@ -252,6 +282,17 @@ except Exception: print('')" 2>/dev/null)
       fi
     done
     check "post-restart compile -> success (content survived)" success "$compile_status"
+  fi
+fi
+
+# 9b. sibling container exit code — from the watcher (covers both compiles)
+stop_sibling_watcher
+if [[ -n "$TEXLIVE_IMG" ]] && command -v docker >/dev/null 2>&1; then
+  EC=$(cat "$SIBFILE" 2>/dev/null)
+  if [[ -n "$EC" ]]; then
+    check "texlive sibling container exit code" 0 "$EC"
+  else
+    skip "texlive sibling container" "not observed during compile (ephemeral sibling — check docker events on the host)"
   fi
 fi
 
