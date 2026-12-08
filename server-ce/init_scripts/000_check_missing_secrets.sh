@@ -6,6 +6,18 @@ REQUIRED_SECRETS="
 OVERLEAF_INVITE_TOKEN_SECRET
 "
 
+# Dropbox-linked installs additionally need their OAuth app + token cipher
+# secrets: modules/dropbox builds an AccessTokenEncryptor at import time and
+# throws without DROPBOX_TOKEN_CIPHER_PASSWORD, crash-looping the web service
+# (runit restart loop) instead of failing with instructions.
+if [[ "${DROPBOX_ENABLED,,}" == "true" ]]; then
+  REQUIRED_SECRETS="$REQUIRED_SECRETS
+DROPBOX_APP_KEY
+DROPBOX_APP_SECRET
+DROPBOX_TOKEN_CIPHER_PASSWORD
+"
+fi
+
 MISSING_ITEMS=""
 for name in ${REQUIRED_SECRETS}; do
   if [[ -z "${!name}" ]]; then
