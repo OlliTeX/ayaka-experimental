@@ -35,11 +35,14 @@ class OAuth2Model {
     const hashedToken = SecretsHelper.hashSecret(accessToken)
     const token = await OauthAccessToken.findOne({
       accessToken: hashedToken,
-      // Mirror the verifyToken hardening (upstream PR #212, Dennis Pfisterer):
-      // a personal access token must never authenticate an OAuth2 request.
-      // Accept OAUTH_TOKEN_TYPE and null (legacy OAuth2 tokens issued before
-      // saveToken stamped the type field), but reject PATs.
-      type: { $in: [OAUTH_TOKEN_TYPE, null] },
+      // NOTE: deliberately NO type filter here. git-bridge authenticates the
+      // requireOauth-protected /api/v0/docs routes with the user's PAT as a
+      // Bearer token, and the MCP routes use requireOauth('git_bridge') too;
+      // PATs are created with exactly the 'git_bridge' scope, so filtering
+      // them out by type 401s every git-bridge credential form (regression
+      // 58344da996 of 2026-12-05, reverted 2026-12-08). PAT-only filtering
+      // belongs in verifyToken (/oauth/token/info), which the bridge's
+      // Oauth2Filter uses — that one is correct and stays.
     })
       .populate('user_id')
       .populate('oauthApplication_id')

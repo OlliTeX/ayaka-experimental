@@ -106,19 +106,31 @@ describe('OAuth token types', function () {
       return q
     }
 
-    it('filters the lookup by token type so a PAT cannot authenticate', async function (ctx) {
-      const findOne = sinon.stub().callsFake(() => chain(null))
+    it('looks tokens up by hash only, so PATs can authenticate OAuth2 routes', async function (ctx) {
+      // git-bridge authenticates to the requireOauth-protected /api/v0/docs
+      // routes with the user's PAT as a Bearer token, and the MCP routes use
+      // requireOauth('git_bridge') too. PATs are created with exactly that
+      // scope, so the lookup must NOT type-filter them out — doing so 401s
+      // every git-bridge credential form (regression 58344da996, reverted
+      // 2026-12-08).
+      const findOne = sinon.stub().callsFake(() =>
+        chain({
+          _id: new ObjectId(),
+          type: 'personal_access_token',
+          scope: 'git_bridge',
+          accessTokenExpiresAt: new Date(Date.now() + 60_000),
+          user_id: { _id: ctx.userId, email: 'a@b.c' },
+        })
+      )
       ctx.OauthAccessToken.findOne = findOne
-      const result = await ctx.Model.default.getAccessToken('olp_secret')
-      expect(result).to.equal(null)
-      expect(findOne).to.have.been.calledOnce
+      ctx.OauthAccessToken.updateOne = sinon.stub().callsFake(() => ({
+        exec: async () => ({}),
+      }))
+      const token = await ctx.Model.default.getAccessToken('olp_secret')
+      expect(token).to.have.property('accessToken')
+      expect(token.user).to.include({ email: 'a@b.c' })
       const filter = findOne.firstCall.args[0]
-      expect(filter).to.have.property('type')
-      // The type filter must accept the OAuth2 type (and legacy null) but NOT
-      // the personal-access-token type.
-      const types = filter.type.$in
-      expect(types).to.include(ctx.Model.OAUTH_TOKEN_TYPE)
-      expect(types).to.not.include('personal_access_token')
+      expect(filter).to.not.have.property('type')
     })
 
     it('accepts a valid OAuth2 access token', async function (ctx) {
