@@ -45,3 +45,4 @@ node_modules/
 services/web/.cache/
 services/web/public/*.mjs
 services/web/public/*.mjs.LICENSE.txt
+.cache/

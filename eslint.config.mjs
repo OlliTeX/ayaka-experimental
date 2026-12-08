@@ -32,6 +32,9 @@ export default [
   {
     ignores: [
       '**/node_modules/**',
+      // OSS-Fuzz harnesses (upstream): intentionally nasty patterns
+      // (control-character regexes, random buffers) — not app code.
+      'fuzz/**',
       '**/.yarn/**',
       '**/.cache/**',
       '**/public/static/**',
@@ -91,6 +94,7 @@ export default [
       globals: { ...globals.browser, ...globals.node, ...globals.mocha },
     },
     rules: {
+      'no-undef': 'error',
       'no-unused-vars': [
         'warn',
         { args: 'none', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
@@ -154,7 +158,13 @@ export default [
       '**/__fixtures__/**',
     ],
     languageOptions: {
-      globals: { ...globals.mocha, ...globals.node, ...globals.browser },
+      // 'should' is provided at runtime by test/unit/bootstrap.mjs (chai.should())
+      globals: {
+        ...globals.mocha,
+        ...globals.node,
+        ...globals.browser,
+        should: 'writable',
+      },
     },
     rules: {
       'chai-friendly/no-unused-expressions': 'off',

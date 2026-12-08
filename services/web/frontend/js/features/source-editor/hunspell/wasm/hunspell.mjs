@@ -1,3 +1,5 @@
+/* global Browser */
+// (emscripten browser-environment global; the code guards it with typeof)
 
 var Module = (() => {
   var _scriptName = import.meta.url;

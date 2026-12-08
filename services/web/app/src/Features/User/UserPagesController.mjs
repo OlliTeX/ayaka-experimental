@@ -1,4 +1,5 @@
 import UserGetter from './UserGetter.mjs'
+import UserSettingsHelper from '../Project/UserSettingsHelper.mjs'
 import OError from '@overleaf/o-error'
 import UserSessionsManager from './UserSessionsManager.mjs'
 import logger from '@overleaf/logger'

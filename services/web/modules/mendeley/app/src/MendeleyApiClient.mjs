@@ -12,6 +12,7 @@
  *                            with a local serializer as fallback)
  *   GET /groups?type=all    (Accept application/vnd.mendeley-group.1+json)
  */
+import { serializeMendeleyDocument } from './MendeleyBibtexSerializer.mjs'
 import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
 import { User } from '../../../../app/src/models/User.mjs'
@@ -407,4 +408,4 @@ async function _fetchLibraryBibtex(userId, firstUrl) {
   return allBibtex
 }
 
-export { serializeMendeleyDocument } from './MendeleyBibtexSerializer.mjs'
+export { serializeMendeleyDocument }
