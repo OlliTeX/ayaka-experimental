@@ -424,24 +424,35 @@
   padding: var(--spacing-01) var(--spacing-05);
 }
 
-// Narrow windows: stack the draw view so the fixed-aspect canvas panel
-// cannot squeeze the results/instructions column away (user report
-// 2026-12-08: in narrow windows the left column vanished entirely).
+// Narrow windows (user report 2026-12-08): stack the draw view so the
+// results/instructions can never be squeezed away. Layout per operator
+// suggestion: recognised symbols form a HORIZONTAL strip above the canvas,
+// instructions sit above that; the canvas takes the remaining space.
 @media (max-width: 700px) {
   .symbol-palette-draw {
     flex-direction: column;
   }
 
-  .symbol-palette-draw-canvas-panel {
-    align-self: center;
+  .symbol-palette-draw-results {
     flex: 0 0 auto;
-    width: min(100%, 45vh);
-    height: auto;
-    aspect-ratio: 1;
+    overflow: visible;
   }
 
-  .symbol-palette-draw-results {
+  .symbol-palette-items {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .symbol-palette-draw-instructions {
+    height: auto;
+    padding: var(--spacing-04) var(--spacing-06);
+  }
+
+  .symbol-palette-draw-canvas-panel {
     flex: 1 1 auto;
+    width: auto;
+    height: auto;
     min-height: 0;
+    aspect-ratio: auto;
   }
 }
