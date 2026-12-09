@@ -1258,7 +1258,15 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/github-sync/frontend/js/components/git-servers-card.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/gitlab-sync/frontend/js/components/gitlab-sync-widget.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/gitlab-sync/frontend/js/components/git-servers-card.tsx'
       ),
       Path.resolve(
         __dirname,
@@ -1267,6 +1275,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/nextcloud-sync/frontend/js/components/nextcloud-sync-widget.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/gitea-sync/frontend/js/components/git-servers-card.tsx'
       ),
       Path.resolve(
         __dirname,
