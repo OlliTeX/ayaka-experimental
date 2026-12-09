@@ -196,6 +196,8 @@ RUN set -eux; \
 ADD server-ce/config/instance-stats/prometheus.yml /etc/instance-stats/prometheus.yml
 ADD server-ce/config/instance-stats/service-run /etc/service/instance-stats-prometheus/run
 RUN chmod 755 /etc/service/instance-stats-prometheus/run
+ADD server-ce/config/crontab-autoadd-invited /etc/cron.d/crontab-autoadd-invited
+RUN chmod 600 /etc/cron.d/crontab-autoadd-invited
 
 # Copy Phusion Image startup and shutdown scripts to their locations
 # ------------------------------------------------------------------
