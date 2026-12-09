@@ -1117,6 +1117,7 @@
   "git_servers_description": "Sync your projects with a __provider__ server of your choice using a personal access token. This is independent of the OAuth connection above.",
   "git_servers_empty": "No personal __provider__ servers registered yet.",
   "git_servers_heading": "__provider__ servers (personal access token)",
+  "git_sync_oauth_disabled_hint": "OAuth linking is disabled on this instance. You can connect a git server with a personal access token in your account settings.",
   "github": "GitHub",
   "github_commit_message_placeholder": "Commit message for changes made in __appName__...",
   "github_credentials_expired": "Your GitHub authorization credentials have expired",
