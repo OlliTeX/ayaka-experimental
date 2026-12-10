@@ -1142,3 +1142,85 @@ describe('a user GitHub is turned off for', function () {
     })
   })
 })
+
+describe('user-registered git servers (personal access token)', function () {
+
+  beforeEach(function () {
+    // postWithCsrf reads the token from the current page's DOM
+    cy.visit('/user/settings')
+  })
+  // The suite enables the documented SSRF escape hatch (GIT_SYNC_ALLOW_PRIVATE_SERVERS=true
+  // in variables.env) because the provider lives on a private toolkit-network
+  // address; the guard's own logic is unit-tested in
+  // services/web/test/unit/src/Security/NetworkGuard.test.mjs.
+  //
+  // PAT source: the github-mock accepts GITHUB_MOCK_EXTRA_PAT (written into its mock.env by bin/prepare); the mock answers as github.com/api.github.com on the toolkit network
+  const PAT = 'e2e-pat-token' // matches GITHUB_MOCK_EXTRA_PAT written by services/github-mock/bin/prepare
+  it('registers, lists without secrets, tests, re-registers, and removes a server', function () {
+    const provider = 'github'
+    const url = 'https://github.com'
+    const username = GITHUB_USER
+
+    // Register: the mock/gitea accepts the PAT, so the non-fatal connection
+    // check inside addServer succeeds.
+    postWithCsrf(`/user/${provider}-sync/servers`, { url, username, pat: PAT }).then(response => {
+      expect(response.status).to.equal(200)
+      expect(response.body.success).to.equal(true)
+      expect(response.body.check.ok).to.equal(true)
+
+      cy.request(`/user/${provider}-sync/servers`).then(list => {
+        expect(list.status).to.equal(200)
+        expect(list.body.servers).to.have.length(1)
+        const server = list.body.servers[0]
+        expect(server.url).to.equal(url)
+        expect(server.username).to.equal(username)
+        expect(server.id).to.equal(`${url}:${username}`)
+        // the PAT never round-trips to the client
+        expect(server).to.not.have.property('patEncrypted')
+        expect(server).to.not.have.property('pat')
+
+        // the editor/status surface treats a registered server as connected
+        cy.request(`/user/${provider}-sync/status`).then(status => {
+          expect(status.status).to.equal(200)
+          expect(status.body.connected).to.equal(true)
+          expect(status.body.serverCount).to.equal(1)
+
+          // test the connection with the STORED pat (not sent in the body)
+          postWithCsrf(`/user/${provider}-sync/servers/test`, { url, username }).then(test => {
+            expect(test.status).to.equal(200)
+            expect(test.body.ok).to.equal(true)
+
+            // re-registering the same identity replaces the entry (no dupes)
+            postWithCsrf(`/user/${provider}-sync/servers`, { url, username, pat: PAT }).then(() => {
+              cy.request(`/user/${provider}-sync/servers`).then(again => {
+                expect(again.body.servers).to.have.length(1)
+
+                // remove
+                requestWithCsrf('DELETE', `/user/${provider}-sync/servers/${encodeURIComponent(server.id)}`).then(del => {
+                  expect(del.status).to.equal(200)
+                  expect(del.body.success).to.equal(true)
+
+                  cy.request(`/user/${provider}-sync/status`).then(after => {
+                    expect(after.body.serverCount).to.equal(0)
+                  })
+                })
+              })
+            })
+          })
+        })
+      })
+    })
+  })
+
+  it('surfaces a provider rejection for a wrong PAT without storing anything', function () {
+    const provider = 'github'
+    const url = 'https://github.com'
+    const username = GITHUB_USER
+    postWithCsrf(`/user/${provider}-sync/servers/test`, { url, username, pat: 'wrong-pat-value' }).then(response => {
+      expect(response.status).to.be.oneOf([400, 401])
+      cy.request(`/user/${provider}-sync/servers`).then(list => {
+        expect(list.body.servers).to.have.length(0)
+      })
+    })
+  })
+})

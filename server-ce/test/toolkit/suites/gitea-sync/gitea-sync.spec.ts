@@ -1566,3 +1566,94 @@ describe('a user Gitea is turned off for', function () {
     })
   })
 })
+
+describe('user-registered git servers (personal access token)', function () {
+
+  beforeEach(function () {
+    // postWithCsrf reads the token from the current page's DOM
+    cy.visit('/user/settings')
+  })
+  // The suite enables the documented SSRF escape hatch (GIT_SYNC_ALLOW_PRIVATE_SERVERS=true
+  // in variables.env) because Gitea lives on a private toolkit-network
+  // address; the guard's own logic is unit-tested in
+  // services/web/test/unit/src/Security/NetworkGuard.test.mjs.
+  //
+  // Gitea is a real server here: the PAT is created through its API (basic
+  // auth), so the connection check exercises Gitea's own token validation.
+  let PAT = ''
+
+  before(function () {
+    cy.request({
+      method: 'POST',
+      url: `${GITEA_URL}/api/v1/users/${GITEA_USER}/tokens`,
+      // Gitea 1.23+ requires token scopes at creation ('all' = full access,
+      // what the sync flows use)
+      body: { name: 'e2e-pat-flow', scopes: ['all'] },
+      auth: { user: GITEA_USER, pass: Cypress.env('GITEA_PASSWORD') },
+      failOnStatusCode: false,
+    }).then(response => {
+      expect(response.status).to.equal(201)
+      PAT = response.body.sha1
+      expect(PAT).to.be.a('string').and.have.length.above(10)
+    })
+  })
+
+  it('registers, lists without secrets, tests, re-registers, and removes a server', function () {
+    postWithCsrf('/user/gitea-sync/servers', { url: GITEA_URL, username: GITEA_USER, pat: PAT }).then(response => {
+      expect(response.status).to.equal(200)
+      expect(response.body.success).to.equal(true)
+      // Gitea validates the PAT natively, so the connection check succeeds
+      expect(response.body.check.ok).to.equal(true)
+
+      cy.request('/user/gitea-sync/servers').then(list => {
+        expect(list.status).to.equal(200)
+        expect(list.body.servers).to.have.length(1)
+        const server = list.body.servers[0]
+        expect(server.url).to.equal(GITEA_URL)
+        expect(server.username).to.equal(GITEA_USER)
+        expect(server.id).to.equal(`${GITEA_URL}:${GITEA_USER}`)
+        // the PAT never round-trips to the client
+        expect(server).to.not.have.property('patEncrypted')
+        expect(server).to.not.have.property('pat')
+
+        // the status surface treats a registered server as connected
+        cy.request('/user/gitea-sync/status').then(status => {
+          expect(status.status).to.equal(200)
+          expect(status.body.connected).to.equal(true)
+          expect(status.body.serverCount).to.equal(1)
+
+          // test the connection with the STORED pat (not sent in the body)
+          postWithCsrf('/user/gitea-sync/servers/test', { url: GITEA_URL, username: GITEA_USER }).then(test => {
+            expect(test.status).to.equal(200)
+            expect(test.body.ok).to.equal(true)
+
+            // re-registering the same identity replaces the entry (no dupes)
+            postWithCsrf('/user/gitea-sync/servers', { url: GITEA_URL, username: GITEA_USER, pat: PAT }).then(() => {
+              cy.request('/user/gitea-sync/servers').then(again => {
+                expect(again.body.servers).to.have.length(1)
+
+                requestWithCsrf('DELETE', `/user/gitea-sync/servers/${encodeURIComponent(server.id)}`).then(del => {
+                  expect(del.status).to.equal(200)
+                  expect(del.body.success).to.equal(true)
+
+                  cy.request('/user/gitea-sync/status').then(after => {
+                    expect(after.body.serverCount).to.equal(0)
+                  })
+                })
+              })
+            })
+          })
+        })
+      })
+    })
+  })
+
+  it('surfaces a provider rejection for a wrong PAT without storing anything', function () {
+    postWithCsrf('/user/gitea-sync/servers/test', { url: GITEA_URL, username: GITEA_USER, pat: 'wrong-pat-value' }).then(response => {
+      expect(response.status).to.be.oneOf([400, 401])
+      cy.request('/user/gitea-sync/servers').then(list => {
+        expect(list.body.servers).to.have.length(0)
+      })
+    })
+  })
+})

@@ -318,7 +318,14 @@ function resolveRef(repo, ref) {
 
 function requireToken(req) {
   const match = /^Bearer (.+)$/.exec(req.headers.authorization || '')
-  const token = match && state.tokens.get(match[1])
+  // E2E PAT flows register a user server with a personal access token; the
+  // mock only knows tokens it issued via OAuth, so GITLAB_MOCK_EXTRA_PAT
+  // (set by the suite) lets the specs use a fixed "PAT" value.
+  const extraPat = process.env.GITLAB_MOCK_EXTRA_PAT
+  const token =
+    match && extraPat && match[1] === extraPat
+      ? { revoked: false, expiresAt: Infinity }
+      : match && state.tokens.get(match[1])
   if (!token || token.revoked || token.expiresAt < Date.now()) {
     throw new HttpError(401, '401 Unauthorized')
   }

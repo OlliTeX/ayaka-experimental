@@ -22,6 +22,7 @@ client_secret=$(openssl rand -hex 20)
 cat >"$state/mock.env" <<ENV
 GITHUB_MOCK_CLIENT_ID=e2e-github-client
 GITHUB_MOCK_CLIENT_SECRET=$client_secret
+GITHUB_MOCK_EXTRA_PAT=e2e-pat-token
 ENV
 
 "$services/../bin/apply-config" "$TOOLKIT_DIR/config/variables.env" <(cat <<ENV
