@@ -114,7 +114,7 @@ describe('AccessTokenEncryptor (dense)', function () {
       let threw = false
       try {
         await dec.promises.decryptToJson(encrypted)
-      } catch (err) {
+      } catch {
         threw = true
       }
       expect(threw).to.equal(true)
@@ -129,7 +129,7 @@ describe('AccessTokenEncryptor (dense)', function () {
       let threw = false
       try {
         await inst.promises.decryptToJson('2026.3-v3:toofew')
-      } catch (err) {
+      } catch {
         threw = true
       }
       expect(threw).to.equal(true)
