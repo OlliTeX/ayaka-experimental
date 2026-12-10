@@ -82,7 +82,6 @@ async function expectRejection(promise, pattern) {
   return err
 }
 
-const tokenCalls = () => fetchStub.mock.calls.filter(c => String(c[0]).startsWith(TOKEN_URL))
 const searchCalls = () =>
   fetchStub.mock.calls.filter(c => String(c[0]).startsWith(USERS_URL) && (!c[1]?.method || c[1].method === 'GET'))
 const createCalls = () =>

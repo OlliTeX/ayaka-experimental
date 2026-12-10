@@ -2,7 +2,7 @@
 // Credentials come from the environment (never committed):
 //   E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD
 // Optional extra users follow the same E2E_<NAME>_EMAIL/_PASSWORD pattern.
-import { test as base, expect, request } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 export interface Creds { email: string; password: string }
 
@@ -14,7 +14,7 @@ export function adminCreds(): Creds {
 }
 
 // Logs in through the real form (session cookie + CSRF handled by the app).
-export async function login(page: import('@playwright/test').Page, creds: Creds) {
+export async function login(page: Page, creds: Creds) {
   await page.goto('/login')
   await page.fill('input[name="email"], #email', creds.email)
   await page.fill('input[name="password"], #password', creds.password)
