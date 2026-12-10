@@ -1,0 +1,95 @@
+# Test plan — dense coverage for all modules + fork divergence
+
+Scope (user request 2026-12-10): a very dense test suite for every module in
+`services/web/modules` and every fork-divergence surface vs upstream
+`ayaka-notes/ayakaleaf-pro` `server-pro`, including a Playwright e2e layer.
+Tracked on the todo board as phases 0–6 (TODO-7820f567 … TODO-ce885806).
+
+## Layers & how to run
+
+| Layer | Location | Run | Notes |
+|---|---|---|---|
+| Unit (vitest) | `services/web/modules/*/test/**`, `services/web/test/unit/**` | `cd services/web && yarn vitest run <path>` | PnP; bootstrap loads chai/sinon interop — avoid vitest's `.rejects` matcher in this repo (use try/catch helpers) |
+| Acceptance (mocha) | `services/web/test/acceptance` | existing scripts | upstream layer, untouched |
+| E2E cypress (toolkit) | `server-ce/test/toolkit/suites/*` | `cd server-ce/test/toolkit && make setup SUITE=<s> INSTANCE=<1-5> && make test SUITE=<s>` | deploy-provisioning harness; **suites assume clean deployment state per run** — a failed run can leave linked state that breaks the next (clean: `make clean INSTANCE=N` or clear user gitSync + *SyncUserServers/*SyncProjectStates) |
+| E2E playwright (new, dense) | `server-ce/test/playwright/specs/*` | env: `E2E_BASE_URL` (default https://localhost), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`; `yarn workspace @overleaf/server-ce-test run playwright:install` once; `cd server-ce/test && yarn run test:playwright` | chromium headless; trace+screenshot on failure; no credentials in the repo |
+
+## Density checklist (per module / surface)
+
+1. Happy path of the module's main flow
+2. Auth gating: unauthenticated → 401/302; non-admin → 403 where applicable
+3. Input validation: malformed/oversized/hostile inputs
+4. Error paths: provider failures, timeouts, bad credentials — user-visible messages
+5. Security: secret handling (encrypted at rest, fail-closed cipher envs, never logged/returned), SSRF/traversal/injection where relevant
+6. Fork-divergence regression: anything WE added or changed vs upstream (see phase 5)
+
+## Module inventory (live count 2026-12-10)
+
+| module | module-local test files | cypress toolkit suite | phase |
+|---|---|---|---|
+| admin-tools | 0 | yes | 1 |
+| authentication | 0 | yes | 1 |
+| autoformatter | 1 | yes | 3 |
+| bib-editor | 25 | — | 3 |
+| drawio | 3 | — | 3 |
+| dropbox | 0 | yes | 2 |
+| error-assistant | 0 | yes | 4 |
+| full-project-search | 1 | — | 4 |
+| git-bridge | 0 | yes | 1 |
+| gitea-sync | 0 | yes | 2 |
+| github-sync | 0 | yes | 2 |
+| gitlab-sync | 0 | yes | 2 |
+| history-v1 | 0 | — | 4 |
+| instance-features | 0 | yes | 1 |
+| instance-stats | 0 | yes | 4 |
+| languagetool | 0 | — | 4 |
+| latex-editor | 1 | — | 3 |
+| launchpad | 1 | yes | 4 |
+| learn | 0 | yes | 3 |
+| llm | 6 | — | 4 |
+| login-register | 0 | yes | 1 |
+| mcp-server | 0 | yes | 4 |
+| mendeley | 2 | — | 2 |
+| nextcloud-sync | 6 | — | 2 |
+| notifications | 10 | — | 4 |
+| oauth2-server | 1 | yes | 1 |
+| open-in-overleaf | 0 | yes | 4 |
+| project-inspection | 2 | — | 4 |
+| python-runner | 0 | yes | 4 |
+| reference-picker | 0 | yes | 2 |
+| sandboxed-compiles | 0 | yes | 4 |
+| server-ce-scripts | 1 | — | 4 |
+| svgeditor | 3 | — | 3 |
+| symbol-palette | 0 | yes | 3 |
+| template-gallery | 0 | yes | 3 |
+| tikz | 2 | — | 3 |
+| toast-image | 2 | — | 3 |
+| token-api | 1 | — | 1 |
+| track-changes | 0 | yes | 3 |
+| typst | 1 | yes | 3 |
+| typst-picker | 0 | — | 3 |
+| user-activate | 1 | — | 4 |
+| user-emails | 0 | yes | 4 |
+| wakatime | 0 | — | 4 |
+| webdav | 7 | — | 2 |
+| workbench | 1 | yes | 3 |
+| zotero | 1 | — | 2 |
+
+Phases: 1 = security-critical · 2 = sync/integration · 3 = editor & UI · 4 = remaining modules · 5 = fork-divergence surfaces · 6 = CI + coverage audit + runbook.
+
+## Conventions
+
+- Unit tests live beside their module (`services/web/modules/<m>/test/unit/src/*.test.mjs`, vitest) or in `services/web/test/unit/src/<Area>/` when cross-cutting.
+- Playwright specs: `server-ce/test/playwright/specs/<area>.spec.ts`; fixtures in `server-ce/test/playwright/fixtures/`.
+- Credentials ONLY via env (never committed); gitleaks pre-commit hook guards.
+- Every phase closes only when its tests run green on this machine.
+
+## Status
+
+- [x] Phase 0 — infrastructure: @playwright/test 1.65.2 in the @overleaf/server-ce-test workspace, config, login fixture, smoke specs green (2/2) against https://localhost; this plan document.
+- [ ] Phase 1 — security-critical dense tests
+- [ ] Phase 2 — sync modules dense tests
+- [ ] Phase 3 — editor & UI modules dense tests
+- [ ] Phase 4 — remaining modules dense tests
+- [ ] Phase 5 — fork-divergence surfaces
+- [ ] Phase 6 — CI integration, coverage audit, runbook polish

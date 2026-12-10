@@ -5,10 +5,15 @@
   "type": "module",
   "devDependencies": {
     "@cypress/grep": "7.0.0",
+    "@playwright/test": "^1.65.2",
     "@testing-library/cypress": "10.1.0",
     "@types/uuid": "^9.0.8",
     "cypress": "15.12.0",
     "typescript": "^5.0.4",
     "uuid": "^9.0.1"
+  },
+  "scripts": {
+    "test:playwright": "playwright test",
+    "playwright:install": "playwright install chromium"
   }
 }
