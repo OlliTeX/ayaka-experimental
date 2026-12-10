@@ -106,7 +106,7 @@ This branch (`uni-build-12A-2026`, 379 commits ahead of upstream) layers a set o
 - WakaTime (editor activity tracking)
 - Review Bundle (personal-access-token API for review comments; import/export bundle)
 - Notifications (simplified service: SMTP email + Web Push)
-- Git server sync via personal access tokens (GitHub/GitLab/Gitea: users register their own servers + PAT in account settings; PATs encrypted at rest, user-scoped; independent of OAuth linking; `*_SYNC_OAUTH_LINK_ENABLED=false` hides the OAuth Link button per provider)
+- Git server sync via personal access tokens (GitHub/GitLab/Gitea: users register their own servers + PAT in account settings; PATs encrypted at rest, user-scoped; independent of OAuth linking; `*_SYNC_OAUTH_LINK_ENABLED=false` hides the OAuth Link button per provider; registration rejects private/reserved/link-local targets — SSRF guard with range checks + DNS resolution, admin escape hatch `GIT_SYNC_ALLOW_PRIVATE_SERVERS=true`)
 - OIDC autoadd-invited (pre-creates IdP/Keycloak accounts for users who receive project invites, so they can log in via OIDC immediately; `ENABLE_OIDC_AUTOADD_INVITED=true` + `AUTOADD_ADMIN_*` credentials; invite-time hook plus a 15-minute cron backstop)
 
 **Builds & Conversions**

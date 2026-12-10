@@ -7,6 +7,7 @@ import { InvalidTokenError } from './GitSyncErrors.mjs'
 import GiteaApiClient, { createApiClient } from './GiteaApiClient.mjs'
 import TokenManager from './TokenManager.mjs'
 import { deriveEndpoints } from './Endpoints.mjs'
+import { assertSafeServerUrl } from '../../../../app/src/Features/Helpers/NetworkGuard.mjs'
 
 const { normalizeQuery } = Mongo
 
@@ -86,6 +87,11 @@ async function listServers(userId) {
 async function addServer(userId, { url, username, pat }) {
   const normalized = normalizeUrl(url)
   assertValidServerUrl(normalized)
+  try {
+    await assertSafeServerUrl(normalized)
+  } catch (err) {
+    throw new InvalidTokenError(err.message, { status: 400, cause: err })
+  }
   if (!pat) {
     throw new InvalidTokenError('missing personal access token', { status: 400 })
   }
@@ -162,6 +168,11 @@ async function resolveConnection(userId, serverId) {
 async function testConnection(userId, { url, username, pat }) {
   const normalized = normalizeUrl(url)
   assertValidServerUrl(normalized)
+  try {
+    await assertSafeServerUrl(normalized)
+  } catch (err) {
+    throw new InvalidTokenError(err.message, { status: 400, cause: err })
+  }
   let token = pat
   if (!token) {
     const doc = await GiteaSyncUserServers.findOne(normalizeQuery({ userId })).lean()
