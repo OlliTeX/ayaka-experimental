@@ -81,7 +81,7 @@ Last but not least, Ayakaleaf Pro is open-source, free to use and modify. You ca
 
 ## Experimental Support
 
-This branch (`uni-build-12A-2026`, 283 commits ahead of upstream) layers a set of experimental extensions on top of Ayakaleaf Pro. They ship in the same image, but are provided as-is: some are gated behind environment variables, some are feature-complete, some are work in progress.
+This branch (`uni-build-12A-2026`, 379 commits ahead of upstream) layers a set of experimental extensions on top of Ayakaleaf Pro. They ship in the same image, but are provided as-is: some are gated behind environment variables, some are feature-complete, some are work in progress.
 
 **Editors & UI**
 
@@ -106,6 +106,8 @@ This branch (`uni-build-12A-2026`, 283 commits ahead of upstream) layers a set o
 - WakaTime (editor activity tracking)
 - Review Bundle (personal-access-token API for review comments; import/export bundle)
 - Notifications (simplified service: SMTP email + Web Push)
+- Git server sync via personal access tokens (GitHub/GitLab/Gitea: users register their own servers + PAT in account settings; PATs encrypted at rest, user-scoped; independent of OAuth linking; `*_SYNC_OAUTH_LINK_ENABLED=false` hides the OAuth Link button per provider)
+- OIDC autoadd-invited (pre-creates IdP/Keycloak accounts for users who receive project invites, so they can log in via OIDC immediately; `ENABLE_OIDC_AUTOADD_INVITED=true` + `AUTOADD_ADMIN_*` credentials; invite-time hook plus a 15-minute cron backstop)
 
 **Builds & Conversions**
 
@@ -125,6 +127,7 @@ This branch (`uni-build-12A-2026`, 283 commits ahead of upstream) layers a set o
 
 - Logo Changer (`tools/logo-changer`, source SVGs + generated assets tracked)
 - i18n (18 languages, locale patching at image build time)
+- Login page intro text (`OVERLEAF_LOGIN_INTRO_TEXT` — raw HTML rendered directly below the "Log in" heading; same trust model as `OVERLEAF_LOGIN_SUPPORT_TEXT`)
 
 ## Installation
 
