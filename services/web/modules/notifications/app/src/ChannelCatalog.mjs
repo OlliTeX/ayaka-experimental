@@ -49,6 +49,9 @@ export function listChannelTypes() {
   return Object.keys(CATALOG)
 }
 
+/**
+ * @param {string} type
+ */
 export function getChannel(type) {
   return CATALOG[type] || null
 }

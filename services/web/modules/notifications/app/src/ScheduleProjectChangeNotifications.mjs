@@ -48,6 +48,11 @@ function _collectMemberIds(project) {
   return [...memberIds]
 }
 
+/**
+ * @param {string} id
+ * @param {string} projectId
+ * @param {string[]} userIds
+ */
 async function _loadProjectPreferences(projectId, userIds) {
   if (!userIds.length) return new Map()
 
@@ -71,6 +76,10 @@ async function _loadProjectPreferences(projectId, userIds) {
   return map
 }
 
+/**
+ * @param {string} id
+ * @param {string[]} userIds
+ */
 async function _loadGlobalPreferences(userIds) {
   if (!userIds.length) return new Map()
 
