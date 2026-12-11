@@ -64,6 +64,13 @@ way for guard runs**)**:
 guard rejects the mock host by design), so the full playwright run stays
 green on any instance.
 
+Spec/instance matrix (2026-12-11): `security-guards.spec.ts` MUST run against
+a hatch-off instance (e2e5:50180) — on hatch-on instances the guard allows the
+mock host and the rejection tests fail by design. All other specs (smoke,
+git-sync-pat, admin-authz, editor-ui-pages) run on any instance. Baseline as
+of 2026-12-11: services/web modules/ vitest = 77 files / 1093 tests green;
+playwright per-instance runs green per the matrix.
+
 ## Density checklist (per module / surface)
 
 1. Happy path of the module's main flow
