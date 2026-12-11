@@ -114,6 +114,12 @@ jobs:
           key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
           restore-keys: yarn-${{ runner.os }}-
       - run: yarn install --immutable
+      - name: Generate lezer grammars (git-ignored build artifacts)
+        # The lezer latex/bibtex grammars are generated from the tracked
+        # *.grammar sources and git-ignored (services/web/.gitignore) — a fresh
+        # CI checkout lacks them and the project-inspection analyze tests import
+        # them transitively.
+        run: cd services/web && yarn lezer-latex:generate
       - name: Vitest — module suites + dense security suites
         # Scope: services/web/modules/** (all module test dirs) + the central
         # Security suite (NetworkGuard, TokenCipherWiring) + AutoaddInvitedHandler.
