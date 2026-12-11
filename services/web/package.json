@@ -71,7 +71,8 @@
     "local:test:unit": "yarn run test:unit:all",
     "local:test:frontend": "yarn run test:frontend",
     "local:test": "yarn run local:test:unit && yarn run local:test:frontend && yarn run local:test:acceptance",
-    "knip": "knip --config knip.ts"
+    "knip": "knip --config knip.ts",
+    "test:sequential": "NODE_ENV=test MONGO_CONNECTION_STRING='mongodb://127.0.0.1:27017/test-overleaf' vitest run test/unit/src/Contact/ContactManager.sequential.test.mjs test/unit/src/History/HistoryManager.sequential.test.mjs test/unit/src/Security/OneTimeTokenHandler.sequential.test.mjs test/unit/src/infrastructure/FeatureUsageRateLimiter.sequential.test.mjs test/unit/src/infrastructure/WorkbenchRateLimiter.sequential.test.mjs"
   },
   "browserslist": [
     "defaults and supports woff2",

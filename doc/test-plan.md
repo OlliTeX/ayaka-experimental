@@ -132,6 +132,38 @@ chai 6.2.2; 8.0.2 peer-requires <7 and keeps all `.rejected`-style suites green)
 | highlight, chat | EMPTY module shells (no sources) — nothing to test |
 | server-ce-scripts | import_i18n_patch.sh idempotence verified manually (53e4bf5c0e) + the {{}}→__var__ conversion (daec4ce6c1) keeps it consistent; script re-run after conversion is a no-op |
 
+### Central-suite failure triage (2026-12-11: 21 files / 63 tests → status)
+
+- **RESOLVED — cluster A (5 files, 78 tests)**: the `.sequential` suites
+  (ContactManager, HistoryManager, OneTimeTokenHandler, FeatureUsageRateLimiter,
+  WorkbenchRateLimiter) need a REAL MongoDB: their hooks await `connectionPromise`
+  and `cleanupTestDatabase`'s guard (libraries/mongo-utils/test-utils.js) requires
+  `NODE_ENV=test` + database name exactly `test-overleaf`. Run them with
+  `NODE_ENV=test MONGO_CONNECTION_STRING=mongodb://127.0.0.1:27017/test-overleaf`
+  (new `yarn test:sequential` script; local helper container `test-mongo-27017`).
+  CI: the unit-tests job now has a mongo:6 service container + those envs and the
+  five files are IN the job scope — combined run verified 89 files / 1273 tests.
+- **RESOLVED — SubscriptionController.test.mjs dead import**: it imported
+  `modules/subscriptions/app/src/PaymentServiceErrors.mjs`, which never existed in
+  this lineage (nor in upstream server-pro — the test came from overleaf's upstream
+  history). Replaced with a local error-class shim → the file now runs; its 4
+  remaining failures are schema-leniency drift (validation now accepts values the
+  tests expect rejected — product decision per test, backlog below).
+- **RESOLVED — UserPagesController.test.mjs** (1 test): async-conversion drift
+  (`loginPage` became async → the sync `.to.throw` expectation can never fire) →
+  catch-capture form. File now 27/27.
+- **BACKLOG (diagnosed, needs per-test product decisions — test-vs-code)**:
+  - chai/sinon interop under vitest 4: AdminTools/ActiveProjectsController
+    (`should.exist is not a function`), ServerAdmin/AdminController (stub wiring
+    `callsFake` on undefined), Settings/Settings ("Qualified path resolution").
+  - behavior/schema drift: Collaborators/CollaboratorsController,
+    Compile/{ClsiCacheController,ClsiManager,CompileController,CompileManager},
+    Metadata/MetaController, Subscription/{SubscriptionGroupController,
+    SubscriptionLocator,SubscriptionUpdater(timeout)}, Templates/TemplatesController,
+    User/UserAuditLogHandler, SubscriptionController (4 leniency tests).
+  These 13 files stay OUT of the CI unit-tests scope (documented exclusion) until
+  each expectation is reconciled with current product behavior.
+
 ### Playwright runner (verified 2026-12-10)
 
 The toolkit e2e instances expose their web port to the host (e2e2 gitlab →

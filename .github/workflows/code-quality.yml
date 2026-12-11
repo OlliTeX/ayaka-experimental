@@ -100,6 +100,14 @@ jobs:
   unit-tests:
     name: Unit tests (vitest + mocha)
     runs-on: ubuntu-24.04
+    services:
+      mongo:
+        # The *.sequential.test.mjs suites need a real MongoDB (they await
+        # connectionPromise and cleanupTestDatabase, whose guard requires
+        # NODE_ENV=test + database 'test-overleaf').
+        image: mongo:6
+        ports:
+          - 27017:27017
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -127,6 +135,15 @@ jobs:
         # CI checkout lacks them and the project-inspection analyze tests import
         # them transitively.
         run: cd services/web && yarn lezer-latex:generate
+      - name: Wait for the mongo service
+        run: |
+          for i in $(seq 1 45); do
+            if node -e "const net=require('net');const s=net.connect(27017,'127.0.0.1');s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),3000)" 2>/dev/null; then
+              sleep 3; echo "mongo ready"; exit 0
+            fi
+            sleep 2
+          done
+          echo "mongo service did not become ready" >&2; exit 1
       - name: Vitest — module suites + dense security suites
         # Scope: services/web/modules/** (all module test dirs) + the central
         # Security suite (NetworkGuard, TokenCipherWiring) + AutoaddInvitedHandler.
@@ -137,7 +154,10 @@ jobs:
         # and runs manually (doc/test-plan.md), not in CI.
         # (OneTimeTokenHandler.sequential.test.mjs is excluded: its hooks need
         # external infrastructure and time out on a bare CI runner — backlog.)
-        run: cd services/web && yarn vitest run modules/ test/unit/src/Security/NetworkGuard.test.mjs test/unit/src/Security/TokenCipherWiring.test.mjs test/unit/src/Collaborators/AutoaddInvitedHandler.test.mjs
+        env:
+          NODE_ENV: test
+          MONGO_CONNECTION_STRING: mongodb://127.0.0.1:27017/test-overleaf
+        run: cd services/web && yarn vitest run modules/ test/unit/src/Security/NetworkGuard.test.mjs test/unit/src/Security/TokenCipherWiring.test.mjs test/unit/src/Collaborators/AutoaddInvitedHandler.test.mjs test/unit/src/Contact/ContactManager.sequential.test.mjs test/unit/src/History/HistoryManager.sequential.test.mjs test/unit/src/Security/OneTimeTokenHandler.sequential.test.mjs test/unit/src/infrastructure/FeatureUsageRateLimiter.sequential.test.mjs test/unit/src/infrastructure/WorkbenchRateLimiter.sequential.test.mjs
       - name: Mocha — access-token-encryptor
         run: yarn workspace @overleaf/access-token-encryptor run test:unit
 

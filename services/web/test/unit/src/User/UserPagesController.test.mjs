@@ -325,11 +325,16 @@ describe('UserPagesController', function () {
         })
       })
 
-      it('should reject the request when enforced', function (ctx) {
+      it('should reject the request when enforced', async function (ctx) {
         setReqValidationModeForTests('enforce')
-        expect(() =>
-          ctx.UserPagesController.loginPage(ctx.req, ctx.res)
-        ).to.throw(InvalidRequestError)
+        // loginPage is async: the validation error arrives as a rejection
+        // (catch-capture form — the bootstrap's chai-as-promised breaks
+        // vitest-native .rejects; see doc/test-plan.md)
+        const err = await ctx.UserPagesController.loginPage(
+          ctx.req,
+          ctx.res
+        ).catch(e => e)
+        expect(err).toBeInstanceOf(InvalidRequestError)
         expect(ctx.AuthenticationController.setRedirectInSession).to.not.have
           .been.called
       })

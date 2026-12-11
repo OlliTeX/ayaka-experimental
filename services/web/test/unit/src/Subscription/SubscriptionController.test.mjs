@@ -5,7 +5,16 @@ import { setReqValidationModeForTests } from '@overleaf/validation-tools'
 import MockRequest from '../helpers/MockRequest.mjs'
 import MockResponse from '../helpers/MockResponse.mjs'
 import SubscriptionErrors from '../../../../app/src/Features/Subscription/Errors.mjs'
-import { PaymentServiceResourceNotFoundError } from '../../../../modules/subscriptions/app/src/PaymentServiceErrors.mjs'
+// The upstream overleaf lineage had modules/subscriptions/app/src/
+// PaymentServiceErrors.mjs; this lineage (ayaka-notes server-pro) never did —
+// define the error class locally so the mock-rejection test can exercise the
+// controller's redirect path (the controller matches on the error, not the module).
+class PaymentServiceResourceNotFoundError extends Error {
+  constructor(message) {
+    super(message)
+    this.name = 'PaymentServiceResourceNotFoundError'
+  }
+}
 import SubscriptionHelper from '../../../../app/src/Features/Subscription/SubscriptionHelper.mjs'
 import PlansLocator from '../../../../app/src/Features/Subscription/PlansLocator.mjs'
 import { AI_ADD_ON_CODE } from '../../../../app/src/Features/Subscription/AiHelper.mjs'
