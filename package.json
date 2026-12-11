@@ -8,7 +8,7 @@
     "@overleaf/eslint-plugin": "workspace:*",
     "@prettier/plugin-pug": "^3.4.0",
     "@types/chai": "^4.3.0",
-    "@types/chai-as-promised": "^7.1.8",
+    "@types/chai-as-promised": "^8.0.2",
     "@types/mocha": "^10.0.6",
     "@types/multer": "^2.1.0",
     "@typescript-eslint/eslint-plugin": "^8.59.4",

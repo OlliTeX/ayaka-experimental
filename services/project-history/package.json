@@ -41,7 +41,7 @@
     "@overleaf/migrations": "workspace:*",
     "@types/node": "^24.5.2",
     "chai": "^4.3.6",
-    "chai-as-promised": "^7.1.1",
+    "chai-as-promised": "^8.0.2",
     "eslint": "^10.4.0",
     "esmock": "patch:esmock@npm%3A2.7.3#~/.yarn/patches/esmock-npm-2.7.3-83624b28f6.patch",
     "mocha": "^11.1.0",
