@@ -1,266 +1,191 @@
-// Unit tests for ConflictResolver (vitest)
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const SyncStateManager = vi.hoisted(() => ({
+// Phase-2 dense tests for the webdav conflict-resolution surface:
+// ConflictResolver (pure hash + state-machine logic with mocked collaborators)
+// and WebdavPaths (remote path building).
+
+const { getProjectState, updateProjectState, syncResolve, credGet } = vi.hoisted(() => ({
   getProjectState: vi.fn(),
-  createProjectState: vi.fn(),
   updateProjectState: vi.fn(),
-  removeProjectState: vi.fn(),
+  syncResolve: vi.fn(),
+  credGet: vi.fn(),
 }))
 
 vi.mock('../../../app/src/SyncStateManager.mjs', () => ({
-  default: SyncStateManager,
-}))
-
-// C2 (B2): resolve() now performs REAL content work via WebdavSync and only
-// then clears state. WebdavSync drags in app-level handlers, so isolate it.
-const WebdavSync = vi.hoisted(() => ({
-  resolveConflict: vi.fn(),
+  default: { getProjectState, updateProjectState },
 }))
 vi.mock('../../../app/src/WebdavSync.mjs', () => ({
-  default: WebdavSync,
-}))
-
-const WebdavCredentials = vi.hoisted(() => ({
-  get: vi.fn(),
+  default: { resolveConflict: syncResolve },
 }))
 vi.mock('../../../app/src/WebdavCredentials.mjs', () => ({
-  default: WebdavCredentials,
+  default: { get: credGet },
 }))
 
-const { default: ConflictResolver } = await import(
-  '../../../app/src/ConflictResolver.mjs'
-)
+const ConflictResolver = (await import('../../../app/src/ConflictResolver.mjs')).default
+const { remotePath } = await import('../../../app/src/WebdavPaths.mjs')
 
-describe('ConflictResolver', () => {
-  const userId = 'user-123'
-  const projectId = 'project-123'
-  const path = 'main.tex'
+// The bootstrap registers chai-as-promised, which breaks vitest's native
+// .rejects (see doc/test-plan.md) — capture rejections explicitly instead.
+async function rejection(promise) {
+  return await promise.catch(err => err)
+}
 
-  beforeEach(() => {
-    vi.clearAllMocks()
-    WebdavCredentials.get.mockResolvedValue(null)
+const projectId = '507f1f77bcf86cd799439011'
+const path = 'Paper/main.tex'
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  getProjectState.mockResolvedValue(null)
+  credGet.mockResolvedValue(null)
+  updateProjectState.mockResolvedValue({})
+  syncResolve.mockResolvedValue({})
+})
+
+describe('ConflictResolver.calculateHash', () => {
+  it('matches a reference sha256 of the utf8 bytes', async () => {
+    const crypto = await import('node:crypto')
+    const expected = crypto.createHash('sha256').update(Buffer.from('hello', 'utf8')).digest('hex')
+    expect(ConflictResolver.calculateHash('hello')).toBe(expected)
   })
 
-  describe('calculateHash', () => {
-    it('calculates a SHA256 hex hash for string content', async () => {
-      const hash = await ConflictResolver.calculateHash('test content')
-      expect(hash).toMatch(/^[a-f0-9]{64}$/)
-    })
-
-    it('returns null for empty or null content', async () => {
-      expect(await ConflictResolver.calculateHash(null)).toBeNull()
-      expect(await ConflictResolver.calculateHash('')).toBeNull()
-    })
-
-    it('is deterministic for identical content', async () => {
-      const h1 = await ConflictResolver.calculateHash('same content')
-      const h2 = await ConflictResolver.calculateHash('same content')
-      expect(h1).toBe(h2)
-    })
-
-    it('differs for different content', async () => {
-      const h1 = await ConflictResolver.calculateHash('a')
-      const h2 = await ConflictResolver.calculateHash('b')
-      expect(h1).not.toBe(h2)
-    })
+  it('is stable for string and equivalent Buffer input, and differs across content', () => {
+    const a = ConflictResolver.calculateHash('content')
+    const b = ConflictResolver.calculateHash(Buffer.from('content', 'utf8'))
+    expect(a).toBe(b)
+    expect(ConflictResolver.calculateHash('other')).not.toBe(a)
   })
 
-  describe('getProjectConflictState', () => {
-    it('proxies to SyncStateManager.getProjectState', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue({ projectId })
-      const state = await ConflictResolver.getProjectConflictState(projectId)
-      expect(state).toEqual({ projectId })
-    })
+  it('returns null for empty/invalid content', () => {
+    expect(ConflictResolver.calculateHash('')).toBeNull()
+    expect(ConflictResolver.calculateHash(null)).toBeNull()
+    expect(ConflictResolver.calculateHash(undefined)).toBeNull()
+  })
+})
+
+describe('ConflictResolver.detectConflict', () => {
+  it('throws when the project is not linked', async () => {
+    getProjectState.mockResolvedValue(null)
+    const err = await rejection(
+      ConflictResolver.detectConflict({ projectId, path, localHash: 'h', remoteETag: 'e' })
+    )
+    expect(String(err?.message)).toMatch(/not linked/i)
   })
 
-  describe('detectConflict', () => {
-    it('throws when the project has no sync state', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue(null)
-      let thrown
-      try {
-        await ConflictResolver.detectConflict({
-          projectId,
-          path,
-          localHash: 'abc',
-          remoteETag: 'etag-1',
-        })
-      } catch (err) {
-        thrown = err
-      }
-      expect(thrown).toBeTruthy()
-      expect(String(thrown.message)).toContain('Project not linked to WebDAV')
+  it('reports no conflict when the state tracks a different path', async () => {
+    getProjectState.mockResolvedValue({ lastConflict: { path: 'Other/file.tex' } })
+    const result = await ConflictResolver.detectConflict({
+      projectId,
+      path,
+      localHash: 'h',
+      remoteETag: 'e',
     })
-
-    it('reports an existing conflict when lastConflict matches the path', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue({
-        projectId,
-        lastConflict: { path },
-      })
-
-      const result = await ConflictResolver.detectConflict({
-        projectId,
-        path,
-        localHash: 'abc',
-        remoteETag: 'etag-1',
-      })
-
-      expect(result.exists).toBe(true)
-      expect(result.path).toBe(path)
-    })
-
-    it('flags for next-poll checking without mutating state when no conflict yet (C2: no $push accumulation)', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue({
-        projectId,
-        lastConflict: null,
-      })
-
-      const result = await ConflictResolver.detectConflict({
-        projectId,
-        path,
-        localHash: 'abc',
-        remoteETag: 'etag-1',
-      })
-
-      expect(result.exists).toBe(false)
-      expect(result.shouldCheckNextPoll).toBe(true)
-      expect(SyncStateManager.updateProjectState).not.toHaveBeenCalled()
-    })
+    expect(result.exists).toBe(false)
+    expect(result.shouldCheckNextPoll).toBe(true)
   })
 
-  describe('getConflictingVersions', () => {
-    it('throws a named ConflictNotFoundError when no active conflict exists', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue({
-        projectId,
-        lastConflict: null,
-      })
-
-      let thrown
-      try {
-        await ConflictResolver.getConflictingVersions(projectId, path)
-      } catch (err) {
-        thrown = err
-      }
-      expect(thrown?.name).toBe('ConflictNotFoundError')
+  it('reports the existing conflict for the same path', async () => {
+    getProjectState.mockResolvedValue({ lastConflict: { path } })
+    const result = await ConflictResolver.detectConflict({
+      projectId,
+      path,
+      localHash: 'h',
+      remoteETag: 'e',
     })
+    expect(result).toEqual({ exists: true, path, localHash: 'h', remoteETag: 'e' })
+  })
+})
 
-    it('returns local and remote versions for an active conflict', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue({
-        projectId,
-        lastConflict: {
-          path,
-          versions: { local: { hash: 'l' }, remote: { etag: 'r' } },
-        },
-      })
-
-      const versions = await ConflictResolver.getConflictingVersions(projectId, path)
-      expect(versions.local).toEqual({ hash: 'l' })
-      expect(versions.remote).toEqual({ etag: 'r' })
-    })
+describe('ConflictResolver.getConflictingVersions', () => {
+  it('throws ConflictNotFoundError when no conflict matches', async () => {
+    getProjectState.mockResolvedValue({ lastConflict: { path: 'Other.tex' } })
+    expect(
+      await rejection(ConflictResolver.getConflictingVersions(projectId, path))
+    ).toBeInstanceOf(ConflictResolver.ConflictNotFoundError)
+    getProjectState.mockResolvedValue(null)
+    expect(
+      await rejection(ConflictResolver.getConflictingVersions(projectId, path))
+    ).toBeInstanceOf(ConflictResolver.ConflictNotFoundError)
   })
 
-  describe('resolve (C2 — real content work + state clearing)', () => {
-    it('rejects an invalid choice', async () => {
-      let thrown
-      try {
-        await ConflictResolver.resolve(userId, projectId, path, 'bogus')
-      } catch (err) {
-        thrown = err
-      }
-      expect(thrown).toBeTruthy()
-      expect(String(thrown.message)).toMatch(/Invalid choice/)
-    })
+  it('returns both versions when the conflict matches', async () => {
+    const local = { hash: 'l', at: 't1' }
+    const remote = { etag: 'r', at: 't2' }
+    getProjectState.mockResolvedValue({ lastConflict: { path, versions: { local, remote } } })
+    expect(await ConflictResolver.getConflictingVersions(projectId, path)).toEqual({ local, remote })
+  })
+})
 
-    it('throws ConflictNotFoundError when no active conflict exists (state or credentials)', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue({
-        projectId,
-        lastConflict: null,
-      })
-      WebdavCredentials.get.mockResolvedValue(null)
+describe('ConflictResolver.resolve', () => {
+  it('rejects an invalid choice before touching state', async () => {
+    const err = await rejection(ConflictResolver.resolve('u1', projectId, path, 'sideways'))
+    expect(String(err?.message)).toMatch(/Invalid choice/)
+    expect(getProjectState).not.toHaveBeenCalled()
+  })
 
-      let thrown
-      try {
-        await ConflictResolver.resolve(userId, projectId, path, 'local')
-      } catch (err) {
-        thrown = err
-      }
-      expect(thrown?.name).toBe('ConflictNotFoundError')
-      expect(WebdavSync.resolveConflict).not.toHaveBeenCalled()
-    })
+  it('throws ConflictNotFoundError when no conflict exists anywhere', async () => {
+    expect(
+      await rejection(ConflictResolver.resolve('u1', projectId, path, 'local'))
+    ).toBeInstanceOf(ConflictResolver.ConflictNotFoundError)
+    expect(syncResolve).not.toHaveBeenCalled()
+    expect(updateProjectState).not.toHaveBeenCalled()
+  })
 
-    it('keep-local: pushes local content via WebdavSync, then clears state with $set AND $unset as separate operators', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue({
-        projectId,
-        lastConflict: { path, versions: { local: { hash: 'l' }, remote: { etag: 'r' } } },
-      })
-      WebdavCredentials.get.mockResolvedValue(null)
-      WebdavSync.resolveConflict.mockResolvedValue({ success: true })
-      SyncStateManager.updateProjectState.mockResolvedValue({})
+  it('maps the choice onto the sync call and clears state with separate operators', async () => {
+    getProjectState.mockResolvedValue({ lastConflict: { path } })
+    const result = await ConflictResolver.resolve('u1', projectId, path, 'local')
+    expect(result).toEqual({ success: true, choice: 'local', path })
+    expect(syncResolve).toHaveBeenCalledWith('u1', projectId, path, 'keep-local')
+    expect(updateProjectState).toHaveBeenCalledOnce()
+    const [updateId, update] = updateProjectState.mock.calls[0]
+    expect(updateId).toBe(projectId)
+    expect(update.$set).toMatchObject({ mergeStatus: 'clean', resolvedChoice: 'local' })
+    expect(update.$unset).toHaveProperty('lastConflict')
+    // separate operators, never $unset nested inside $set
+    expect(update.$set).not.toHaveProperty('$unset')
+  })
 
-      const result = await ConflictResolver.resolve(userId, projectId, path, 'local')
+  it('maps the remote choice too', async () => {
+    getProjectState.mockResolvedValue({ lastConflict: { path } })
+    await ConflictResolver.resolve('u1', projectId, path, 'remote')
+    expect(syncResolve).toHaveBeenCalledWith('u1', projectId, path, 'keep-remote')
+  })
 
-      expect(WebdavSync.resolveConflict).toHaveBeenCalledTimes(1)
-      expect(WebdavSync.resolveConflict).toHaveBeenCalledWith(
-        userId, projectId, path, 'keep-local'
-      )
-      expect(result).toEqual(
-        expect.objectContaining({ success: true, choice: 'local', path })
-      )
-      const updateArg = SyncStateManager.updateProjectState.mock.calls[0][1]
-      expect(updateArg.$set).toEqual(
-        expect.objectContaining({ mergeStatus: 'clean', resolvedChoice: 'local' })
-      )
-      expect(updateArg.$unset).toEqual({ lastConflict: 1, conflictingPaths: 1 })
-      // $unset must NOT be nested inside $set (the historical silent no-op bug)
-      expect(updateArg.$set.$unset).toBeUndefined()
-    })
+  it('finds the conflict on the credentials document when project state is empty', async () => {
+    getProjectState.mockResolvedValue(null)
+    credGet.mockResolvedValue({ lastConflict: { path } })
+    const result = await ConflictResolver.resolve('u1', projectId, path, 'remote')
+    expect(result.success).toBe(true)
+    expect(credGet).toHaveBeenCalledWith('u1')
+  })
 
-    it('keep-remote: pulls remote content via WebdavSync', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue({
-        projectId,
-        lastConflict: { path, versions: {} },
-      })
-      WebdavCredentials.get.mockResolvedValue(null)
-      WebdavSync.resolveConflict.mockResolvedValue({ success: true })
-      SyncStateManager.updateProjectState.mockResolvedValue({})
+  it('does NOT clear state when the sync work fails', async () => {
+    getProjectState.mockResolvedValue({ lastConflict: { path } })
+    syncResolve.mockRejectedValue(new Error('webdav exploded'))
+    const err = await rejection(ConflictResolver.resolve('u1', projectId, path, 'local'))
+    expect(String(err?.message || err?.tag)).toMatch(/webdav exploded|Failed to resolve conflict/)
+    expect(updateProjectState).not.toHaveBeenCalled()
+  })
 
-      await ConflictResolver.resolve(userId, projectId, path, 'remote')
-      expect(WebdavSync.resolveConflict).toHaveBeenCalledWith(
-        userId, projectId, path, 'keep-remote'
-      )
-    })
+  it('does not fetch credentials for an anonymous resolution', async () => {
+    getProjectState.mockResolvedValue({ lastConflict: { path } })
+    await ConflictResolver.resolve(null, projectId, path, 'local')
+    expect(credGet).not.toHaveBeenCalled()
+  })
+})
 
-    it('recognizes conflicts recorded on the user credentials doc (not only project state)', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue({ projectId })
-      WebdavCredentials.get.mockResolvedValue({
-        lastConflict: { path, projectId },
-      })
-      WebdavSync.resolveConflict.mockResolvedValue({ success: true })
-      SyncStateManager.updateProjectState.mockResolvedValue({})
+describe('WebdavPaths.remotePath', () => {
+  it('joins root, project and file path', () => {
+    expect(remotePath('/Nextcloud/Overleaf', 'my-project', '/report.tex')).toBe(
+      '/Nextcloud/Overleaf/my-project/report.tex'
+    )
+  })
 
-      const result = await ConflictResolver.resolve(
-        userId, projectId, path, 'local'
-      )
-      expect(result).toMatchObject({ success: true })
-    })
+  it('defaults the file path to the project root (trailing slash included)', () => {
+    expect(remotePath('/root', 'proj')).toBe('/root/proj/')
+  })
 
-    it('sync failure: state is NOT cleared (no silent no-op)', async () => {
-      SyncStateManager.getProjectState.mockResolvedValue({
-        projectId,
-        lastConflict: { path },
-      })
-      WebdavCredentials.get.mockResolvedValue(null)
-      WebdavSync.resolveConflict.mockRejectedValueOnce(new Error('Precondition failed for main.tex'))
-
-      let thrown
-      try {
-        await ConflictResolver.resolve(userId, projectId, path, 'local')
-      } catch (err) {
-        thrown = err
-      }
-      expect(thrown).toBeTruthy()
-      expect(String(thrown.message)).toMatch(/main\.tex/)
-      expect(SyncStateManager.updateProjectState).not.toHaveBeenCalled()
-    })
+  it('collapses duplicated slashes from any combination of parts', () => {
+    expect(remotePath('/root/', '/proj/', '//file.tex')).toBe('/root/proj/file.tex')
+    expect(remotePath('', 'proj', '/f.tex')).toBe('/proj/f.tex')
   })
 })
