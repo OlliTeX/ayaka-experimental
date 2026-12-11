@@ -6388,7 +6388,7 @@ __metadata:
   dependencies:
     "@types/node": "npm:^24.5.2"
     chai: "npm:^4.3.6"
-    chai-as-promised: "npm:^8.0.2"
+    chai-as-promised: "npm:^7.1.1"
     eslint: "npm:^10.4.0"
     lodash: "npm:^4.18.1"
     mocha: "npm:^11.1.0"
@@ -6414,7 +6414,7 @@ __metadata:
     acorn: "npm:^7.1.1"
     async: "npm:^3.2.5"
     chai: "npm:^4.3.6"
-    chai-as-promised: "npm:^8.0.2"
+    chai-as-promised: "npm:^7.1.1"
     eslint: "npm:^10.4.0"
     express: "npm:4.22.1"
     mocha: "npm:^11.1.0"
@@ -6614,7 +6614,7 @@ __metadata:
     bull: "npm:^3.18.0"
     bunyan: "npm:^1.8.15"
     chai: "npm:^4.3.6"
-    chai-as-promised: "npm:^8.0.2"
+    chai-as-promised: "npm:^7.1.1"
     cluster-key-slot: "npm:^1.0.5"
     diff-match-patch: "overleaf/diff-match-patch#89805f9c671a77a263fc53461acd62aa7498f688"
     eslint: "npm:^10.4.0"
@@ -6900,7 +6900,7 @@ __metadata:
     "@types/lodash": "npm:^4.17.24"
     "@types/node": "npm:^24.5.2"
     chai: "npm:^4.3.6"
-    chai-as-promised: "npm:^8.0.2"
+    chai-as-promised: "npm:^7.1.1"
     eslint: "npm:^10.4.0"
     fast-crc32c: "overleaf/node-fast-crc32c#aae6b2a4c7a7a159395df9cc6c38dfde702d6f51"
     glob: "npm:^12.0.0"
@@ -6936,7 +6936,7 @@ __metadata:
     async: "npm:^3.2.5"
     bunyan: "npm:^1.8.15"
     chai: "npm:^4.3.6"
-    chai-as-promised: "npm:^8.0.2"
+    chai-as-promised: "npm:^7.1.1"
     diff-match-patch: "overleaf/diff-match-patch#89805f9c671a77a263fc53461acd62aa7498f688"
     eslint: "npm:^10.4.0"
     esmock: "patch:esmock@npm%3A2.7.3#~/.yarn/patches/esmock-npm-2.7.3-83624b28f6.patch"
@@ -6964,7 +6964,7 @@ __metadata:
   dependencies:
     "@types/node": "npm:^24.5.2"
     chai: "npm:^4.3.10"
-    chai-as-promised: "npm:^8.0.2"
+    chai-as-promised: "npm:^7.1.1"
     eslint: "npm:^10.4.0"
     mocha: "npm:^11.1.0"
     mocha-junit-reporter: "npm:^2.2.1"
@@ -7091,7 +7091,7 @@ __metadata:
   dependencies:
     "@types/node": "npm:^24.5.2"
     chai: "npm:^4.3.6"
-    chai-as-promised: "npm:^8.0.2"
+    chai-as-promised: "npm:^7.1.1"
     eslint: "npm:^10.4.0"
     mocha: "npm:^11.1.0"
     mocha-junit-reporter: "npm:^2.2.1"
@@ -13929,6 +13929,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"chai-as-promised@npm:^7.1.1":
+  version: 7.1.2
+  resolution: "chai-as-promised@npm:7.1.2"
+  dependencies:
+    check-error: "npm:^1.0.2"
+  peerDependencies:
+    chai: ">= 2.1.2 < 6"
+  checksum: 10c0/ee20ed75296d8cbf828b2f3c9ad64627cee67b1a38b8e906ca59fe788fb6965ddb10f702ae66645ed88f15a905ade4f2d9f8540029e92e2d59b229c9f912273f
+  languageName: node
+  linkType: hard
+
 "chai-as-promised@npm:^8.0.2":
   version: 8.0.2
   resolution: "chai-as-promised@npm:8.0.2"
@@ -14085,7 +14096,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"check-error@npm:^1.0.3":
+"check-error@npm:^1.0.2, check-error@npm:^1.0.3":
   version: 1.0.3
   resolution: "check-error@npm:1.0.3"
   dependencies:
@@ -24733,7 +24744,7 @@ __metadata:
     bull: "npm:^4.16.5"
     bunyan: "npm:^1.8.12"
     chai: "npm:^4.3.6"
-    chai-as-promised: "npm:^8.0.2"
+    chai-as-promised: "npm:^7.1.1"
     chai-exclude: "npm:^2.1.1"
     check-types: "npm:^11.1.2"
     command-line-args: "npm:^3.0.3"

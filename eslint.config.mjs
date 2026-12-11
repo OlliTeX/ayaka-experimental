@@ -32,6 +32,11 @@ export default [
   {
     ignores: [
       '**/node_modules/**',
+      // Yarn-generated PnP runtime files: machine-local, regenerated on every
+      // lockfile change — linting them made the ratchet counts fluctuate (their
+      // embedded eslint-disable comments change with each resolution).
+      '.pnp.cjs',
+      '.pnp.loader.mjs',
       // OSS-Fuzz harnesses (upstream): intentionally nasty patterns
       // (control-character regexes, random buffers) — not app code.
       'fuzz/**',

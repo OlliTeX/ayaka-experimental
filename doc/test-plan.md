@@ -62,6 +62,18 @@ Conclusion: the baselines CAN shrink substantially — proven, not hypothesized:
   signatures, object-shaped params: state, values, project, patch…), TS2339 ×25
   + TS2345 ×12 (real type-design mismatches), TS17004 ×16, TS2307 ×8 (bib-editor
   @/ under the path-less backend config), TS7053/7031/7016 ×21.
+- chai-as-promised split is RUNNER-DRIVEN, not drift: cap@8 is ESM-only
+  ("type": "module") and breaks CJS `require()` in the mocha suites → the 8
+  mocha workspaces (access-token-encryptor, object-persistor, promise-utils,
+  stream-utils, chat, document-updater, history-v1, project-history) pin cap@7
+  (CJS, chai<6); the vitest-world workspaces (services/web, fetch-utils, clsi,
+  docstore, filestore, notifications, real-time, clsi-typst) keep cap@8.
+  Verified per-runner with proper exit-code capture (beware: `cmd | tail`
+  masks the exit code!).
+- `.pnp.cjs`/`.pnp.loader.mjs` added to eslint ignores: yarn regenerates them
+  per lockfile change and their embedded disable comments shifted the ratchet's
+  null-ruleId "(parse-error)" bucket (+2) — generated, machine-local files must
+  not feed the baseline.
 - Remaining lint tail (628): unused-vars ~300, no-useless-assignment 61,
   no-empty 61, exhaustive-deps 37, ~23 parse errors (JSX-in-.js files —
   needs a parser-config decision: fixing it makes those files lintable and may
