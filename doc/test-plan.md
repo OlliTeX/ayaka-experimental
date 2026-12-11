@@ -46,9 +46,26 @@ typecheck errors.** The real composition:
 - no-useless-assignment ×61, no-empty ×61, exhaustive-deps ×37,
   preserve-caught-error ×23, rules-of-hooks ×21: shrinkable over time.
 
-Conclusion: the baselines CAN shrink substantially (especially the notifications
-annotation debt + the parse-error mystery), but only through deliberate cleanup
-passes — the ratchet itself only prevents growth.
+Conclusion: the baselines CAN shrink substantially — proven, not hypothesized:
+
+**Shrinkage executed 2026-12-11 (commits fe7cb8b937, 7cd6944005, feda0ba605):**
+- lint 1034 → **628**: the 424 "(parse-error)"-bucket entries were 401 unused
+  eslint-disable directives (severity-1 warnings) + 23 genuine parse errors;
+  `eslint --fix` removed the stale directives across 309 files (verified the
+  diff contains only directive removals/blank lines).
+- typecheck 226 → **172**: scripted JSDoc annotation pass over the express
+  middleware params (req/res/next) + scalar params (userId/projectId/ms) of 22
+  functions in 5 files (NotificationsPreferences*, NotificationAdminController,
+  ScheduleEventNotifications, ReviewStateManager), using the repo's existing
+  `import('express')` JSDoc pattern.
+- Remaining typecheck tail (172): 62 TS7006 long-tail (multi-line/arrow
+  signatures, object-shaped params: state, values, project, patch…), TS2339 ×25
+  + TS2345 ×12 (real type-design mismatches), TS17004 ×16, TS2307 ×8 (bib-editor
+  @/ under the path-less backend config), TS7053/7031/7016 ×21.
+- Remaining lint tail (628): unused-vars ~300, no-useless-assignment 61,
+  no-empty 61, exhaustive-deps 37, ~23 parse errors (JSX-in-.js files —
+  needs a parser-config decision: fixing it makes those files lintable and may
+  surface real findings).
 
 ### Phase-5 fork-divergence coverage map (2026-12-11)
 
