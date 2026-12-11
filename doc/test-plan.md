@@ -29,6 +29,19 @@ without the plugin — that brought nextcloud-sync to 49/49. `chai-as-promised`
 was upgraded 7.1.1 → ^8.0.2 (7.1.2 peer-requires chai <6; the workspace runs
 chai 6.2.2; 8.0.2 peer-requires <7 and keeps all `.rejected`-style suites green).
 
+### Phase-4 module coverage map (2026-12-11)
+
+| module | dense coverage status |
+|---|---|
+| wakatime | NEW: WakaTimeHeartbeat.test.mjs (8) — silent-no-op regression pinned (f0a9c2247b) + cipher chain in TokenCipherWiring |
+| instance-stats | S3 fix (6b4a0f8f0a) verified LIVE (nightly collector: "Backfilled S3 storage history, days: 365", zero errors); collectInstanceStats.mjs is script-internal (no exports) → no unit seam; cypress suites exist (instance-stats, instance-stats-disabled) |
+| git-bridge | cypress git-bridge suite verified green on the fork this session (e2e4); v0 API PAT path verified live (29b174f0cd revert) |
+| llm (6), notifications (10), user-activate (3), launchpad (2), token-api (1), full-project-search (1), history-v1 (1), project-inspection (2) | existing module tests ALL GREEN in the 1093-test baseline; expansion is post-goal backlog |
+| mcp-server, error-assistant, open-in-overleaf, user-emails, instance-features, python-runner, sandboxed-compiles, reference-picker | thin server surfaces (1-13 sources); covered by the existing cypress toolkit suites (all listed suites exist); unit expansion deferred |
+| languagetool | proxy module; covered by compile-path e2e (typst/latex suites) |
+| highlight, chat | EMPTY module shells (no sources) — nothing to test |
+| server-ce-scripts | import_i18n_patch.sh idempotence verified manually (53e4bf5c0e) + the {{}}→__var__ conversion (daec4ce6c1) keeps it consistent; script re-run after conversion is a no-op |
+
 ### Playwright runner (verified 2026-12-10)
 
 The toolkit e2e instances expose their web port to the host (e2e2 gitlab →
