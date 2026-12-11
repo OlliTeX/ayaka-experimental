@@ -31,8 +31,23 @@ E2E_PROVIDER=gitlab E2E_BASE_URL=http://127.0.0.1:20180 yarn run test:playwright
 `git-sync-pat.spec.ts` covers register/list-no-secrets/status/test-with-stored-PAT/
 re-register/remove + unauthenticated rejection + wrong-PAT rejection, per provider.
 gitea PAT coverage stays cypress-only until a host port is exposed for e2e4-gitea.
-Guard-rejection e2e (hatch OFF) still needs an instance without
-GIT_SYNC_ALLOW_PRIVATE_SERVERS — unit coverage (42 tests) carries it meanwhile.
+
+Two more dense specs landed 2026-12-11, both verified green against the
+dedicated guard instance **e2e5 (127.0.0.1:50180, hatch OFF** — its suite's
+variables.env has GIT_SYNC_ALLOW_PRIVATE_SERVERS commented out; keep it that
+way for guard runs**)**:
+
+- `security-guards.spec.ts` — SSRF guard rejection: private literal, loopback
+  forms, and fail-closed on unresolvable hostnames; asserts nothing is stored.
+- `admin-authz.spec.ts` — admin authorization matrix: admin reaches /admin
+  routes; a non-admin (created via POST /admin/register + activation, using
+  the same HIBP-safe test password as the cypress helpers) is refused on
+  every admin route yet keeps normal access. Note: the admin middleware
+  REDIRECTS browser-style requests — assert with maxRedirects: 0.
+
+`git-sync-pat.spec.ts` self-skips its main flow on hatch-off instances (the
+guard rejects the mock host by design), so the full playwright run stays
+green on any instance.
 
 ## Density checklist (per module / surface)
 

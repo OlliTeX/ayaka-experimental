@@ -46,12 +46,7 @@ test.describe(`user-registered git servers (${PROVIDER})`, () => {
       headers: { 'X-Csrf-Token': csrfToken },
       data: body as never,
     })
-    let jsonBody = null
-    try {
-      jsonBody = await res.json()
-    } catch {
-      jsonBody = null
-    }
+    const jsonBody = await res.json().catch(() => null)
     return { status: res.status(), body: jsonBody }
   }
 
@@ -62,6 +57,12 @@ test.describe(`user-registered git servers (${PROVIDER})`, () => {
       username: cfg.username,
       pat: PAT,
     })
+    if (res.status === 400 && /private|reserved/i.test(String(res.body?.message || ''))) {
+      // The SSRF guard is active on this instance (hatch off): the mock host
+      // resolves to a private address, so the PAT flow cannot register here.
+      // Run this spec against a hatch-on instance (e2e2/e2e3) for full coverage.
+      test.skip(true, 'SSRF guard active (hatch off) — PAT flow requires a hatch-on instance')
+    }
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
     expect(res.body.check.ok).toBe(true)
