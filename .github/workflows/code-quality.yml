@@ -114,6 +114,13 @@ jobs:
           key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
           restore-keys: yarn-${{ runner.os }}-
       - run: yarn install --immutable
+      - name: Prepare /var/lib/overleaf/data (mirrors the production volume)
+        # The credential helpers (zotero/wakatime/mendeley/webdav) auto-generate
+        # key files in the persistent volume when no cipher env is set. Production
+        # containers get a writable /var/lib/overleaf/data volume; the GitHub
+        # runner's /var/lib is root-owned, so create it writable to mirror the
+        # deployed environment (the suites otherwise fail EACCES there).
+        run: sudo mkdir -p /var/lib/overleaf/data && sudo chmod 777 /var/lib/overleaf/data
       - name: Generate lezer grammars (git-ignored build artifacts)
         # The lezer latex/bibtex grammars are generated from the tracked
         # *.grammar sources and git-ignored (services/web/.gitignore) — a fresh
