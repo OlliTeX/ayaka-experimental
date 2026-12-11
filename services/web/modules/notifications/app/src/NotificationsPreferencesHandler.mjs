@@ -43,6 +43,10 @@ function _hasProjectAccess(project, userId) {
   return ids.some(id => id?.toString() === userIdString)
 }
 
+/**
+ * @param {string} projectId
+ * @param {string} userId
+ */
 async function _ensureProjectMembership(userId, projectId) {
   const project = await ProjectGetter.promises.getProject(projectId, {
     owner_ref: 1,
@@ -63,6 +67,10 @@ async function _ensureProjectMembership(userId, projectId) {
   }
 }
 
+/**
+ * @param {string} projectId
+ * @param {string} userId
+ */
 async function getProjectPreferences(userId, projectId) {
   await _ensureProjectMembership(userId, projectId)
 
@@ -107,6 +115,9 @@ async function saveProjectPreferences(userId, projectId, preferences) {
   return normalizedPreferences
 }
 
+/**
+ * @param {string} userId
+ */
 async function getGlobalPreferences(userId) {
   const preference = await db.notificationsPreferences.findOne({
     user_id: new ObjectId(userId),

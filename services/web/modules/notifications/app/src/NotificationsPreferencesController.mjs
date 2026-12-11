@@ -21,6 +21,9 @@ import {
 const DEFAULT_DELAY_MS =
   Number(process.env.PROJECT_CHANGE_NOTIFICATION_MIN_DELAY_MS) || 120000
 
+/**
+ * @param {number} ms
+ */
 function _formatDelayLabel(ms) {
   if (ms % 60000 === 0) return `${ms / 60000} minutes`
   if (ms % 1000 === 0) return `${ms / 1000} seconds`
@@ -53,6 +56,11 @@ const updateGlobalPreferencesFormSchema = z.object({
   }),
 })
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function globalPreferencesPage(req, res, next) {
   try {
     const userId = SessionManager.getLoggedInUserId(req.session)
@@ -91,6 +99,11 @@ async function globalPreferencesPage(req, res, next) {
   }
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function getGlobalPreferences(req, res, next) {
   try {
     const userId = SessionManager.getLoggedInUserId(req.session)
@@ -103,6 +116,11 @@ async function getGlobalPreferences(req, res, next) {
   }
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function updateGlobalPreferences(req, res, next) {
   try {
     const { body } = parseReq(req, globalPreferencesSchema)
@@ -119,6 +137,11 @@ async function updateGlobalPreferences(req, res, next) {
   }
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function updateGlobalPreferencesFromForm(req, res, next) {
   try {
     const { body } = parseReq(req, updateGlobalPreferencesFormSchema)
@@ -167,6 +190,11 @@ async function updateGlobalPreferencesFromForm(req, res, next) {
   }
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function getProjectPreferences(req, res, next) {
   try {
     const userId = SessionManager.getLoggedInUserId(req.session)
@@ -180,6 +208,11 @@ async function getProjectPreferences(req, res, next) {
   }
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function saveProjectPreferences(req, res, next) {
   try {
     const { body } = parseReq(req, projectPreferencesSchema)
@@ -197,6 +230,11 @@ async function saveProjectPreferences(req, res, next) {
   }
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function sendTestEmail(req, res, next) {
   try {
     const userId = SessionManager.getLoggedInUserId(req.session)
@@ -235,6 +273,11 @@ async function _getVapidPublicKey() {
   }
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function saveChannelConfiguration(req, res, next) {
   try {
     const userId = SessionManager.getLoggedInUserId(req.session)

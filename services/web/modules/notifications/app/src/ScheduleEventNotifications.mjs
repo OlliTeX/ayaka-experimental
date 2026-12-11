@@ -65,6 +65,9 @@ function _memberIds(project) {
   return [...ids]
 }
 
+/**
+ * @param {string} userId
+ */
 async function _globalPrefs(userId) {
   try {
     const doc = await db.notificationsPreferences.findOne(
@@ -77,6 +80,9 @@ async function _globalPrefs(userId) {
   }
 }
 
+/**
+ * @param {string} projectId
+ */
 async function _loadProject(projectId) {
   return db.projects.findOne(
     { _id: new ObjectId(projectId) },

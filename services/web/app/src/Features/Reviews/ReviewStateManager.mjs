@@ -120,6 +120,9 @@ export function matchBundleDocToText(bundleDoc, text) {
   return true
 }
 
+/**
+ * @param {string} userId
+ */
 async function _userExists(userId) {
   if (userId == null) return false
   try {

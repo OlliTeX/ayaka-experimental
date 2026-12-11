@@ -1,11 +1,11 @@
 {
   "_comment": "tsc ratchet baseline; regenerate: node tools/typecheck-ratchet.mjs --update",
-  "total": 226,
+  "total": 172,
   "codes": {
     "TS2339": 25,
     "TS2305": 1,
     "TS2353": 1,
-    "TS7006": 116,
+    "TS7006": 62,
     "TS2314": 2,
     "TS2345": 12,
     "TS18046": 3,

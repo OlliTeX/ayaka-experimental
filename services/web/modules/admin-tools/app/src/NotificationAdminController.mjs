@@ -114,12 +114,22 @@ const testSendSchema = z.object({
 // observed live 2026-11-06 when res.json() threw after the headers were
 // already sent).
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function setDryRun(req, res, next) {
   const { body } = parseReq(req, setDryRunSchema)
   await _saveSettings({ dryRun: body.dryRun })
   if (!res.headersSent) res.json({ dryRun: body.dryRun })
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function setUserUrl(req, res, next) {
   const { body } = parseReq(req, setUserUrlSchema)
   const normalized = normalizeNotificationUrl(body.notificationUrl)
@@ -133,6 +143,11 @@ async function setUserUrl(req, res, next) {
   if (!res.headersSent) res.json({ notificationUrl: normalized })
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function testSend(req, res, next) {
   const { body } = parseReq(req, testSendSchema)
   if (!body.url && !body.email && !body.userId) {
@@ -159,6 +174,11 @@ async function testSend(req, res, next) {
   }
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function queueRetry(req, res, next) {
   // Reset delivery state on every non-pending doc so the next dispatch
   // run picks them up again.
@@ -177,16 +197,31 @@ async function queueRetry(req, res, next) {
   if (!res.headersSent) res.json({ reset: result.modifiedCount })
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function queueClear(req, res, next) {
   const result = await db.emailNotifications.deleteMany({})
   if (!res.headersSent) res.json({ deleted: result.deletedCount })
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function state(req, res, next) {
   const stateJson = await buildState()
   if (!res.headersSent) res.json(stateJson)
 }
 
+/**
+ * @param {import('express').NextFunction} next
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
 async function notificationsAdminPage(req, res, next) {
   const userId = SessionManager.getLoggedInUserId(req.session)
   const user = await User.findById(userId, 'ace')
