@@ -12,7 +12,7 @@ import EditorWatchdogManager from '@/features/ide-react/connection/editor-watchd
 export class OpenDocuments {
   private openDocs = new Map<string, DocumentContainer>()
 
-  // eslint-disable-next-line no-useless-constructor
+   
   constructor(
     private readonly socket: Socket,
     private readonly globalEditorWatchdogManager: EditorWatchdogManager,

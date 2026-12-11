@@ -169,7 +169,7 @@ export function UpgradePrompt({
               <PlansLink onClick={onClickInfoLink} itmCampaign={itmCampaign} />,
             ]}
           />
-          {/* eslint-disable react/jsx-key */}
+          { }
         </p>
       </OLRow>
     </Container>

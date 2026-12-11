@@ -346,7 +346,7 @@ export default function SvgEditorModal({
     } catch (err: unknown) {
       const message =
         (err as Error)?.message || t('svg_edit_failed')
-      // eslint-disable-next-line no-console
+       
       console.error('svgeditor: save failed', message, err)
       if (mountedRef.current) setError(message)
     } finally {

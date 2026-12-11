@@ -30,7 +30,7 @@ const SUPPORTED_MODES_HELP = {
 }
 
 // outputFile needs to be available in the shutdown function (which may be called before it's declared)
-// eslint-disable-next-line prefer-const
+ 
 let outputFile
 
 /**

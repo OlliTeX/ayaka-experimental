@@ -73,7 +73,7 @@ export type RowData = {
 }
 
 export class TableData {
-  // eslint-disable-next-line no-useless-constructor
+   
   constructor(
     public readonly rows: RowData[],
     public readonly columns: ColumnDefinition[]

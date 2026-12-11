@@ -169,12 +169,12 @@ export default function CustomKeybindingsModal({
       ) {
         setModeDraft(json.mode as Keybindings)
       }
-      // eslint-disable-next-line no-console
+       
       console.info(
         `custom keybindings import: ${Object.keys(next).length} bound, ${invalid} skipped (unknown key or not a string)`
       )
     } catch (err) {
-      // eslint-disable-next-line no-console
+       
       console.warn('custom keybindings import failed', err)
     }
   }
@@ -197,7 +197,7 @@ export default function CustomKeybindingsModal({
       setSaved(true)
       window.setTimeout(onClose, 600)
     } catch (err) {
-      // eslint-disable-next-line no-console
+       
       console.warn('saving custom key bindings failed', err)
     }
   }
@@ -223,7 +223,7 @@ export default function CustomKeybindingsModal({
       setResetApplied(true)
       setSaved(false)
     } catch (err) {
-      // eslint-disable-next-line no-console
+       
       console.warn('reset to preset failed', err)
     }
   }

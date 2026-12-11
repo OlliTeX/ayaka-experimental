@@ -1,4 +1,4 @@
-/* eslint-disable camelcase */
+ 
 // Migrated from services/web/frontend/js/ide/editor/ShareJsDoc.js
 
 import EventEmitter from '../../../utils/EventEmitter'

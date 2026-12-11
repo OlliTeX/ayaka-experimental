@@ -42,7 +42,7 @@ export function typstFormatDocument(view: EditorView) {
     .catch(err => {
       // The formatter is a best-effort enhancement; keep the failure visible
       // in logs without surfacing it to the toolbar.
-      // eslint-disable-next-line no-console
+       
       console.error('[typst-format] Formatting failed:', err)
     })
 }

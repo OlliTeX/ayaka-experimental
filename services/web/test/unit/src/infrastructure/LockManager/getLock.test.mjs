@@ -1,8 +1,5 @@
 import { beforeEach, describe, it, vi } from 'vitest'
 /* eslint-disable
-    n/handle-callback-err,
-    max-len,
-    no-return-assign,
     no-unused-vars,
 */
 // TODO: This file was created by bulk-decaffeinate.

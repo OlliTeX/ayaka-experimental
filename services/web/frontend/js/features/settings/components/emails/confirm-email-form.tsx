@@ -251,7 +251,7 @@ export function ConfirmEmailForm({
           onChange={changeHandler}
           data-ol-dirty={feedback ? 'true' : undefined}
           autoComplete="one-time-code"
-          autoFocus // eslint-disable-line jsx-a11y/no-autofocus
+          autoFocus  
           disabled={!!outerErrorDisplay}
         />
         <div aria-live="polite">

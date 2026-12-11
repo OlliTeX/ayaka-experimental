@@ -98,9 +98,9 @@ describe('Views', function () {
       },
       {
         name: 'computed code',
-        // eslint-disable-next-line no-template-curly-in-string
+         
         src: 'meta(name=`ol-prefix-${foo}` content=1)',
-        // eslint-disable-next-line no-template-curly-in-string
+         
         found: ['ol-prefix-${foo}'],
         duplicates: [],
       },

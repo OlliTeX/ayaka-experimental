@@ -9,7 +9,7 @@ export const PreventSelectingEntry = ({
   children: React.ReactNode
 }) => {
   return (
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+     
     <div
       onMouseDown={stopPropagation}
       onFocus={stopPropagation}

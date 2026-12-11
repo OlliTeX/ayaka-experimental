@@ -1,4 +1,4 @@
-/* eslint-disable import/no-absolute-path */
+ 
 /**
  * Typst language support for CodeMirror — native Lezer parser.
  *

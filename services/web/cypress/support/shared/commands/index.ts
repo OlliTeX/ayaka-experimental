@@ -15,11 +15,11 @@ import { interceptMathJax } from './mathjax'
 import { interceptMetadata } from './metadata'
 import { interceptTutorials } from './tutorials'
 
-// eslint-disable-next-line no-unused-vars,@typescript-eslint/no-namespace
+ 
 declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace,no-unused-vars
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Cypress {
-    // eslint-disable-next-line no-unused-vars
+     
     interface Chainable {
       interceptAsync: typeof interceptAsync
       interceptCompile: typeof interceptCompile

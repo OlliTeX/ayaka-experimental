@@ -103,7 +103,7 @@ class MetricWrapper {
     this.instances.forEach((instance, key) => {
       if (thresh > instance.time) {
         if (process.env.DEBUG_METRICS) {
-          // eslint-disable-next-line no-console
+           
           console.log(
             'Sweeping stale metric instance',
             this.name,
@@ -119,7 +119,7 @@ class MetricWrapper {
 
     if (thresh > this.lastAccess) {
       if (process.env.DEBUG_METRICS) {
-        // eslint-disable-next-line no-console
+         
         console.log('Sweeping stale metric', this.name, thresh, this.lastAccess)
       }
       metrics.delete(this.name)
@@ -151,18 +151,18 @@ PromWrapper.setupSweeping = function () {
   }
   if (!PromWrapper.ttlInMinutes) {
     if (process.env.DEBUG_METRICS) {
-      // eslint-disable-next-line no-console
+       
       console.log('Not registering sweep method -- empty ttl')
     }
     return
   }
   if (process.env.DEBUG_METRICS) {
-    // eslint-disable-next-line no-console
+     
     console.log('Registering sweep method')
   }
   sweepingInterval = setInterval(function () {
     if (process.env.DEBUG_METRICS) {
-      // eslint-disable-next-line no-console
+       
       console.log('Sweeping metrics')
     }
     metrics.forEach((metric, key) => {

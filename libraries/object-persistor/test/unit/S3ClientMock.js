@@ -1,4 +1,4 @@
-/* eslint-disable new-cap */
+ 
 const sinon = require('sinon')
 const chai = require('chai')
 

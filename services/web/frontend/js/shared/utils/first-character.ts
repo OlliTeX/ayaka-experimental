@@ -8,7 +8,7 @@ export default function firstCharacter(str: string): string {
       const segmenter = new Intl.Segmenter(undefined, {
         granularity: 'grapheme',
       })
-      // eslint-disable-next-line no-unreachable-loop
+       
       for (const { segment } of segmenter.segment(str)) {
         return segment
       }

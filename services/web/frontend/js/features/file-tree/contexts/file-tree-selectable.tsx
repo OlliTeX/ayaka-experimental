@@ -44,13 +44,13 @@ const FileTreeSelectableContext = createContext<
   | undefined
 >(undefined)
 
-/* eslint-disable no-unused-vars */
+ 
 enum ACTION_TYPES {
   SELECT = 'SELECT',
   MULTI_SELECT = 'MULTI_SELECT',
   UNSELECT = 'UNSELECT',
 }
-/* eslint-enable no-unused-vars */
+ 
 
 type Action =
   | {

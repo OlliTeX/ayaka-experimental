@@ -135,7 +135,7 @@ function BibEditorPanel() {
         setUploadText(await file.text())
         setImportOpen(true)
       } catch (err) {
-        // eslint-disable-next-line no-console
+         
         console.error('bib file upload read failed:', err)
       }
     },

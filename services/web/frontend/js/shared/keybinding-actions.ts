@@ -548,7 +548,7 @@ export function replayEditorCombo(view: any, combo: string): boolean {
   try {
     target.dispatchEvent(event)
   } catch (err) {
-    // eslint-disable-next-line no-console
+     
     console.warn('custom keybinding: replay failed', combo, err)
     return false
   }
@@ -574,7 +574,7 @@ export function runKeybindingAction(
         command.handler({ location: 'custom-keybinding' })
         return true
       } catch (err) {
-        // eslint-disable-next-line no-console
+         
         console.warn(`custom keybinding "${action.id}" failed`, err)
         return false
       }

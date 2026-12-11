@@ -1,5 +1,5 @@
 // Disable prop type checks for test harnesses
-/* eslint-disable react/prop-types */
+ 
 
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { expect } from 'chai'
@@ -709,7 +709,7 @@ describe('ChatContext', function () {
 function renderChatContextHook(props: EditorProvidersProps) {
   return renderHook(() => useChatContext(), {
     // Wrap with ChatContext.Provider (and the other editor context providers)
-    // eslint-disable-next-line react/display-name
+     
     wrapper: ({ children }) => (
       <EditorProviders {...props}>{children}</EditorProviders>
     ),

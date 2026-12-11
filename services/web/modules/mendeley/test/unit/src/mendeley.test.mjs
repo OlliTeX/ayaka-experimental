@@ -255,7 +255,7 @@ describe('mendeley router + oauth callback', () => {
     const entry = r.routes.find(([, p]) => p === path)
     if (!entry) throw new Error(`route not found: ${path}`)
     for (let i = 0; i < entry[2].length; i += 1) {
-      // eslint-disable-next-line no-await-in-loop
+       
       await entry[2][i](req, res, () => {})
     }
   }

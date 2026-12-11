@@ -118,7 +118,7 @@ async function callHandler(routerModulePath, path, reqBody, query = {}) {
   const captured = { statusCode: 200 }
   const res = mockRes(captured)
   for (let i = 0; i < entry[2].length; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
+     
     await entry[2][i]({ session: {}, query, params: {}, body: reqBody }, res, () => {})
   }
   return captured

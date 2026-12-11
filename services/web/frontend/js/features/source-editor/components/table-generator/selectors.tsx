@@ -27,7 +27,7 @@ export const ColumnSelector = ({ index }: { index: number }) => {
   )
   const fullySelected = selection?.isColumnSelected(index, table)
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+     
     <td
       onMouseDown={onColumnSelect}
       className={classNames('table-generator-selector-cell column-selector', {
@@ -58,7 +58,7 @@ export const RowSelector = ({ index }: { index: number }) => {
   )
   const fullySelected = selection?.isRowSelected(index, table)
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+     
     <td
       onMouseDown={onSelect}
       className={classNames('table-generator-selector-cell row-selector', {

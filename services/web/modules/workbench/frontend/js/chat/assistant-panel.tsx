@@ -112,7 +112,7 @@ export default function AssistantPanel() {
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [])
 
   // --- persistence --------------------------------------------------------
@@ -132,7 +132,7 @@ export default function AssistantPanel() {
     const messages = liveMessages.current
     if (!idb() || !messages || !messages.length) return
     void saveConversation(forChatId, flattenMessages(messages)).catch(() => undefined)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [])
 
   // Keep the history menu in sync with the store (titles update as the first

@@ -84,7 +84,7 @@ const MessageContent: FC<{
         style={{ width: '100%' }}
         onKeyDown={handleKeyDown}
         onChange={handleChange}
-        autoFocus // eslint-disable-line jsx-a11y/no-autofocus
+        autoFocus  
         onAutoFocus={handleAutoFocus}
       />
       <br />

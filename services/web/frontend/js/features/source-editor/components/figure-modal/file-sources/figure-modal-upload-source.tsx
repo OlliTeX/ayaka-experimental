@@ -21,7 +21,7 @@ import MaterialIcon from '@/shared/components/material-icon'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
 import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
 
-/* eslint-disable no-unused-vars */
+ 
 export enum FileUploadStatus {
   ERROR,
   SUCCESS,
@@ -29,7 +29,7 @@ export enum FileUploadStatus {
   UPLOADING,
 }
 
-/* eslint-enable no-unused-vars */
+ 
 
 export const FigureModalUploadFileSource: FC = () => {
   const { t } = useTranslation()

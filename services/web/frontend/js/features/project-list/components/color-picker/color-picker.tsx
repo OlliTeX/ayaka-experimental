@@ -33,8 +33,7 @@ function ColorPickerItem({ color, name }: ColorPickerItemProps) {
   }
 
   return (
-    /* eslint-disable-next-line jsx-a11y/click-events-have-key-events,
-      jsx-a11y/no-static-element-interactions, jsx-a11y/interactive-supports-focus */
+     
     <div
       aria-label={`${name}, ${t('set_color')}`}
       className="color-picker-item"
@@ -85,8 +84,7 @@ function MoreButton() {
 
   return (
     <div className="color-picker-more-wrapper" data-content="My Content">
-      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events,
-      jsx-a11y/no-static-element-interactions, jsx-a11y/interactive-supports-focus */}
+      { }
       <div
         className="color-picker-item more-button"
         role="button"
@@ -121,8 +119,7 @@ function MoreButton() {
       </div>
       {showCustomPicker && (
         <>
-          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events,
-      jsx-a11y/no-static-element-interactions, jsx-a11y/interactive-supports-focus */}
+          { }
           <div
             className="popover-backdrop"
             role="button"

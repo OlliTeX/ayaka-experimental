@@ -25,7 +25,7 @@ require('node:events').EventEmitter.defaultMaxListeners = 11
 
 const config = require('config')
 // We depend on this via object-persistor.
-// eslint-disable-next-line import/no-extraneous-dependencies
+ 
 const { Storage } = require('@google-cloud/storage')
 // zip-stream@7 uses ESM default export
 const ZipStream = require('zip-stream').default

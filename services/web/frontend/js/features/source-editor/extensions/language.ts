@@ -109,7 +109,7 @@ const buildExtension = (
 
         })
         .catch(err => {
-          // eslint-disable-next-line no-console
+           
           console.error('[language.ts] Failed to load language:', err)
         })
 

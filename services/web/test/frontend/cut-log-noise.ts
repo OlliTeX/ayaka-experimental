@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+ 
 import { debugConsole } from '@/utils/debugging'
 
 if (process.env.VERBOSE_LOGGING === 'true') {

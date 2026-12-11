@@ -1,6 +1,4 @@
 /* eslint-disable
-    no-cond-assign,
-    no-return-assign,
     no-undef,
     no-unused-vars,
 */

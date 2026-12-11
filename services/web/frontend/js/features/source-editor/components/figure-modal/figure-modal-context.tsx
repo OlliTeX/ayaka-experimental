@@ -1,7 +1,7 @@
 import { FC, createContext, useContext, useReducer } from 'react'
 import { PastedImageData } from '../../utils/paste-image'
 
-/* eslint-disable no-unused-vars */
+ 
 export enum FigureModalSource {
   NONE,
   FILE_UPLOAD,
@@ -10,7 +10,7 @@ export enum FigureModalSource {
   OTHER_PROJECT,
   EDIT_FIGURE,
 }
-/* eslint-enable no-unused-vars */
+ 
 
 type FigureModalState = {
   source: FigureModalSource

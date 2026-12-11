@@ -26,7 +26,7 @@ export class FlatOutlineItem extends ProjectionItem {
 
 export type FlatOutline = FlatOutlineItem[]
 
-/* eslint-disable no-unused-vars */
+ 
 enum NestingLevel {
   Book = 1,
   Part = 2,

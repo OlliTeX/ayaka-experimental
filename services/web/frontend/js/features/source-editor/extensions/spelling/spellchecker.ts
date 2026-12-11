@@ -24,7 +24,7 @@ export class SpellChecker {
   private destroyed = false
   private readonly segmenter?: Intl.Segmenter
 
-  // eslint-disable-next-line no-useless-constructor
+   
   constructor(
     private readonly language: string,
     private hunspellManager?: HunspellManager

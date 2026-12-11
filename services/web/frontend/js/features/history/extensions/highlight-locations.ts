@@ -67,7 +67,7 @@ function calculateHighlightLocations(view: EditorView): HighlightLocations {
 
 const plugin = ViewPlugin.fromClass(
   class {
-    // eslint-disable-next-line no-useless-constructor
+     
     constructor(readonly view: EditorView) {}
 
     dispatchIfChanged() {

@@ -13,7 +13,7 @@ export function FlashMessage() {
   const { personalSubscription } = useSubscriptionDashboardContext()
   const location = useLocation()
   const [message] = useState(
-    // eslint-disable-next-line no-restricted-syntax
+     
     new URL(window.location.toString()).searchParams.get(
       'flash'
     ) as FlashMessageName

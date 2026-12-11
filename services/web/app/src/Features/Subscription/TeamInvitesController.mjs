@@ -138,7 +138,7 @@ async function viewInvite(req, res, next) {
 
     if (subscription?.managedUsersEnabled) {
       if (!subscription.populated('groupPolicy')) {
-        // eslint-disable-next-line no-restricted-syntax
+         
         await subscription.populate('groupPolicy')
       }
 

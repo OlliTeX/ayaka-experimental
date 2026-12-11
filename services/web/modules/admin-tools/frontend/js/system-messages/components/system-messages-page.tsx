@@ -99,7 +99,7 @@ function PlacementChips({
             aria-checked={!!checked[opt.value]}
             aria-label={`Placement: ${opt.label}`}
             disabled={disabled}
-            className={`sm-placement-chip${!!checked[opt.value] ? ' is-on' : ''}`}
+            className={`sm-placement-chip${checked[opt.value] ? ' is-on' : ''}`}
             onClick={() => onToggle(opt.value)}
           >
             <span className="sm-placement-chip-icon" aria-hidden="true">

@@ -56,7 +56,7 @@ if (!process.env.AWS_ACCESS_KEY_ID) {
 }
 
 process.on('unhandledRejection', e => {
-  // eslint-disable-next-line no-console
+   
   console.log('** Unhandled Promise Rejection **\n', e)
   throw e
 })
@@ -87,13 +87,13 @@ describe('Filestore', function () {
       }
 
       if (badSockets.length) {
-        // eslint-disable-next-line no-console
+         
         console.error(
           'ERR: Sockets still have receive buffer after connection closed'
         )
         console.error(header)
         for (const socket of badSockets) {
-          // eslint-disable-next-line no-console
+           
           console.error(socket)
         }
         throw new Error('Sockets still open after connection closed')

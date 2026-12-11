@@ -49,7 +49,7 @@ function Downshift({ setValue, inputRef }: CountryInputProps) {
   return (
     <div className={classnames('dropdown', 'd-block')}>
       <div>
-        {/* eslint-disable-next-line jsx-a11y/label-has-for */}
+        { }
         <label {...getLabelProps()}>{t('country')}</label>
         <OLFormControl
           {...getInputProps({
@@ -68,7 +68,7 @@ function Downshift({ setValue, inputRef }: CountryInputProps) {
         })}
       >
         {inputItems.map((item, index) => (
-          // eslint-disable-next-line jsx-a11y/role-supports-aria-props
+           
           <li
             key={`${item.name}-${index}`}
             {...getItemProps({ item, index })}

@@ -11,7 +11,7 @@ export default function useDropdown(defaultOpen = false) {
   const handleRef = useCallback(
     (component: any) => {
       if (component) {
-        // eslint-disable-next-line react/no-find-dom-node
+         
         ref.current = findDOMNode(component)
       }
     },

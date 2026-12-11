@@ -424,7 +424,7 @@ function ImageEditorModal({
       } catch (err: unknown) {
         const message =
           (err as Error)?.message || t('image_edit_failed')
-        // eslint-disable-next-line no-console
+         
         console.error('toast-image: save failed', message, err)
         set(() => message)
       } finally {

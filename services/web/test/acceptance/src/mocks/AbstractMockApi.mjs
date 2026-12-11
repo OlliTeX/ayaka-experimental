@@ -68,7 +68,7 @@ class AbstractMockApi {
       // wire for troubleshooting acceptance test failures (case 3: raw
       // test assertions), not a functional read of a named field.
       const { query, params, body } = getRawReqInput(req)
-      // eslint-disable-next-line no-console
+       
       console.log(`${this.constructor.name} REQUEST`, {
         method,
         path,
@@ -79,15 +79,15 @@ class AbstractMockApi {
       const oldEnd = res.end
       const oldJson = res.json
       res.json = (...args) => {
-        // eslint-disable-next-line no-console
+         
         console.log(`${this.constructor.name} RESPONSE JSON`, args[0])
         oldJson.call(res, ...args)
       }
       res.end = (...args) => {
-        // eslint-disable-next-line no-console
+         
         console.log(`${this.constructor.name} STATUS`, res.statusCode)
         if (res.statusCode >= 500) {
-          // eslint-disable-next-line no-console
+           
           console.log('ERROR RESPONSE:', args)
         }
         oldEnd.call(res, ...args)
@@ -122,7 +122,7 @@ class AbstractMockApi {
    *                                  Set this to 'true' from the constructor of your derived class
    */
   static initialize(port, { debug } = {}) {
-    /* eslint-disable mocha/no-mocha-arrows */
+     
     // `this` refers to the derived class
     this._fromInit = true
     this._obj = new this(port, { debug })
@@ -152,7 +152,7 @@ class AbstractMockApi {
   async start() {
     return new Promise((resolve, reject) => {
       if (this.debug) {
-        // eslint-disable-next-line no-console
+         
         console.log('Starting mock on port', this.constructor.name, this.port)
       }
       this.server = this.app
@@ -163,7 +163,7 @@ class AbstractMockApi {
           resolve()
         })
         .on('error', error => {
-          // eslint-disable-next-line no-console
+           
           console.error(
             'error starting mock:',
             this.constructor.name,
@@ -192,7 +192,7 @@ class AbstractMockApi {
     if (!this.server) return
     return new Promise((resolve, reject) => {
       if (this.debug) {
-        // eslint-disable-next-line no-console
+         
         console.log('Stopping mock', this.constructor.name)
       }
       this.server.close(err => {

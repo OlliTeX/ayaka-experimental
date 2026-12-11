@@ -105,7 +105,7 @@ class Reporter {
   private lastReport: number | null = null
   private queue: Meta[] = []
 
-  // eslint-disable-next-line no-useless-constructor
+   
   constructor(private readonly onTimeoutHandler: TimeoutHandler) {}
 
   private getMetaPreferLocal() {

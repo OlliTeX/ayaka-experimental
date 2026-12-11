@@ -123,7 +123,7 @@ const CommandDropdownChild = ({ item }: { item: Entry<TaggedCommand> }) => {
         eventKey={item.id}
         key={item.id}
         title={item.menuLabel ?? item.label}
-        // eslint-disable-next-line react/jsx-handler-names
+         
         onClick={onClickHandler}
         href={item.href}
         disabled={item.disabled}

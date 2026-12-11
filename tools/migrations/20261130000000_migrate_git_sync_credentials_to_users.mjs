@@ -52,7 +52,7 @@ export async function migrate() {
       await legacy.dropIndex('userId_1').catch(() => {})
       await legacy.drop().catch(() => {})
     }
-    // eslint-disable-next-line no-console
+     
     console.log(`git-sync credentials: ${provider} moved=${moved} skipped=${skipped} legacyRemaining=${remaining}`)
   }
 }

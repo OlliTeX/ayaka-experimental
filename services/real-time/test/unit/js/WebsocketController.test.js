@@ -1,10 +1,6 @@
 import { vi, expect, describe, beforeEach, afterEach, it } from 'vitest'
 
-/* eslint-disable
-    no-return-assign,
-    no-throw-literal,
-    no-unused-vars,
-*/
+ 
 // TODO: This file was created by bulk-decaffeinate.
 // Fix any style issues and re-enable lint.
 /*

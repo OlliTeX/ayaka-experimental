@@ -31,7 +31,7 @@ type NavigationKey =
   | 'Tab'
 
 type NavigationMap = {
-  // eslint-disable-next-line no-unused-vars
+   
   [key in NavigationKey]: {
     run: () => TableSelection
     shift: () => TableSelection
@@ -357,7 +357,7 @@ export const Table: FC = () => {
   }
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+     
     <table
       className="table-generator-table"
       onKeyDown={onKeyDown}

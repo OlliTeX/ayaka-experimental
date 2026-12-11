@@ -113,7 +113,7 @@ describe('GET /system/features (seeded-Settings gate + per-user switch)', () => 
     if (!entry) throw new Error('route not found: /system/features')
     const res = { body: undefined, json(b) { this.body = b } }
     for (const handler of entry[1]) {
-      // eslint-disable-next-line no-await-in-loop
+       
       await handler({ session: {} }, res, () => {})
     }
     return res.body

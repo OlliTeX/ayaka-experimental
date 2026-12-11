@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+ 
 // silence settings module
 console.log = function () {}
 const fs = require('fs')

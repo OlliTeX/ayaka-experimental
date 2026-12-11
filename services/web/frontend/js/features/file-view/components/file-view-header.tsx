@@ -116,7 +116,7 @@ export default function FileViewHeader({ file }: FileViewHeaderProps) {
        * Changing the focus to a hidden textarea prevents this
        */}
       <textarea
-        // eslint-disable-next-line jsx-a11y/no-autofocus
+         
         autoFocus
         aria-label="Invisible element to manage focus and prevent unintended behavior"
         tabIndex={-1}

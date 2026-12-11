@@ -38,7 +38,7 @@ async function addNotification(userId, notification, callback) {
       // Rollout-temporary fallback (validation of fallback schema); delete
       // when this route's REQ_VALIDATION_MODE instrumentation is removed.
       // _testValue assignment will throw if `expires` is not a valid date
-      // eslint-disable-next-line no-unused-vars
+       
       const _testValue = doc.expires.toISOString()
     } catch (error) {
       logger.error(

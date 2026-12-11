@@ -16,13 +16,13 @@ import {
 import { debugConsole } from '@/utils/debugging'
 import { WidthSelection } from './column-width-modal/column-width'
 
-/* eslint-disable no-unused-vars */
+ 
 export enum BorderTheme {
   NO_BORDERS = 0,
   FULLY_BORDERED = 1,
   BOOKTABS = 2,
 }
-/* eslint-enable no-unused-vars */
+ 
 
 type ThemeGenerator = {
   column: (

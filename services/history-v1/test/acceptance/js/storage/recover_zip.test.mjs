@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { promisify } from 'node:util'
 import { Change, Operation, File, TextOperation } from 'overleaf-editor-core'
 // We depend on this via object-persistor.
-// eslint-disable-next-line import/no-extraneous-dependencies
+ 
 import { Storage } from '@google-cloud/storage'
 import {
   loadGlobalBlobs,

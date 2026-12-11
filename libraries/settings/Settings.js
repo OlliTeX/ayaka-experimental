@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+ 
 const fs = require('node:fs')
 const Path = require('node:path')
 const { createRequire } = require('node:module')

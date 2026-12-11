@@ -210,7 +210,7 @@ export const Cell: FC<{
   }, [columnIndex, rowIndex, startEditing, cellData.content, view])
 
   return (
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+     
     <td
       onDoubleClick={onDoubleClick}
       tabIndex={row.cells.length * rowIndex + columnIndex + 1}

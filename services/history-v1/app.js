@@ -1,6 +1,6 @@
 'use strict'
 
-/* eslint-disable no-console */
+ 
 
 // Metrics must be initialized before importing anything else
 require('@overleaf/metrics/initialize')

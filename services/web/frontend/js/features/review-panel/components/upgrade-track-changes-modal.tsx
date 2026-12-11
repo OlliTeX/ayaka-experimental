@@ -56,7 +56,7 @@ function UpgradeTrackChangesModal() {
       </OLModalHeader>
       <OLModalBody className="upgrade-track-changes-modal">
         <div className="teaser-video-container">
-          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+          { }
           <video className="teaser-video" autoPlay loop>
             <source src={teaserVideo} type="video/mp4" />
             <img

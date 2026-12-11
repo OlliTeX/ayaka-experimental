@@ -1,6 +1,4 @@
 /* eslint-disable
-    no-return-assign,
-    no-unused-vars,
     no-useless-escape,
 */
 // TODO: This file was created by bulk-decaffeinate.

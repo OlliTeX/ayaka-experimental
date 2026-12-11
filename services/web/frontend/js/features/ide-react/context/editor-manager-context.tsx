@@ -594,7 +594,7 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
         document.off('error')
 
         // Preserve the sharejs contents before the teardown.
-        // eslint-disable-next-line no-unused-vars
+         
         editorContent =
           typeof editorContent === 'string'
             ? editorContent

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import Path from 'node:path'
 import cheerio from 'cheerio'
 // checkSanitizeOptions is only used in dev env
-// eslint-disable-next-line import/no-extraneous-dependencies
+ 
 import * as prettier from 'prettier'
 import sanitizeHtml from 'sanitize-html'
 import { sanitizeOptions } from './sanitizeOptions.mjs'

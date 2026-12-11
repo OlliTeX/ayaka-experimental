@@ -144,7 +144,7 @@ export const ReviewPanelMessage: FC<{
           initialValue={message.content}
           onSubmit={handleSubmit}
           onBlur={handleSubmit}
-          autoFocus // eslint-disable-line jsx-a11y/no-autofocus
+          autoFocus  
         />
       ) : (
         <ExpandableContent

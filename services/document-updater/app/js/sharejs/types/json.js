@@ -1,5 +1,4 @@
 /* eslint-disable
-    no-return-assign,
     no-undef,
     no-useless-catch,
 */

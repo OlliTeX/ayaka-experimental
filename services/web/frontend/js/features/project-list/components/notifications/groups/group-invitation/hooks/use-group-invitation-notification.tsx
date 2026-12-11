@@ -20,7 +20,7 @@ import { debugConsole } from '@/utils/debugging'
 
 const SUCCESSFUL_NOTIF_TIME_BEFORE_HIDDEN = 10 * 1000
 
-/* eslint-disable no-unused-vars */
+ 
 export enum GroupInvitationStatus {
   Idle = 'Idle',
   CancelIndividualSubscription = 'CancelIndividualSubscription',
@@ -29,7 +29,7 @@ export enum GroupInvitationStatus {
   NotificationIsHidden = 'NotificationIsHidden',
   Error = 'Error',
 }
-/* eslint-enable no-unused-vars */
+ 
 
 type UseGroupInvitationNotificationReturnType = {
   isAcceptingInvitation: boolean

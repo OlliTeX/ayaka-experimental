@@ -14,14 +14,14 @@ import { normalize, NormalizedObject } from '../../../utils/normalize'
 import { getJSON } from '../../../infrastructure/fetch-json'
 import useAsync from '../../../shared/hooks/use-async'
 
-// eslint-disable-next-line no-unused-vars
+ 
 export enum Actions {
-  SET_DATA = 'SET_DATA', // eslint-disable-line no-unused-vars
-  SET_LOADING_STATE = 'SET_LOADING_STATE', // eslint-disable-line no-unused-vars
-  MAKE_PRIMARY = 'MAKE_PRIMARY', // eslint-disable-line no-unused-vars
-  DELETE_EMAIL = 'DELETE_EMAIL', // eslint-disable-line no-unused-vars
-  SET_EMAIL_AFFILIATION_BEING_EDITED = 'SET_EMAIL_AFFILIATION_BEING_EDITED', // eslint-disable-line no-unused-vars
-  UPDATE_AFFILIATION = 'UPDATE_AFFILIATION', // eslint-disable-line no-unused-vars
+  SET_DATA = 'SET_DATA',  
+  SET_LOADING_STATE = 'SET_LOADING_STATE',  
+  MAKE_PRIMARY = 'MAKE_PRIMARY',  
+  DELETE_EMAIL = 'DELETE_EMAIL',  
+  SET_EMAIL_AFFILIATION_BEING_EDITED = 'SET_EMAIL_AFFILIATION_BEING_EDITED',  
+  UPDATE_AFFILIATION = 'UPDATE_AFFILIATION',  
 }
 
 export type ActionSetData = {

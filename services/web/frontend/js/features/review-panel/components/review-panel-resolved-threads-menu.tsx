@@ -46,7 +46,7 @@ export const ReviewPanelResolvedThreadsMenu: FC = () => {
       Change<CommentOperation> & { resolved?: boolean }
     >()
 
-    // eslint-disable-next-line no-unused-vars
+     
     for (const [_, ranges] of projectRanges?.entries() ?? []) {
       for (const comment of ranges.comments) {
         allComments.set(comment.op.t, comment)

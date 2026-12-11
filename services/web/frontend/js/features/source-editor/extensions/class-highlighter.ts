@@ -6,7 +6,7 @@ import { tagHighlighter, tags } from '@lezer/highlight'
 
 // Diagnostic: log Overleaf's tags identity for comparison with typst package
 if (typeof window !== 'undefined') {
-  // eslint-disable-next-line no-console
+   
   console.log('[OLTAGS] Overleaf tags.comment id:', tags.comment.id, 'name:', tags.comment.name)
 }
 

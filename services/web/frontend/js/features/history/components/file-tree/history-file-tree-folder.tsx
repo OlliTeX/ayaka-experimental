@@ -59,7 +59,7 @@ function HistoryFileTreeFolder({
     <>
       <li
         // FIXME
-        // eslint-disable-next-line jsx-a11y/role-has-required-aria-props
+         
         role="treeitem"
         aria-expanded={expanded}
         aria-label={name}

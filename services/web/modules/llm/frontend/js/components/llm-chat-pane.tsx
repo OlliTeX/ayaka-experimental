@@ -321,7 +321,7 @@ const LLMChatPane = React.memo(function LLMChatPane({
                                         className="message-content"
                                         // Content is LLM output (attacker-influenceable via the
                                         // document, so sanitize after markdown). See F3.
-                                        // eslint-disable-next-line react/no-danger
+                                         
                                         dangerouslySetInnerHTML={{
                                             __html: DOMPurify.sanitize(
                                                 marked.parse(msg.content) as string,

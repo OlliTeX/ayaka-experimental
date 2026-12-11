@@ -1,10 +1,10 @@
 import { mount } from 'cypress/react'
 
-// eslint-disable-next-line no-unused-vars,@typescript-eslint/no-namespace
+ 
 declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace,no-unused-vars
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Cypress {
-    // eslint-disable-next-line no-unused-vars
+     
     interface Chainable {
       mount: typeof mount
     }

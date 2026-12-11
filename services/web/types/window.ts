@@ -5,7 +5,7 @@ import { ReCaptchaInstance } from './recaptcha'
 import { WritefullWindow } from './writefull/writefull-window'
 
 declare global {
-  // eslint-disable-next-line no-unused-vars
+   
   interface Window {
     metaAttributesCache: MetaAttributesCache
     MathJax: Record<string, any>

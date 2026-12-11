@@ -241,12 +241,12 @@ export default function SelectCollaborators({
   return (
     <div className="tags-input tags-new">
       {isSharingUpdatesEnabled ? (
-        // eslint-disable-next-line jsx-a11y/label-has-for
+         
         <OLFormLabel {...getLabelProps()}>
           {t('enter_emails_separated_by_commas')}
         </OLFormLabel>
       ) : (
-        // eslint-disable-next-line jsx-a11y/label-has-for
+         
         <OLFormLabel className="small" {...getLabelProps()}>
           {t('add_email_address')}
           {loading && <OLSpinner size="sm" className="ms-2" />}
@@ -260,7 +260,7 @@ export default function SelectCollaborators({
       >
         <OLCol>
           <div className="host">
-            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events,jsx-a11y/no-static-element-interactions */}
+            { }
             <div
               className={classnames('tags form-control', {
                 'form-control-lg': size === 'lg',

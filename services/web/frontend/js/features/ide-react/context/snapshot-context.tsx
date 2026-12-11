@@ -14,7 +14,7 @@ import { Folder } from '../../../../../types/folder'
 
 export const StubSnapshotUtils = {
   SnapshotUpdater: class SnapshotUpdater {
-    // eslint-disable-next-line no-useless-constructor
+     
     constructor(readonly projectId: string) {}
     refresh(): Promise<{ snapshot: Snapshot; snapshotVersion: number }> {
       throw new Error('not implemented')
@@ -25,12 +25,12 @@ export const StubSnapshotUtils = {
     }
   },
   // unused vars kept to document the interface
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   
   buildFileTree(snapshot: Snapshot): Folder {
     throw new Error('not implemented')
   },
   // unused vars kept to document the interface
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   
   createFolder(id: string, name: string): Folder {
     throw new Error('not implemented')
   },

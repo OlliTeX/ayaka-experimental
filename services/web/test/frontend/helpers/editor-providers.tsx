@@ -1,5 +1,5 @@
 // Disable prop type checks for test harnesses
-/* eslint-disable react/prop-types */
+ 
 import fetchMock from 'fetch-mock'
 import { merge } from 'lodash'
 import { SocketIOMock } from '@/ide/connection/SocketIoShim'
@@ -819,7 +819,7 @@ const makeDetachCompileProvider = (mockCompileOnLoad: boolean = false) => {
       if (mockCompileOnLoad) {
         startCompile()
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+       
     }, [startCompile])
 
     const value = {

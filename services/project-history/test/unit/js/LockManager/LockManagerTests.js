@@ -1,6 +1,4 @@
 /* eslint-disable
-    mocha/no-nested-tests,
-    no-return-assign,
     no-undef,
     no-unused-vars,
 */

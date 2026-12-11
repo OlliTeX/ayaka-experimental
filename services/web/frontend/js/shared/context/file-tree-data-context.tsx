@@ -54,7 +54,7 @@ export const FileTreeDataContext = createContext<
   | undefined
 >(undefined)
 
-/* eslint-disable no-unused-vars */
+ 
 enum ACTION_TYPES {
   RENAME = 'RENAME',
   RESET = 'RESET',
@@ -63,7 +63,7 @@ enum ACTION_TYPES {
   CREATE = 'CREATE',
 }
 
-/* eslint-enable no-unused-vars */
+ 
 
 type Action =
   | {

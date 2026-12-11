@@ -20,7 +20,7 @@ export default class PDFJSWrapper {
   private readonly pdfCachingTransportFactory: any
   private url?: string
 
-  // eslint-disable-next-line no-useless-constructor
+   
   constructor(public container: HTMLDivElement) {
     // create the event bus
     this.eventBus = new EventBus()

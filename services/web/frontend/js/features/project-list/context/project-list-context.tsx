@@ -48,7 +48,7 @@ const MAX_PROJECT_PER_PAGE = 20
 
 export type Filter = 'all' | 'owned' | 'shared' | 'archived' | 'trashed'
 type FilterMap = {
-  [key in Filter]: Partial<Project> | ((project: Project) => boolean) // eslint-disable-line no-unused-vars
+  [key in Filter]: Partial<Project> | ((project: Project) => boolean)  
 }
 const filters: FilterMap = {
   all: {

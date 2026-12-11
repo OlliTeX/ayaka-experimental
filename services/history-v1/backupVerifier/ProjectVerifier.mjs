@@ -313,7 +313,7 @@ export function loopRandomProjects(signal) {
       } catch (error) {
         logger.error({ error }, 'error verifying random project sample')
       }
-      // eslint-disable-next-line no-unmodified-loop-condition
+       
     } while (!shutdown)
   }
   loop()

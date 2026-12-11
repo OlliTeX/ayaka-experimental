@@ -229,7 +229,7 @@ const shutdownCleanly = signal => () => {
 
 const watchForEvent = eventName => {
   docUpdaterRedisClient.on(eventName, e => {
-    console.log(`redis event: ${eventName} ${e}`) // eslint-disable-line no-console
+    console.log(`redis event: ${eventName} ${e}`)  
   })
 }
 

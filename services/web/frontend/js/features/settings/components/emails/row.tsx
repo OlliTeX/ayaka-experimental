@@ -99,7 +99,7 @@ function SSOAffiliationInfo({ userEmailData }: SSOAffiliationInfoProps) {
                   <Trans
                     i18nKey="acct_linked_to_institution_acct_2"
                     components={
-                      /* eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key */
+                      /* eslint-disable-next-line react/jsx-key */
                       [<strong />]
                     }
                     values={{
@@ -166,7 +166,7 @@ function SSOAffiliationInfo({ userEmailData }: SSOAffiliationInfoProps) {
                   shouldUnescape
                   tOptions={{ interpolation: { escapeValue: true } }}
                   components={
-                    /* eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key */
+                    /* eslint-disable-next-line react/jsx-key */
                     [<strong />]
                   }
                 />
@@ -175,7 +175,7 @@ function SSOAffiliationInfo({ userEmailData }: SSOAffiliationInfoProps) {
                 <Trans
                   i18nKey="doing_this_allow_log_in_through_institution_2"
                   components={
-                    /* eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key */
+                    /* eslint-disable-next-line react/jsx-key */
                     [<strong />]
                   }
                 />{' '}

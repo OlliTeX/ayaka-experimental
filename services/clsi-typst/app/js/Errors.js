@@ -1,5 +1,4 @@
-/* eslint-disable no-proto
- */
+ 
 // TODO: This file was created by bulk-decaffeinate.
 // Fix any style issues and re-enable lint.
 import OError from '@overleaf/o-error'

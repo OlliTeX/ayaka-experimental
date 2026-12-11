@@ -522,10 +522,10 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
     })
   }, [initialised, pdfJsWrapper])
 
-  /* eslint-disable jsx-a11y/no-noninteractive-tabindex */
-  /* eslint-disable jsx-a11y/no-noninteractive-element-interactions */
+   
+   
   return (
-    /* eslint-disable-next-line jsx-a11y/no-static-element-interactions */
+     
     <div
       className="pdfjs-viewer pdfjs-viewer-outer"
       ref={handleContainer}

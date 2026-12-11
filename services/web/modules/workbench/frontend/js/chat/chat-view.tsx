@@ -344,7 +344,7 @@ export default function ChatView({
   onMessagesRef.current = onMessages
   useEffect(() => {
     onMessagesRef.current?.(messages)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [messages])
 
   // A new chat must not keep running when the panel goes away

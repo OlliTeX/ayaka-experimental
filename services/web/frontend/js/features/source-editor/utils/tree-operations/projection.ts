@@ -15,13 +15,13 @@ export abstract class ProjectionItem {
   readonly toLine: number = 0
 }
 
-/* eslint-disable no-unused-vars */
+ 
 export enum ProjectionStatus {
   Pending,
   Partial,
   Complete,
 }
-/* eslint-enable no-unused-vars */
+ 
 
 /*
  * Result of extracting a projection from the document.

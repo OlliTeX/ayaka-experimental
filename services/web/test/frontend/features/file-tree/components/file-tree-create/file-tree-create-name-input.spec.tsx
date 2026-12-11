@@ -59,7 +59,7 @@ describe('<FileTreeCreateNameInput/>', function () {
     // expect(selection).to.equal('test')
 
     // wait for the selection to update
-    // eslint-disable-next-line cypress/no-unnecessary-waiting
+     
     cy.wait(100)
 
     cy.get<JQuery<HTMLInputElement>>('@input').then(element => {

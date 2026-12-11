@@ -54,7 +54,7 @@ function mapFromTo<T extends { from: number; to: number } | null>(
 }
 
 export class FigureData {
-  // eslint-disable-next-line no-useless-constructor
+   
   constructor(private props: NestedReadonly<FigureDataProps>) {}
 
   public get from() {

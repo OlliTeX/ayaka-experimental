@@ -13,7 +13,7 @@ module.exports = function invalidateBabelCacheIfNeeded() {
 
   const newState = JSON.stringify(Settings.overleafModuleImports)
   if (lastState !== newState) {
-    // eslint-disable-next-line no-console
+     
     console.warn(
       'Detected change in overleafModuleImports, purging babel cache!'
     )

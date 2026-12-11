@@ -102,7 +102,7 @@ export const deleteToVisualLineStart: Command = view =>
     return pos > lineStart ? lineStart : Math.max(0, pos - 1)
   })
 
-/* eslint-disable */
+ 
 /**
  * The following definitions are from CodeMirror 6, licensed under the MIT license:
  * https://github.com/codemirror/commands/blob/main/src/commands.ts

@@ -229,8 +229,8 @@ export default function BibEntryPreview({
     // W2 (§2.7): Esc while typing in the Abstract textarea = back (Close).
     // The Details form handles its own fields' Esc; this div targets only
     // the textarea (the same jsx-a11y opt-out as the C2 form).
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+     
+     
     <div
       ref={panelRef}
       className={[

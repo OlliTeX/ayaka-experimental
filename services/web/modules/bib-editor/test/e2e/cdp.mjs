@@ -1,4 +1,4 @@
-/* eslint-disable no-console -- CLI E2E runner/driver: stdout is the test report */
+ 
 // Minimal CDP driver for local Overleaf E2E (Node 22, no deps).
 import { spawn, execSync } from 'node:child_process'
 import { setTimeout as sleep } from 'node:timers/promises'

@@ -230,7 +230,7 @@ class OtClient {
 
     _socket.on('disconnect', function () {
       _state = STATE_DISCONNECTED
-      // eslint-disable-next-line no-console
+       
       console.log('disconnected') // TODO: how do we handle disconnect?
     })
   }

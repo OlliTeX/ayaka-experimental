@@ -127,7 +127,7 @@ type InnerControlsProps = {
   setPage: (page: number) => void
   page: number
   totalPages: number
-  // eslint-disable-next-line react/no-unused-prop-types
+   
   pdfContainer?: HTMLDivElement
   rotation: number
   setRotation: (rotation: number) => void

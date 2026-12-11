@@ -14,7 +14,7 @@ interface RequestLogger {
 // Add properties to Express's Request object that are defined in JS middleware
 // or controllers and expected to be present in controllers.
 declare module 'express' {
-  // eslint-disable-next-line no-unused-vars
+   
   interface Request {
     session: SessionData
     userRestrictions?: Set

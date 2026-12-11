@@ -1,4 +1,4 @@
-/* eslint-disable no-console -- CLI E2E runner/driver: stdout is the test report */
+ 
 /**
  * P1 regression test — reviewer's "Out of sync" + duplicated-entry sequence.
  *

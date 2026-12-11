@@ -1,4 +1,4 @@
-/* eslint-disable camelcase */
+ 
 // Migrated from services/web/frontend/js/ide/editor/Document.js
 
 import RangesTracker from '@overleaf/ranges-tracker'

@@ -11,9 +11,9 @@ import { cjk } from '@streamdown/cjk'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import { harden } from 'rehype-harden'
 import { PrismLight } from 'react-syntax-highlighter'
-// eslint-disable-next-line import/no-unresolved
+ 
 import latexGrammar from 'react-syntax-highlighter/dist/esm/languages/prism/latex'
-// eslint-disable-next-line import/no-unresolved
+ 
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism'
 // @streamdown/math does not bring the KaTeX stylesheet
 import 'katex/dist/katex.min.css'

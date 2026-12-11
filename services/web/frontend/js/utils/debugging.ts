@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+ 
 type DebugConsole = {
   debug(...data: any[]): void
   log(...data: any[]): void

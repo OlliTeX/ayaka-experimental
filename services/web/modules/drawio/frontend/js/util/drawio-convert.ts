@@ -454,7 +454,7 @@ async function pngViaPdf(svgText: string, targetWidth: number): Promise<Blob> {
   const bytes = new Uint8Array(await pdfBlob.arrayBuffer())
 
   // Lazy: keep pdfjs-dist out of the main IDE bundle (as with jspdf).
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+   
   const PDFJS: any = await import('pdfjs-dist')
   ensurePdfWorker(PDFJS)
 
@@ -490,7 +490,7 @@ async function pngViaPdf(svgText: string, targetWidth: number): Promise<Blob> {
     let lastError: unknown = null
     for (const params of paramSets) {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         const task: any = page.render(params)
         await task.promise
         rendered = true
@@ -529,9 +529,9 @@ function ensurePdfWorker(PDFJS: { GlobalWorkerOptions?: { workerPort?: unknown }
     // Same pattern as the app's frontend/js/features/pdf-preview/util/pdf-js.ts
     // (webpack emits the worker as its own chunk; pdfjs-dist@5 requires
     // the .mjs extension).
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, no-new
+     
     PDFJS.GlobalWorkerOptions.workerPort = new Worker(
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+       
       new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url)
     )
   } catch (error) {

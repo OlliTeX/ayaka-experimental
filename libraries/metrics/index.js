@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+ 
 
 const ExpressCompression = require('compression')
 const promClient = require('prom-client')

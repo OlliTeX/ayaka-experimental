@@ -1,4 +1,4 @@
-/* eslint-disable no-dupe-class-members */
+ 
 
 import { v4 as uuid } from 'uuid'
 import getMeta from '@/utils/meta'

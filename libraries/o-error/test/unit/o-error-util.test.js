@@ -161,7 +161,7 @@ describe('utils', function () {
     })
 
     describe('without Error.captureStackTrace', function () {
-      /* eslint-disable mocha/no-hooks-for-single-case */
+       
       before(function () {
         this.originalCaptureStackTrace = Error.captureStackTrace
         Error.captureStackTrace = null

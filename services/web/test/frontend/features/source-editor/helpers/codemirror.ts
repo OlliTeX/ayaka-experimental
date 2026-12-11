@@ -1,4 +1,4 @@
-/* eslint-disable no-dupe-class-members */
+ 
 import { LanguageSupport } from '@codemirror/language'
 import { EditorSelection, Line, SelectionRange } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -202,7 +202,7 @@ export function viewHelpers(chai: Chai.ChaiStatic, utils: Chai.ChaiUtils) {
       utils.flag(this, 'line', null)
 
       if (!session || !line) {
-        // eslint-disable-next-line prefer-rest-params
+         
         return _super.apply(this, arguments)
       }
 

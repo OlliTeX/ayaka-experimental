@@ -117,7 +117,7 @@ export async function linkGroupMember(
     ? Settings.saml.ukamf
     : Settings.saml.groupSSO
 
-  // eslint-disable-next-line no-restricted-syntax
+   
   const subscription = await SubscriptionModel.findById(groupId)
     .populate('ssoConfig')
     .exec()

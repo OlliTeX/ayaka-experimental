@@ -1,6 +1,4 @@
 /* eslint-disable
-    camelcase,
-    no-cond-assign,
     no-dupe-keys,
     no-unused-vars,
 */

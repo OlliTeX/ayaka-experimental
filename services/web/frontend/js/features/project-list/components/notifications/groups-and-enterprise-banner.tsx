@@ -15,7 +15,7 @@ import moment from 'moment'
 import { debugConsole } from '@/utils/debugging'
 
 type urlForVariantsType = {
-  [key in GroupsAndEnterpriseBannerVariant]: string // eslint-disable-line no-unused-vars
+  [key in GroupsAndEnterpriseBannerVariant]: string  
 }
 
 const urlForVariants: urlForVariantsType = {

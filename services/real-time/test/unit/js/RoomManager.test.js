@@ -42,7 +42,7 @@ describe('RoomManager', function () {
 
           let rejectSubscribePromise
           const subscribePromise = new Promise(
-            // eslint-disable-next-line promise/param-names
+             
             (_, r) => (rejectSubscribePromise = r)
           )
           const promises = [subscribePromise]

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* eslint-disable no-console -- diagnostic CLI; console is its purpose */
+ 
 import { z } from 'zod';
 import Client from '../src/LLMClient.mjs';
 

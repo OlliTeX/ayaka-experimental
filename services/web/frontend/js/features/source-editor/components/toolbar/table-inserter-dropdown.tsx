@@ -47,7 +47,7 @@ const SizeGrid: FC<{
           {range(1, sizeY).map(y => (
             <tr key={y}>
               {range(1, sizeX).map(x => (
-                // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+                 
                 <td
                   className={classNames('ol-cm-toolbar-table-cell', {
                     active: currentSize.sizeX >= x && currentSize.sizeY >= y,

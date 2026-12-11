@@ -164,7 +164,7 @@ export const EquationEditorModal: FC<Props> = ({
     }, [searchOpen])
 
     const header = (
-      /* eslint-disable-next-line jsx-a11y/no-static-element-interactions */
+       
       <div className="latex-editor-header" onMouseDown={handleMouseDown} style={{ cursor: 'grab' }}>
             <div className="latex-editor-header-group">
                 <div className="latex-editor-title modal-title">

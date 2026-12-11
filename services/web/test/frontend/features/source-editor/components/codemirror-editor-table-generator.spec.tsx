@@ -1,5 +1,5 @@
 // Needed since eslint gets confused by mocha-each
-/* eslint-disable mocha/prefer-arrow-callback */
+ 
 import {
   EditorProviders,
   makeEditorPropertiesProvider,

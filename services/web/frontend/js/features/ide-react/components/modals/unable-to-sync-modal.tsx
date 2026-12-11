@@ -142,7 +142,7 @@ function UnableToSyncModal({
               <Trans
                 i18nKey="unable_to_save_check_connection_or_download"
                 components={[
-                  // eslint-disable-next-line jsx-a11y/anchor-has-content,jsx-a11y/anchor-is-valid,react/jsx-key
+                  // eslint-disable-next-line jsx-a11y/anchor-has-content,react/jsx-key
                   <a
                     href="#"
                     onClick={e => {

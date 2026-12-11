@@ -192,7 +192,7 @@ const FullProjectSearchUI: FC = () => {
     >
       <RailPanelHeader title={t('search')} />
 
-      <div // eslint-disable-line jsx-a11y/no-static-element-interactions
+      <div  
         className="full-project-search-form"
         onKeyDown={handleKeyDown}
       >

@@ -1,5 +1,5 @@
 import logger from '@overleaf/logger'
-import { createClient } from 'webdav' // eslint-disable-line import/no-unresolved -- package is exports-map only (no main field); the legacy import resolver cannot read exports, but it resolves at runtime
+import { createClient } from 'webdav'  
 
 import { ConflictError } from './ConflictErrors.mjs'
 

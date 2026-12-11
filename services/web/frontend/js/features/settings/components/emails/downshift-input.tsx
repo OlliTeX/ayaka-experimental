@@ -103,7 +103,7 @@ function Downshift({
         </li>
       )}
       {inputItems.map((item, index) => (
-        // eslint-disable-next-line jsx-a11y/role-supports-aria-props
+         
         <li
           key={`${item}${index}`}
           {...getItemProps({ item, index })}

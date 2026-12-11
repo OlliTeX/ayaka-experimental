@@ -114,7 +114,7 @@ function Institution() {
                     <Trans
                       i18nKey="account_managed_by_group_teamname"
                       components={
-                        /* eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key */
+                        /* eslint-disable-next-line react/jsx-key */
                         [<strong />]
                       }
                       values={{ appName, email, teamName: institutionName }}

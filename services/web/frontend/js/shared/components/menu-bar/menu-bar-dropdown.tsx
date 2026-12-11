@@ -77,7 +77,7 @@ const NestedDropdownToggle = forwardRef<HTMLAnchorElement, AnchorProps>(
     ref
   ) {
     return (
-      // eslint-disable-next-line jsx-a11y/anchor-is-valid
+       
       <a
         id={id}
         href="#"

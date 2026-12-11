@@ -1,4 +1,4 @@
-/* eslint-disable no-unused-vars */
+ 
 
 import { batchedUpdate } from '@overleaf/mongo-utils/batchedUpdate.js'
 

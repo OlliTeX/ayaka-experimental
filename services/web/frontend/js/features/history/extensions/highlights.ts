@@ -165,7 +165,7 @@ const highlightTooltipPlugin = ViewPlugin.fromClass(
   class {
     private lastTooltipPos: number | null = null
 
-    // eslint-disable-next-line no-useless-constructor
+     
     constructor(readonly view: EditorView) {}
 
     setHighlightTooltip(tooltip: Tooltip | null) {

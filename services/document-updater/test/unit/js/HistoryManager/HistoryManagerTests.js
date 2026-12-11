@@ -1,6 +1,4 @@
-/* eslint-disable
-    mocha/no-nested-tests,
-*/
+ 
 const { expect } = require('chai')
 const SandboxedModule = require('sandboxed-module')
 const sinon = require('sinon')

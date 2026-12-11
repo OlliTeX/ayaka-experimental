@@ -6,7 +6,7 @@ const wakaTimeDebugLogging = !!getMeta('ol-ExposedSettings')?.wakaTimeDebugLoggi
 
 export function wakaTimeLog(...args: unknown[]) {
   if (wakaTimeDebugLogging) {
-    // eslint-disable-next-line no-console
+     
     console.log('[wakatime]', ...args)
   }
 }

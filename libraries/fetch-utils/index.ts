@@ -367,7 +367,7 @@ async function performRequest(
 }
 
 async function discardResponseBody(response: Response) {
-  // eslint-disable-next-line no-unused-vars
+   
   for await (const chunk of response.body) {
     // discard the body
   }

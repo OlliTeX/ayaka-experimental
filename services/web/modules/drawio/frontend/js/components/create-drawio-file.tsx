@@ -36,10 +36,10 @@ function CreateDrawIoForm ({
   finishCreatingDoc
 }: {
   // TODO: Update the error type when we properly type FileTreeActionableContext
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   error: string | Record<string, any>
   inFlight: boolean
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   finishCreatingDoc: (entity: { name: string }) => Promise<any>
 }) {
   const { name, validName } = useFileTreeCreateName()

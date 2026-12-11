@@ -148,7 +148,7 @@ const LoggingManager = {
           objectMode: true,
           write(entry, encoding, callback) {
             const gcpEntry = GCPManager.convertLogEntry(entry)
-            // eslint-disable-next-line no-console
+             
             console.log(JSON.stringify(gcpEntry, bunyan.safeCycles()))
             setImmediate(callback)
           },
@@ -209,7 +209,7 @@ const LoggingManager = {
         case 'none':
           break
         default:
-          // eslint-disable-next-line no-console
+           
           console.log(`Unrecognised log level source: ${logLevelSource}`)
       }
       if (this.logLevelChecker) {

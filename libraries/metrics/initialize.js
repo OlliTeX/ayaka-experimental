@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+ 
 
 /**
  * This module initializes the metrics module. It should be imported once

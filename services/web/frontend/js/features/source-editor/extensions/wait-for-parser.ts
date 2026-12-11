@@ -20,7 +20,7 @@ export const parserWatcher = ViewPlugin.fromClass(
   class {
     waits: ParserWait[] = []
 
-    // eslint-disable-next-line no-useless-constructor
+     
     constructor(readonly view: EditorView) {}
 
     parserReady(wait: ParserWait, state: EditorState) {

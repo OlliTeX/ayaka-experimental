@@ -22,14 +22,14 @@ function ReconfirmationInfoPromptText({
         shouldUnescape
         tOptions={{ interpolation: { escapeValue: true } }}
         components={
-          /* eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key */
+          /* eslint-disable-next-line react/jsx-key */
           [<strong />]
         }
       />{' '}
       <Trans
         i18nKey="please_reconfirm_institutional_email"
         components={
-          /* eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key */
+          /* eslint-disable-next-line react/jsx-key */
           [<span />]
         }
       />{' '}

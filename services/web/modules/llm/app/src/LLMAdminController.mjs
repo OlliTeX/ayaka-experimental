@@ -550,7 +550,7 @@ export function validateComplianceRubrics(list) {
         return `Scan pattern in rubric "${(r && r.name) || '?'}" is too long (max 200 characters)`
       }
       try {
-        // eslint-disable-next-line no-new
+         
         new RegExp(body, 'i')
       } catch (err) {
         return `Invalid scan pattern regex in rubric "${(r && r.name) || '?'}": ${body.slice(0, 80)}`

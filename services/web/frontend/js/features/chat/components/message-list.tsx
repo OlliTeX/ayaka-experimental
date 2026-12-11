@@ -81,7 +81,7 @@ function MessageList({ messages, resetUnreadMessages }: MessageListProps) {
   const messageGroups = groupMessages(messages)
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+     
     <ul
       className="list-unstyled"
       onClick={resetUnreadMessages}

@@ -421,7 +421,7 @@ export default function BibEntryForm({
     // W2 (§2.7): Esc while typing in a form FIELD = back to the list.
     // The form div is the bubbling target (repo pattern for
     // onKeyDown-on-div).
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+     
     <div
       id="bibtex-entry-form"
       className="bibtex-entry-form bib-entry-form"

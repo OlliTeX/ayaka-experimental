@@ -1,5 +1,5 @@
 // @ts-check
-/* eslint-disable no-console */
+ 
 const { ObjectId, ReadPreference } = require('mongodb')
 
 const READ_PREFERENCE_SECONDARY =
