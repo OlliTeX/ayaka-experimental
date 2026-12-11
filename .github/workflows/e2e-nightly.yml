@@ -1,0 +1,61 @@
+# Nightly E2E: boots the toolkit's github-sync suite instance from the
+# published Docker Hub image, runs one cypress suite (its prepare hook
+# creates the admin user), then the Playwright specs against the same
+# instance. security-guards.spec.ts is intentionally NOT run here — it
+# requires a hatch-OFF instance (the github-sync suite env has the hatch
+# ON); it runs manually per doc/test-plan.md.
+name: E2E Nightly
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: e2e-nightly
+  cancel-in-progress: false
+jobs:
+  e2e:
+    name: Playwright + cypress against a toolkit instance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.18.1"
+      - run: corepack enable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .yarn/cache
+            .yarn/unplugged
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+      - run: yarn install --immutable
+      - name: Bootstrap root .dockerignore negation
+        # The cypress harness image COPYs server-ce/test/package.json, but the
+        # root .dockerignore is git-ignored by design and excludes server-ce/test
+        # — a fresh CI checkout needs the negation appended locally (doc/test-plan.md).
+        run: |
+          grep -q '^!server-ce/test/package.json$' .dockerignore 2>/dev/null \
+            || printf '!server-ce/test/package.json\n' >> .dockerignore
+      - name: Toolkit bring-up (github-sync suite, instance 1 → port 10180)
+        run: >
+          cd server-ce/test/toolkit &&
+          make setup SUITE=github-sync INSTANCE=1
+          OVERLEAF_IMAGE=ollitex/ayaka-experimental-main:6.3.4
+      - name: Cypress github-sync suite (prepare creates the admin user)
+        run: cd server-ce/test/toolkit && make test_github-sync INSTANCE=1
+      - name: Playwright browsers
+        run: cd server-ce/test && npx playwright install chromium --with-deps
+      - name: Playwright E2E specs
+        env:
+          E2E_BASE_URL: http://127.0.0.1:10180
+          E2E_PROVIDER: github
+        run: cd server-ce/test && yarn playwright test smoke git-sync-pat admin-authz editor-ui-pages
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          docker ps -a || true
+          docker logs e2e1-sharelatex 2>&1 | tail -80 || true
