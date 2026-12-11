@@ -52,7 +52,7 @@ it.each([
 ])('revokes unused credentials after failed %s', async (_step, fn) => {
   const error = new Error('failed')
   fn.mockRejectedValueOnce(error)
-  await expect(linkAccount()).rejects.toBe(error)
+  expect(await linkAccount().catch(e => e)).toBe(error)
   expect(storeLink).not.toHaveBeenCalled()
   expect(revoke).toHaveBeenCalledExactlyOnceWith(server, credentials)
 })
@@ -62,7 +62,7 @@ it.each(['server-unavailable', 'already-linked', 'different-account'])(
   async (code) => {
     const error = new SyncError(code)
     storeLink.mockRejectedValueOnce(error)
-    await expect(linkAccount()).rejects.toBe(error)
+    expect(await linkAccount().catch(e => e)).toBe(error)
     expect(revoke).toHaveBeenCalledExactlyOnceWith(server, credentials)
   }
 )
@@ -70,7 +70,7 @@ it.each(['server-unavailable', 'already-linked', 'different-account'])(
 it('does not revoke credentials after an uncertain database failure', async () => {
   const error = new Error('Unknown transaction commit result')
   storeLink.mockRejectedValueOnce(error)
-  await expect(linkAccount()).rejects.toBe(error)
+  expect(await linkAccount().catch(e => e)).toBe(error)
   expect(revoke).not.toHaveBeenCalled()
 })
 
@@ -78,7 +78,7 @@ it('preserves the original error if revocation also fails', async () => {
   const error = new Error('encryption failed')
   encryptJson.mockRejectedValueOnce(error)
   revoke.mockRejectedValueOnce(new Error('revocation failed'))
-  await expect(linkAccount()).rejects.toBe(error)
+  expect(await linkAccount().catch(e => e)).toBe(error)
   expect(warn).toHaveBeenCalledOnce()
 })
 
@@ -104,14 +104,14 @@ it('does not fail a successful reconnect if old password revocation fails', asyn
   storeLink.mockResolvedValueOnce('previous-encrypted')
   decryptToJson.mockResolvedValueOnce({ ...credentials, appPassword: 'old-password' })
   revoke.mockRejectedValueOnce(new Error('revocation failed'))
-  await expect(linkAccount()).resolves.toBeUndefined()
+  expect(await linkAccount()).toBeUndefined()
   expect(warn).toHaveBeenCalledOnce()
 })
 
 it('does not fail a successful reconnect if old credentials cannot be decrypted', async () => {
   storeLink.mockResolvedValueOnce('previous-encrypted')
   decryptToJson.mockRejectedValueOnce(new Error('decryption failed'))
-  await expect(linkAccount()).resolves.toBeUndefined()
+  expect(await linkAccount()).toBeUndefined()
   expect(revoke).not.toHaveBeenCalled()
   expect(warn).toHaveBeenCalledOnce()
 })

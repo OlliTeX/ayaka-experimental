@@ -101,7 +101,7 @@ it('imports a ZIP using its filename without the extension', async () => {
 
 it('does not create a project if the source changed', async () => {
   stat.mockResolvedValue({ ...root, id: 'different' })
-  await expect(importProject(userId, selection)).rejects.toMatchObject({ code: 'changed' })
+  expect(await importProject(userId, selection).catch(e => e)).toMatchObject({ code: 'changed' })
   expect(createProject).not.toHaveBeenCalled()
 })
 
@@ -114,7 +114,7 @@ it('lists only directories and ZIP files, including at the account root', async 
 it('reports rejected credentials before creating the imported project', async () => {
   const current = { server, uid, userId, linkId: 'link', credentialId: 'credential' }
   account.mockResolvedValueOnce(current).mockResolvedValue({ ...current, authError: true })
-  await expect(importProject(userId, selection)).rejects.toMatchObject({ code: 'auth' })
+  expect(await importProject(userId, selection).catch(e => e)).toMatchObject({ code: 'auth' })
   expect(createProject).not.toHaveBeenCalled()
 })
 
@@ -127,7 +127,7 @@ it('does not create a project when the retrieval deadline has expired', async ()
       now.mockReturnValue(2000)
       return Buffer.from('abc')
     })
-    await expect(importProject(userId, selection)).rejects.toMatchObject({ code: 'timeout' })
+    expect(await importProject(userId, selection).catch(e => e)).toMatchObject({ code: 'timeout' })
     expect(createProject).not.toHaveBeenCalled()
     expect(await fs.readdir(settings.path.dumpFolder)).toEqual([])
   } finally {
@@ -151,7 +151,7 @@ it('ignores invalid filenames and empty directories that will not be imported', 
     files: new Map([['main.tex', file], ['bad*.aux', file], ['unused/bad*.aux', file]]),
     dirs: new Set(['unused', 'empty*']),
   })
-  await expect(importProject(userId, selection)).resolves.toEqual({ projectId: 'new-project' })
+  expect(await importProject(userId, selection)).toEqual({ projectId: 'new-project' })
   expect(download).toHaveBeenCalledOnce()
   expect(download).toHaveBeenCalledWith('Public/LaTeX/Paper/main.tex', file)
   expect(createProject).toHaveBeenCalledOnce()
@@ -163,7 +163,7 @@ it('does not import descendants of an ignored directory', async () => {
     files: new Map([['main.tex', file], ['ignored*/bad*.tex', file]]),
     dirs: new Set(['ignored*']),
   })
-  await expect(importProject(userId, selection)).resolves.toEqual({ projectId: 'new-project' })
+  expect(await importProject(userId, selection)).toEqual({ projectId: 'new-project' })
   expect(download).toHaveBeenCalledOnce()
   expect(download).toHaveBeenCalledWith('Public/LaTeX/Paper/main.tex', file)
 })
@@ -178,7 +178,7 @@ it('counts only retained files and their required parent directories', async () 
     files.set(`ignored-${i}.aux`, file)
   }
   tree.mockResolvedValue({ files, dirs })
-  await expect(importProject(userId, selection)).resolves.toEqual({ projectId: 'new-project' })
+  expect(await importProject(userId, selection)).toEqual({ projectId: 'new-project' })
   expect(download).toHaveBeenCalledOnce()
   expect(download).toHaveBeenCalledWith('Public/LaTeX/Paper/src/main.tex', file)
 })
@@ -189,23 +189,23 @@ it('rejects a project exceeding its retained entity limit before downloading', a
     files: new Map([['src/main.tex', file], ['src/other.tex', file]]),
     dirs: new Set(['src']),
   })
-  await expect(importProject(userId, selection)).rejects.toMatchObject({ code: 'too-many' })
+  expect(await importProject(userId, selection).catch(e => e)).toMatchObject({ code: 'too-many' })
   expect(download).not.toHaveBeenCalled()
   expect(createProject).not.toHaveBeenCalled()
 })
 
 it('still rejects invalid required parent paths and retained case collisions', async () => {
   tree.mockResolvedValue({ files: new Map([['bad*/main.tex', file]]), dirs: new Set(['bad*']) })
-  await expect(importProject(userId, selection)).rejects.toMatchObject({ code: 'invalid-path' })
+  expect(await importProject(userId, selection).catch(e => e)).toMatchObject({ code: 'invalid-path' })
   tree.mockResolvedValue({ files: new Map([['main.tex', file], ['Main.tex', file]]), dirs: new Set() })
-  await expect(importProject(userId, selection)).rejects.toMatchObject({ code: 'invalid-path' })
+  expect(await importProject(userId, selection).catch(e => e)).toMatchObject({ code: 'invalid-path' })
   expect(download).not.toHaveBeenCalled()
   expect(createProject).not.toHaveBeenCalled()
 })
 
 it('rejects a folder with no retained files', async () => {
   shouldIgnore.mockReturnValue(true)
-  await expect(importProject(userId, selection)).rejects.toMatchObject({ code: 'empty-folder' })
+  expect(await importProject(userId, selection).catch(e => e)).toMatchObject({ code: 'empty-folder' })
   expect(download).not.toHaveBeenCalled()
   expect(createProject).not.toHaveBeenCalled()
 })
@@ -214,7 +214,7 @@ it('rejects a folder with no retained files', async () => {
 it('rejects a folder exceeding the total upload limit before downloading any file', async () => {
   const large = { ...file, size: Math.floor(settings.maxUploadSize / 2) + 1 }
   tree.mockResolvedValue({ files: new Map([['main.tex', large], ['other.tex', large]]), dirs: new Set() })
-  await expect(importProject(userId, selection)).rejects.toMatchObject({ code: 'too-large' })
+  expect(await importProject(userId, selection).catch(e => e)).toMatchObject({ code: 'too-large' })
   expect(download).not.toHaveBeenCalled()
   expect(createProject).not.toHaveBeenCalled()
   expect(await fs.readdir(settings.path.dumpFolder)).toEqual([])
@@ -225,7 +225,7 @@ it('aborts the entire import when a required file is locked', async () => {
   tree.mockResolvedValue({ files: new Map([['main.tex', file], ['other.tex', file]]), dirs: new Set() })
   download.mockResolvedValueOnce(Buffer.from('abc'))
   download.mockRejectedValueOnce(new DavError(423, 'import'))
-  await expect(importProject(userId, selection)).rejects.toMatchObject({ status: 423 })
+  expect(await importProject(userId, selection).catch(e => e)).toMatchObject({ status: 423 })
   expect(download).toHaveBeenCalledTimes(2)
   expect(createProject).not.toHaveBeenCalled()
   expect(await fs.readdir(settings.path.dumpFolder)).toEqual([])

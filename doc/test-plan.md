@@ -14,6 +14,21 @@ Tracked on the todo board as phases 0–6 (TODO-7820f567 … TODO-ce885806).
 | E2E cypress (toolkit) | `server-ce/test/toolkit/suites/*` | `cd server-ce/test/toolkit && make setup SUITE=<s> INSTANCE=<1-5> && make test SUITE=<s>` | deploy-provisioning harness; **suites assume clean deployment state per run** — a failed run can leave linked state that breaks the next (clean: `make clean INSTANCE=N` or clear user gitSync + *SyncUserServers/*SyncProjectStates) |
 | E2E playwright (new, dense) | `server-ce/test/playwright/specs/*` | env: `E2E_BASE_URL` (default https://localhost), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`; `yarn workspace @overleaf/server-ce-test run playwright:install` once; `cd server-ce/test && yarn run test:playwright` | chromium headless; trace+screenshot on failure; no credentials in the repo |
 
+### chai-as-promised vs vitest-native async assertions (verified 2026-12-11)
+
+The bootstrap (`services/web/test/unit/bootstrap.mjs`) registers
+`chai-as-promised`, whose presence breaks vitest's NATIVE `.rejects`/`.resolves`
+expect properties (they assert against the promise instead of the settlement —
+"expected Promise{…} to match object"). This happens with both 7.1.2 and
+8.0.2, so it is a fundamental plugin/vitest-4 interaction, not a version bug.
+Repo convention is therefore the plugin style: `.to.be.rejectedWith(...)` /
+`.to.eventually.be.rejectedWith(...)`. The nextcloud-sync suites were using
+native style (24 failing tests); they were converted to the
+`expect(await p.catch(e => e)).toBe…/toMatchObject…` form, which works with or
+without the plugin — that brought nextcloud-sync to 49/49. `chai-as-promised`
+was upgraded 7.1.1 → ^8.0.2 (7.1.2 peer-requires chai <6; the workspace runs
+chai 6.2.2; 8.0.2 peer-requires <7 and keeps all `.rejected`-style suites green).
+
 ### Playwright runner (verified 2026-12-10)
 
 The toolkit e2e instances expose their web port to the host (e2e2 gitlab →

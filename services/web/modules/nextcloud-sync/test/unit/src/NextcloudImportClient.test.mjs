@@ -27,14 +27,14 @@ it('passes only the remaining import budget to each internal request', async () 
   await client.listing('Paper')
   expect(fetch.mock.calls.map(([, options]) => JSON.parse(options.body).timeout)).toEqual([1000, 300])
   now.mockReturnValue(2000)
-  await expect(client.stat('Paper')).rejects.toMatchObject({ code: 'timeout' })
+  expect(await client.stat('Paper').catch(e => e)).toMatchObject({ code: 'timeout' })
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
 it('normalizes timeouts before receiving the response headers', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('Deadline', 'TimeoutError')))
   const client = new NextcloudImportClient(account, Date.now() + 1000)
-  await expect(client.stat('Paper')).rejects.toMatchObject({ code: 'timeout' })
+  expect(await client.stat('Paper').catch(e => e)).toMatchObject({ code: 'timeout' })
 })
 
 it('normalizes a timeout during JSON or binary response reading', async () => {
@@ -44,12 +44,12 @@ it('normalizes a timeout during JSON or binary response reading', async () => {
     ok: true, status: 200, json: async () => { throw error },
     body: new ReadableStream({ start(controller) { controller.error(error) } }),
   })))
-  await expect(client.stat('Paper')).rejects.toMatchObject({ code: 'timeout' })
-  await expect(client.download('Paper/main.tex', { size: 1 })).rejects.toMatchObject({ code: 'timeout' })
+  expect(await client.stat('Paper').catch(e => e)).toMatchObject({ code: 'timeout' })
+  expect(await client.download('Paper/main.tex', { size: 1 }).catch(e => e)).toMatchObject({ code: 'timeout' })
 })
 
 it('preserves HTTP 423 from the private import service', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ davStatus: 423 }, { status: 502 })))
   const client = new NextcloudImportClient(account, Date.now() + 1000)
-  await expect(client.download('Paper/main.tex', { size: 1 })).rejects.toMatchObject({ status: 423 })
+  expect(await client.download('Paper/main.tex', { size: 1 }).catch(e => e)).toMatchObject({ status: 423 })
 })
