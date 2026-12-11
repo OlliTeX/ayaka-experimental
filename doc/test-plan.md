@@ -14,6 +14,26 @@ Tracked on the todo board as phases 0–6 (TODO-7820f567 … TODO-ce885806).
 | E2E cypress (toolkit) | `server-ce/test/toolkit/suites/*` | `cd server-ce/test/toolkit && make setup SUITE=<s> INSTANCE=<1-5> && make test SUITE=<s>` | deploy-provisioning harness; **suites assume clean deployment state per run** — a failed run can leave linked state that breaks the next (clean: `make clean INSTANCE=N` or clear user gitSync + *SyncUserServers/*SyncProjectStates) |
 | E2E playwright (new, dense) | `server-ce/test/playwright/specs/*` | env: `E2E_BASE_URL` (default https://localhost), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`; `yarn workspace @overleaf/server-ce-test run playwright:install` once; `cd server-ce/test && yarn run test:playwright` | chromium headless; trace+screenshot on failure; no credentials in the repo |
 
+### Playwright runner (verified 2026-12-10)
+
+The toolkit e2e instances expose their web port to the host (e2e2 gitlab →
+127.0.0.1:20180, e2e3 github → 127.0.0.1:30180, e2e4 gitea → no host port by
+default). The suites' admin login is `admin@example.com` + the fixed test
+password in `server-ce/test/helpers/login.ts` (DEFAULT_PASSWORD — a repo test
+constant, overridable via `E2E_ADMIN_PASSWORD`).
+
+```
+cd server-ce/test
+E2E_PROVIDER=github E2E_BASE_URL=http://127.0.0.1:30180 yarn run test:playwright
+E2E_PROVIDER=gitlab E2E_BASE_URL=http://127.0.0.1:20180 yarn run test:playwright
+```
+
+`git-sync-pat.spec.ts` covers register/list-no-secrets/status/test-with-stored-PAT/
+re-register/remove + unauthenticated rejection + wrong-PAT rejection, per provider.
+gitea PAT coverage stays cypress-only until a host port is exposed for e2e4-gitea.
+Guard-rejection e2e (hatch OFF) still needs an instance without
+GIT_SYNC_ALLOW_PRIVATE_SERVERS — unit coverage (42 tests) carries it meanwhile.
+
 ## Density checklist (per module / surface)
 
 1. Happy path of the module's main flow
