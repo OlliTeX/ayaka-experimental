@@ -14,6 +14,42 @@ Tracked on the todo board as phases 0–6 (TODO-7820f567 … TODO-ce885806).
 | E2E cypress (toolkit) | `server-ce/test/toolkit/suites/*` | `cd server-ce/test/toolkit && make setup SUITE=<s> INSTANCE=<1-5> && make test SUITE=<s>` | deploy-provisioning harness; **suites assume clean deployment state per run** — a failed run can leave linked state that breaks the next (clean: `make clean INSTANCE=N` or clear user gitSync + *SyncUserServers/*SyncProjectStates) |
 | E2E playwright (new, dense) | `server-ce/test/playwright/specs/*` | env: `E2E_BASE_URL` (default https://localhost), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`; `yarn workspace @overleaf/server-ce-test run playwright:install` once; `cd server-ce/test && yarn run test:playwright` | chromium headless; trace+screenshot on failure; no credentials in the repo |
 
+### Baseline debt map — can it shrink? (measured 2026-12-11)
+
+Question asked: can the deliberate upstream overleaf.com SaaS-feature damages
+explain the baseline debt? **Measured answer: no — SaaS accounts for 2 of 226
+typecheck errors.** The real composition:
+
+**Typecheck baseline (226 errors, 20 codes):**
+- SaaS-related (Subscription/Payment/CustomerIo areas): **2 errors, 1 file** —
+  negligible; NOT the driver.
+- Notifications cluster (~150 errors across 9 files: NotificationsPreferences*,
+  NotificationDispatcher, NotificationAdminController, ChannelCatalog,
+  Schedule*Notifications, ProjectNotificationQueueConsumer): annotation debt —
+  mostly TS7006/TS7031 implicit-any params (116 TS7006 overall). SHRINKABLE by
+  adding type annotations (mechanical, low-risk, real dev work).
+- mendeley-modal.test.tsx (17), TypstProjectController (15), misc Features (28):
+  SHRINKABLE the same way.
+- TS2307 ×8 (7 non-SaaS): 5 bib-editor `@/…`+`@shared/…` imports under the
+  path-less backend config + our typst-picker one. Adding frontend paths to
+  tsconfig.backend.json was TRIED and reverted: it resolves those but surfaces
+  24 pre-existing TS2554 arity errors in overleaf-editor-core lib JS — a
+  separate cleanup project. These stay in the baseline meanwhile.
+
+**Lint baseline (1030 findings):**
+- (parse-error) ×424 — the LARGEST bucket: files ESLint cannot parse at all
+  under the current config → they are effectively UNLINTED. Worth one
+  investigation pass: if it is a parser-config gap, fixing it either shrinks
+  the baseline or converts 424 phantom findings into real signal.
+- no-unused-vars ×194 + @typescript-eslint/no-unused-vars ×103: shrinkable by
+  cleaning unused bindings file-by-file.
+- no-useless-assignment ×61, no-empty ×61, exhaustive-deps ×37,
+  preserve-caught-error ×23, rules-of-hooks ×21: shrinkable over time.
+
+Conclusion: the baselines CAN shrink substantially (especially the notifications
+annotation debt + the parse-error mystery), but only through deliberate cleanup
+passes — the ratchet itself only prevents growth.
+
 ### Phase-5 fork-divergence coverage map (2026-12-11)
 
 Every OUR-divergence surface vs upstream (source: `git diff --name-only
