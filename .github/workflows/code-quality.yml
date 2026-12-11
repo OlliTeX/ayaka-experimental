@@ -97,6 +97,37 @@ jobs:
       - name: ESLint ratchet (no new findings vs baseline)
         run: node tools/lint-ratchet.mjs
 
+  unit-tests:
+    name: Unit tests (vitest + mocha)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.18.1"
+      - run: corepack enable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .yarn/cache
+            .yarn/unplugged
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+      - run: yarn install --immutable
+      - name: Vitest — module suites + dense security suites
+        # Scope: services/web/modules/** (all module test dirs) + the central
+        # Security suite (NetworkGuard, TokenCipherWiring) + AutoaddInvitedHandler.
+        # The wider central test/unit/src/** still contains 22 PRE-EXISTING
+        # failing suites (Subscription* missing-module imports, UserPagesController
+        # enforce-mode, Compile/*, …) — tracked as backlog in doc/test-plan.md;
+        # they join this job once fixed. Playwright e2e needs a deployed instance
+        # and runs manually (doc/test-plan.md), not in CI.
+        # (OneTimeTokenHandler.sequential.test.mjs is excluded: its hooks need
+        # external infrastructure and time out on a bare CI runner — backlog.)
+        run: cd services/web && yarn vitest run modules/ test/unit/src/Security/NetworkGuard.test.mjs test/unit/src/Security/TokenCipherWiring.test.mjs test/unit/src/Collaborators/AutoaddInvitedHandler.test.mjs
+      - name: Mocha — access-token-encryptor
+        run: yarn workspace @overleaf/access-token-encryptor run test:unit
+
   typecheck:
     name: TypeScript ratchet
     runs-on: ubuntu-24.04

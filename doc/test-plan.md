@@ -14,6 +14,31 @@ Tracked on the todo board as phases 0–6 (TODO-7820f567 … TODO-ce885806).
 | E2E cypress (toolkit) | `server-ce/test/toolkit/suites/*` | `cd server-ce/test/toolkit && make setup SUITE=<s> INSTANCE=<1-5> && make test SUITE=<s>` | deploy-provisioning harness; **suites assume clean deployment state per run** — a failed run can leave linked state that breaks the next (clean: `make clean INSTANCE=N` or clear user gitSync + *SyncUserServers/*SyncProjectStates) |
 | E2E playwright (new, dense) | `server-ce/test/playwright/specs/*` | env: `E2E_BASE_URL` (default https://localhost), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`; `yarn workspace @overleaf/server-ce-test run playwright:install` once; `cd server-ce/test && yarn run test:playwright` | chromium headless; trace+screenshot on failure; no credentials in the repo |
 
+### Phase-5 fork-divergence coverage map (2026-12-11)
+
+Every OUR-divergence surface vs upstream (source: `git diff --name-only
+upstream/server-pro..HEAD` — 2091 files) and where its regression test lives:
+
+| divergence surface | regression coverage |
+|---|---|
+| SSRF NetworkGuard (guard.mjs + 3 UserServersManagers) | unit: NetworkGuard.test.mjs (42) · e2e: playwright security-guards.spec.ts (3, hatch-off e2e5) |
+| git*-sync PAT-server registration (3 modules) | cypress: gitlab 43/43, github 34/34, gitea 42/42 · e2e: playwright git-sync-pat.spec.ts (5/5 on github AND gitlab) |
+| git-bridge v0 API PAT flow (OAuth2Model.getAccessToken revert) | cypress git-bridge suite verified green on the fork · unit: OAuth2Model.test.mjs (13) · live: forged-PAT probe → 200 |
+| OIDC autoadd-invited | unit: AutoaddInvitedHandler.test.mjs (18) · mock-IdP e2e deferred (documented) |
+| login-register (signup first/last name #195, fork knobs) | unit: LoginRegister.test.mjs (22 — incl. domain allowlist, HIBP, name cleaning, login_intro_text local) |
+| OVERLEAF_LOGIN_INTRO_TEXT / SUPPORT_TEXT knobs | live-verified end-to-end (div below h1, both controllers + views); loginPage locals unit-covered |
+| admin License-tab removal | removal committed (admin-users-root.tsx); cypress admin-tools suite exists; absence verified visually 2026-12 |
+| symbol-palette narrow-window draw layout | SCSS stacked layout live-verified (texpreview) — visual regression stays manual |
+| instance-stats S3 storage (aws-sdk dep) | live-verified via nightly collector; dep pinned in workspace package.json + yarn.lock |
+| locale patching (import_i18n_patch.sh) | idempotence verified manually; {{}}→__var__ conversion keeps patches+locales consistent (daec4ce6c1) |
+| review-bundle zip round-trip | cypress track-changes suite (upstream) + Reviews feature central tests |
+| project-inspection / admin-tools wide-screen stretch (#210) | CSS-only; cypress admin-tools + project-inspection module tests green in baseline |
+| bib-editor import modal overflow (texpreview item A) | BLOCKED on user screenshot (structure nests correctly in HTML; .bibtex-import-preview-* CSS wraps text) |
+
+Backlog (post-goal): fix the 22 pre-existing failing central test files
+(Subscription* missing-module imports, UserPagesController enforce-mode,
+Compile/*, …) so the FULL central suite can join CI; expand llm/notifications.
+
 ### chai-as-promised vs vitest-native async assertions (verified 2026-12-11)
 
 The bootstrap (`services/web/test/unit/bootstrap.mjs`) registers
