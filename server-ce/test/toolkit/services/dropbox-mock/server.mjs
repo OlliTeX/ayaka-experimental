@@ -90,7 +90,7 @@ function normalize(path) {
   return path.replace(/\/+$/, '')
 }
 
-function parent(path) {
+function _parent(path) {
   return path.slice(0, path.lastIndexOf('/'))
 }
 
