@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Usage: services/keycloak-mock/bin/prepare
+#
+# Runs before the toolkit's bin/up. Into $TOOLKIT_DIR/services/keycloak-mock/
+# it writes a throwaway CA plus a certificate for keycloak-mock signed by it,
+# and the OIDC/autoadd client secrets into the toolkit's variables.env. The CA
+# goes into data/overleaf/certs/, where the suite's NODE_EXTRA_CA_CERTS
+# points (mirrors services/github-mock/bin/prepare).
+#
+# Expects TOOLKIT_DIR in the environment.
+set -euo pipefail
+services="$(cd "$(dirname "$0")/../.." && pwd)"
+state="$TOOLKIT_DIR/services/keycloak-mock"
+"$services/lib/make-tls" "$state" keycloak-mock
+mkdir -p "$TOOLKIT_DIR/data/overleaf/certs"
+cp "$state/ca.crt" "$TOOLKIT_DIR/data/overleaf/certs/keycloak-mock-ca.pem"
+client_secret=$(openssl rand -hex 20)
+admin_secret=$(openssl rand -hex 20)
+cat >"$state/mock.env" <<ENV
+KEYCLOAK_MOCK_REALM=master
+KEYCLOAK_MOCK_CLIENT_ID=e2e-oidc-client
+KEYCLOAK_MOCK_CLIENT_SECRET=$client_secret
+ENV
+"$services/../bin/apply-config" "$TOOLKIT_DIR/config/variables.env" <(cat <<ENV
+ENABLE_OIDC_AUTOADD_INVITED=true
+EXTERNAL_AUTH=oidc
+OVERLEAF_OIDC_ISSUER=https://keycloak-mock/realms/master
+OVERLEAF_OIDC_CLIENT_ID=e2e-oidc-client
+OVERLEAF_OIDC_CLIENT_SECRET=$client_secret
+AUTOADD_ADMIN_CLIENT_ID=e2e-autoadd-client
+AUTOADD_ADMIN_CLIENT_SECRET=$admin_secret
+NODE_EXTRA_CA_CERTS=/var/lib/overleaf/certs/keycloak-mock-ca.pem
+ENV
+)

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Usage: services/keycloak-mock/bin/up
+#
+# Runs after the toolkit's bin/up, once its network exists. Starts the mock as
+# keycloak-mock (the issuer host the suite's OVERLEAF_OIDC_ISSUER points at).
+#
+# Expects TOOLKIT_DIR and TOOLKIT_NETWORK in the environment.
+exec "$(dirname "$0")/../../lib/start-mock" keycloak-mock keycloak-mock

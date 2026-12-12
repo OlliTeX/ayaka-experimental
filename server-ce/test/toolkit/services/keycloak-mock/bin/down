@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Usage: services/keycloak-mock/bin/down
+# Removes the mock container.
+docker rm --force "${CONTAINER_PREFIX:-e2e-}keycloak-mock" >/dev/null 2>&1 || true

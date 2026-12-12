@@ -119,6 +119,21 @@ without the plugin — that brought nextcloud-sync to 49/49. `chai-as-promised`
 was upgraded 7.1.1 → ^8.0.2 (7.1.2 peer-requires chai <6; the workspace runs
 chai 6.2.2; 8.0.2 peer-requires <7 and keeps all `.rejected`-style suites green).
 
+### oidc-autoadd suite (2026-12-12)
+
+`server-ce/test/toolkit/suites/oidc-autoadd/` — user-flow e2e for the
+fork's OIDC autoadd-invited feature, against a new toolkit mock service
+`services/keycloak-mock/` (Keycloak-style IdP stand-in: realm token endpoint,
+admin users search/create with injectable 409-conflict and one-shot 401 modes,
+control API on 8080). Run: `make setup SUITE=oidc-autoadd INSTANCE=N` +
+`make test_oidc-autoadd INSTANCE=N` — 4/4 green (create-on-invite,
+existing-user skip, 409 skip, 401 retry-with-fresh-token). Two repo bugs
+found and fixed on the way: `server-ce/.dockerignore` now carries the
+`!server-ce/test/package.json` negation permanently (server-ce/Makefile
+cp's it over the monorepo root on every make run, wiping local fixes), and
+`server-ce/config/crontab-autoadd-invited` was missing its trailing newline
+(cron.d requires one — cron silently ignored the whole backstop crontab).
+
 ### Phase-4 module coverage map (2026-12-11)
 
 | module | dense coverage status |
