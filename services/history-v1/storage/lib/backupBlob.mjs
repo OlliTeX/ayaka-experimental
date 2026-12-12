@@ -3,7 +3,7 @@ import { backupPersistor, projectBlobsBucket } from './backupPersistor.mjs'
 import { GLOBAL_BLOBS, makeProjectKey, BlobStore } from './blob_store/index.js'
 import Stream from 'node:stream'
 import fs from 'node:fs'
-import _Crypto from 'node:crypto'
+import Crypto from 'node:crypto'
 import assert from './assert.js'
 import { backedUpBlobs, projects } from './mongodb.js'
 import { Binary, ObjectId } from 'mongodb'
@@ -56,7 +56,7 @@ export async function downloadBlobToDir(historyId, blob, tmpDir) {
   } catch (error) {
     try {
       await fs.promises.unlink(filePath)
-    } catch { /* empty */}
+    } catch {}
     throw error
   }
 }

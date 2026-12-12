@@ -98,7 +98,7 @@ function sendBeacon(key: string, data: Segmentation) {
   })
   try {
     navigator.sendBeacon(`/event/${key}`, blob)
-  } catch (_error) {
+  } catch (error) {
     // Ignored. There's a range of browser for which `navigator.sendBeacon` is available but
     // will throw an error if it's called with an unacceptable mime-typed Blob as the data.
   }

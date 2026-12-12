@@ -552,7 +552,7 @@ export function validateComplianceRubrics(list) {
       try {
          
         new RegExp(body, 'i')
-      } catch (_err) {
+      } catch (err) {
         return `Invalid scan pattern regex in rubric "${(r && r.name) || '?'}": ${body.slice(0, 80)}`
       }
     }

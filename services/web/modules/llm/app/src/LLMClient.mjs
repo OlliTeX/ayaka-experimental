@@ -167,7 +167,7 @@ export function assertPublicLlmBaseUrl(rawUrl) {
   let u
   try {
     u = new URL(String(rawUrl || ''))
-  } catch (_err) {
+  } catch (err) {
     fail('invalid URL')
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') fail('only http(s) URLs are allowed')
@@ -292,7 +292,7 @@ function recordCall(options, spec, usage) {
   if (!meta || !usage) return;
   try {
     void recordUsage({ ...meta, model: spec.model }, usage);
-  } catch (_err) {
+  } catch (err) {
     // meter must never break the call itself
   }
 }

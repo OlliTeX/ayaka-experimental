@@ -87,7 +87,7 @@ export async function canSkipCaptcha(email: string): Promise<boolean> {
       body: { email },
       swallowAbortError: false,
     })
-  } catch (_e) {
+  } catch (e) {
     canSkip = false
   } finally {
     if (timer) {

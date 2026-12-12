@@ -1,6 +1,6 @@
 import { ObjectId } from 'mongodb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import _sinon from 'sinon'
+import sinon from 'sinon'
 
 vi.mock('@overleaf/logger', () => ({
   default: {

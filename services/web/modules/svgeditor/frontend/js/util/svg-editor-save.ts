@@ -68,7 +68,7 @@ export async function saveEditedSvg(input: SaveInput): Promise<SaveResult> {
       const data = await uploadRes.clone().json()
       uploadedId = data?.entity_id ?? null
       uploadedHash = data?.hash ?? null
-    } catch (_e) {
+    } catch (e) {
       // Non-JSON response: the upload itself succeeded; continue.
     }
 

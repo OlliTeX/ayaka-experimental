@@ -63,7 +63,7 @@ export const ReviewPanelChange = memo<{
         } else {
           await acceptChanges(change)
         }
-      } catch (_err) {
+      } catch (err) {
         showGenericMessageModal(
           t('accept_change_error_title'),
           t('accept_change_error_description')

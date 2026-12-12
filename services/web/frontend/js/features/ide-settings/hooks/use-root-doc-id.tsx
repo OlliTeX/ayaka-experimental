@@ -17,7 +17,7 @@ export default function useRootDocId() {
       if (allowUpdate) {
         try {
           await saveProjectSettings('rootDocId', newRootDocId)
-        } catch (_err) {
+        } catch (err) {
           // TODO: retry mechanism (max 10x before failed completely and rollback the old value)
         }
       }

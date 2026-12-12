@@ -34,7 +34,7 @@ export function ConfirmUnpauseSubscriptionModal() {
       newUrl.searchParams.set('flash', 'unpaused')
       window.history.replaceState(null, '', newUrl)
       location.reload()
-    } catch (_e) {
+    } catch (e) {
       setError(true)
       setInflight(false)
     }

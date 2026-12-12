@@ -47,7 +47,7 @@ export function CancelAiAddOnModal() {
     try {
       await postJSON(cancellationEndpoint)
       location.assign(redirectAfterCancelSubscriptionUrl)
-    } catch (_e) {
+    } catch (e) {
       setError(true)
       setInflight(false)
     }

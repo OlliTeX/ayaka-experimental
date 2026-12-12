@@ -20,7 +20,7 @@ export const useBibliographyDocId = () => {
             'mainBibliographyDocId',
             newMainBibliographyDocId
           )
-        } catch (_err) {
+        } catch (err) {
           // TODO: retry mechanism (max 10x before failed completely and rollback the old value)
         }
       }
