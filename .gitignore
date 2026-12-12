@@ -47,3 +47,4 @@ services/web/public/*.mjs
 services/web/public/*.mjs.LICENSE.txt
 .cache/
 server-ce/test/test-results/
+tools/.predebug-error-baseline
