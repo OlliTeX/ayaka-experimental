@@ -140,10 +140,17 @@ are not drop-in for this fork, but:
 - `tests/e2e/credentials/config.json` — real GitHub/GitLab/Gitea/Forgejo/
   WebDAV/Dropbox PATs (local, 0600) — for real-service integration tests.
 - Portable spec patterns (fixture contract, real-app-flow seeding, helpers,
-  idempotent stack scripts): shared-feature specs (wakatime-emission,
+  idempotent stack scripts): the shared-feature specs (wakatime-emission,
   sync-conflict-webdav, byo-llm, complex-edit-typst, bib-editor,
-  ce-idor-matrix) are porting candidates — adaptation required (different
-  codebase's env/feature surface).
+  ce-idor-matrix) are BEHAVIORAL SPECIFICATIONS, not portable code — assessed
+  2026-12-12: they are coupled to the OlliTeX/OlliTeX stack internals (Go
+  services: creds.go/manager.go gates, hub pages, their fixture contract).
+  Porting to this fork = rewriting each against our JS stack (our wakatime
+  module, our admin-tools), using their specs as the documented behavior
+  reference. Project-scale work; start it in a fresh session with the reuse
+  map above as the entry point.
+- oidc-conform: assesses an IdP's conformance; useful once a real Keycloak is
+  in the loop (see the autoadd finding above).
 
 ### oidc-autoadd suite (2026-12-12)
 
