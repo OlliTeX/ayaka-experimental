@@ -626,7 +626,7 @@ const upsertFile = wrapWithLock({
           element_id: existingDoc._id,
           type: 'doc',
         }))
-      } catch (err) {
+      } catch (_err) {
         throw new Error("couldn't find existing file")
       }
       const project =

@@ -92,7 +92,7 @@ export function setupSearch(formEl: Element) {
       } else {
         hideResults()
       }
-    } catch (e) {
+    } catch (_e) {
       hideResults()
     }
 

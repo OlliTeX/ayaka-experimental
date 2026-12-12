@@ -85,7 +85,7 @@ const MockDocstoreApi = {
         try {
           const docs = await this.getAllDeletedDocs(params.project_id)
           return res.json(docs)
-        } catch (error) {
+        } catch (_error) {
           return res.sendStatus(500)
         }
       })
@@ -102,7 +102,7 @@ const MockDocstoreApi = {
           } else {
             return res.sendStatus(404)
           }
-        } catch (error) {
+        } catch (_error) {
           return res.sendStatus(500)
         }
       })
@@ -120,7 +120,7 @@ const MockDocstoreApi = {
             body
           )
           return res.sendStatus(204)
-        } catch (error) {
+        } catch (_error) {
           return res.sendStatus(500)
         }
       })

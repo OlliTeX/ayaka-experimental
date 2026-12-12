@@ -22,7 +22,7 @@ console.log(
     try {
       throwError()
       return 1
-    } catch (error) {
+    } catch (_error) {
       return 0
     }
   }),

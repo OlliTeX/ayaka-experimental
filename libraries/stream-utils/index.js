@@ -197,7 +197,7 @@ class IncrementalResponse {
     } catch {
       try {
         this.#res.destroy()
-      } catch {}
+      } catch { /* empty */}
     }
   }
 

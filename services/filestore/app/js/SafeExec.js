@@ -43,7 +43,7 @@ function safeExec(command, options, callback) {
       try {
         // use negative process id to kill process group
         process.kill(-child.pid, options.killSignal || 'SIGTERM')
-      } catch (error) {
+      } catch (_error) {
         cleanup(
           new FailedCommandError('failed to kill process after timeout', {
             command,

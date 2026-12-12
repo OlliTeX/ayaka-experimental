@@ -146,7 +146,7 @@ async function retryFailureBatch(failures, timeout, retryHandler) {
     try {
       await retryHandler(failure)
       succeeded.push(projectId)
-    } catch (err) {
+    } catch (_err) {
       failed.push(projectId)
     }
   }

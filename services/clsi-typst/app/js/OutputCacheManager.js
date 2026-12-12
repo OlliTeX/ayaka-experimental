@@ -55,7 +55,7 @@ async function fillCache() {
   } finally {
     try {
       await handle.close()
-    } catch (e) {}
+    } catch (_e) { /* empty */}
   }
 }
 

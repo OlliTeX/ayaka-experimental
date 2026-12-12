@@ -196,7 +196,7 @@ const UpdateManager = {
             projectOpsLength
           )
           profile.log('recordAndFlushHistoryOps')
-        } catch (err) {
+        } catch (_err) {
           // The full project history can re-sync a project in case
           //  updates went missing.
           // Just record the error here and acknowledge the write-op.

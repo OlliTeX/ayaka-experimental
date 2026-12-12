@@ -279,7 +279,7 @@ async function getLibrariesForPicker(userId) {
   try {
     const groups = (await getGroupsForUser(userId)) || []
     libraries.push(...groups.map(g => ({ id: g.id, kind: 'group', name: g.name })))
-  } catch (err) {
+  } catch (_err) {
     // groups are optional; keep main library
   }
   return libraries

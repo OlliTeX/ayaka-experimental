@@ -27,7 +27,7 @@ class LogLevelChecker {
       } else {
         this.logger.level(this.defaultLevel)
       }
-    } catch (e) {
+    } catch (_e) {
       this.logger.level(this.defaultLevel)
     }
   }

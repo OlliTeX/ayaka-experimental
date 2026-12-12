@@ -66,7 +66,7 @@ function _responseErrorHandling(options, error) {
     if (error.body) {
       errorBody = JSON.parse(error.body)
     }
-  } catch (e) {}
+  } catch (_e) { /* empty */}
 
   let errorMessage
   if (errorBody?.errors) {

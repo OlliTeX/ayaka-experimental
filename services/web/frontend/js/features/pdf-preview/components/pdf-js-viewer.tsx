@@ -228,7 +228,7 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
         // set position for "sync to code" button
         try {
           setPosition(pdfViewer.currentPosition)
-        } catch (error) {
+        } catch (_error) {
           // debugConsole.error(error)
         }
       }, 500)
@@ -377,7 +377,7 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
           const element = buildHighlightElement(highlight, pdfJsWrapper.viewer)
           elements.push(element)
           intersectionObserver.observe(element)
-        } catch (error) {
+        } catch (_error) {
           // ignore invalid highlights
         }
       }

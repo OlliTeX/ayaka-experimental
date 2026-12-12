@@ -283,7 +283,7 @@ export default function LLMAdminSettingsPage() {
             } else {
                 setTestStatus('error')
             }
-        } catch (e) {
+        } catch (_e) {
             setTestStatus('error')
         }
     }

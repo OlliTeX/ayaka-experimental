@@ -138,7 +138,7 @@ export default ExportsHandler = {
         let forwardResponse
         try {
           forwardResponse = JSON.parse(err.body)
-        } catch (parseError) {
+        } catch (_parseError) {
           forwardResponse = { status: err.response.status, message: err.body }
         }
         // pass the v1 error along for the publish modal to handle

@@ -99,7 +99,7 @@ class SocketShimV0 extends SocketShimBase {
       // disconnect
       try {
         transport.websocket.close()
-      } catch {}
+      } catch { /* empty */}
     } else if (transport instanceof io.Transport['xhr-polling']) {
       // mute data/close handler and block new polling GET requests
       transport.onData = transport.onClose = transport.get = () => {}
@@ -110,7 +110,7 @@ class SocketShimV0 extends SocketShimBase {
         xhr.onreadystatechange = xhr.onload = xhr.onerror = () => {}
         try {
           xhr.abort()
-        } catch {}
+        } catch { /* empty */}
       }
       transport.xhr = transport.sendXHR = null
       // Mark long-polling client as disconnected to avoid "ghost" connected client.
@@ -124,7 +124,7 @@ class SocketShimV0 extends SocketShimBase {
     } else {
       try {
         transport.close()
-      } catch {}
+      } catch { /* empty */}
       debugConsole.warn('unexpected socket.io transport', transport)
     }
   }

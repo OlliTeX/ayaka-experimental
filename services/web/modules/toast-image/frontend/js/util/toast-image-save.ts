@@ -66,7 +66,7 @@ export async function saveEditedImage(input: SaveInput): Promise<SaveResult> {
       const data = await uploadRes.clone().json()
       uploadedId = data?.entity_id ?? null
       uploadedHash = data?.hash ?? null
-    } catch (e) {
+    } catch (_e) {
       // Non-JSON response: the upload itself succeeded; continue.
     }
 

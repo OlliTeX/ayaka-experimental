@@ -369,7 +369,7 @@ async function _makeRequestWithClsiServerId(
     let json
     try {
       json = JSON.parse(body)
-    } catch (err) {
+    } catch (_err) {
       // some responses are empty. Ignore JSON parsing errors.
     }
 
@@ -442,7 +442,7 @@ async function _makeRequest(
   let json
   try {
     json = JSON.parse(body)
-  } catch (err) {
+  } catch (_err) {
     // some responses are empty. Ignore JSON parsing errors
   }
 
@@ -602,7 +602,7 @@ async function _makeNewBackendRequest(
   let json
   try {
     json = JSON.parse(body)
-  } catch (err) {
+  } catch (_err) {
     // Some responses are empty. Ignore JSON parsing errors
   }
   timer.done()
@@ -717,7 +717,7 @@ async function _postToClsi(
           if (body.compile?.status === 'missing-updates') {
             return { response: body }
           }
-        } catch {}
+        } catch { /* empty */}
         return { response: { compile: { status: 'conflict' } } }
       } else if (err.response.status === 423) {
         return { response: { compile: { status: 'compile-in-progress' } } }
@@ -1367,7 +1367,7 @@ async function wordCount(
       let retryFrom = -1
       try {
         ;({ baseHistoryVersion: retryFrom } = JSON.parse(err.body))
-      } catch {}
+      } catch { /* empty */}
       return await wordCount(projectId, userId, file, limits, clsiserverid, {
         rootResourcePath,
         baseHistoryVersion: retryFrom,

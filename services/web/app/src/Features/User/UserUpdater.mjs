@@ -309,7 +309,7 @@ async function setDefaultEmailAddress(
       user._id,
       email
     )
-  } catch (error) {
+  } catch (_error) {
     // errors are ignored
   }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import _React, { useEffect } from 'react'
 import { useUserSettingsContext } from '@/shared/context/user-settings-context'
 import { useCommandRegistry } from '@/features/ide-react/context/command-registry-context'
 import {

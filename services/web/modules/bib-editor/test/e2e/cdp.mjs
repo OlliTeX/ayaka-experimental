@@ -14,7 +14,7 @@ const PROFILE = process.env.CDP_PROFILE || '/tmp/oly-cdp-profile'
 async function preflight () {
   try {
     execSync(`pkill -f -- "--remote-debugging-port=${PORT}" 2>/dev/null || true`, { stdio: 'ignore' })
-  } catch {}
+  } catch { /* empty */}
   await sleep(400) // let a dying instance release the socket
   const port = Number.parseInt(PORT, 10)
   const deadline = Date.now() + 10000
@@ -255,9 +255,9 @@ async function start() {
 
 async function stop() {
   if (!chrome) return
-  try { chrome.kill('SIGTERM') } catch (e) {}
+  try { chrome.kill('SIGTERM') } catch (e) { /* empty */}
   await sleep(300)
-  try { chrome.kill('SIGKILL') } catch (e) {}
+  try { chrome.kill('SIGKILL') } catch (e) { /* empty */}
   chrome = null
 }
 

@@ -78,7 +78,7 @@ function setupSearch(formEl) {
         resultsEl.append(linkEl)
       }
       showResultsPane()
-    } catch (e) {
+    } catch (_e) {
       showNoResultsMsg()
     }
   }

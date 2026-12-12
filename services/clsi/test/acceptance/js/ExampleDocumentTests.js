@@ -102,7 +102,7 @@ const compareMultiplePages = async function (projectId) {
     const path = `tmp/${projectId}-source-${pageNo}.png`
     try {
       await fsPromises.stat(fixturePath(path))
-    } catch (error) {
+    } catch (_error) {
       return
     }
 
@@ -127,7 +127,7 @@ const comparePdf = async function (projectId, exampleDir) {
   try {
     await fsPromises.stat(fixturePath(`tmp/${projectId}-source-0.png`))
     await compareMultiplePages(projectId)
-  } catch (error) {
+  } catch (_error) {
     const same = await compare(
       `tmp/${projectId}-source.png`,
       `tmp/${projectId}-generated.png`

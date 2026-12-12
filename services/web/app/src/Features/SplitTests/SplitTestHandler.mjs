@@ -85,7 +85,7 @@ async function getAssignment(
               ...Object.fromEntries(u.searchParams.entries()),
               ...query,
             }
-          } catch {}
+          } catch { /* empty */}
         }
 
         // Check the query string for an override, ignoring an invalid value

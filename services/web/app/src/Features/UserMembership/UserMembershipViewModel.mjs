@@ -42,7 +42,7 @@ const UserMembershipViewModel = {
           results.push(UserMembershipViewModel.build(item))
         }
       })
-    } catch (error) {
+    } catch (_error) {
       userOrIdOrEmailArray.forEach(item => {
         if (isObjectIdInstance(item)) {
           results.push(buildUserViewModelWithId(item.toString()))

@@ -47,16 +47,16 @@ function GitSyncModal({
 
 const {
   runAsync: runAsyncConn,
-  error: errorConn,
+  error: _errorConn,
   setError: setErrorConn,
-  data: dataConn,
+  data: _dataConn,
 } = useAsync<{ connected?: boolean }>()
 
 const {
   runAsync,
   data: projectSyncState,
   setData: setProjectSyncState,
-  error,
+  _error,
   setError,
 } = useAsync<ProjectSyncState>()
 

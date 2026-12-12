@@ -465,7 +465,7 @@ async function clearExpiredProjects(maxCacheAgeMs) {
     let stats
     try {
       stats = await fsPromises.stat(dir)
-    } catch (err) {
+    } catch (_err) {
       // ignore errors checking directory
       continue
     }

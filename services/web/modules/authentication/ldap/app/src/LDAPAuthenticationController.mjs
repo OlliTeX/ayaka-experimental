@@ -79,7 +79,7 @@ const LDAPAuthenticationController = {
       info: { method: 'LDAP password login', fromKnownDevice },
     }
 
-    let user, isPasswordReused
+    let user, _isPasswordReused
     try {
       user = await LDAPAuthenticationManager.promises.findOrCreateUser(profile, auditLog)
     } catch (error) {

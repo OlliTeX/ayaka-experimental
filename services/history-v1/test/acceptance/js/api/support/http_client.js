@@ -194,7 +194,7 @@ function createHttpClient(baseUrl, options = {}) {
                 } else if (typeof bodyObj === 'string' && bodyObj.trim()) {
                   errorMessage = bodyObj
                 }
-              } catch (e) {
+              } catch (_e) {
                 // If body isn't JSON, use the string as-is or fall back to generic message
                 if (typeof err.body === 'string' && err.body.trim()) {
                   errorMessage = err.body
@@ -261,7 +261,7 @@ function createHttpClient(baseUrl, options = {}) {
           if (typeof errorObj === 'string') {
             try {
               errorObj = JSON.parse(errorObj)
-            } catch (e) {
+            } catch (_e) {
               // leave it as string if it isn't JSON
             }
           }

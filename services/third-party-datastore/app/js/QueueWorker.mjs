@@ -110,7 +110,7 @@ async function runNextJob(userId) {
 
 async function drainUser(userId) {
   await QueueManager.withUserLock(userId, async () => {
-    while (await runNextJob(userId)) {}
+    while (await runNextJob(userId)) { /* empty */}
   })
 }
 

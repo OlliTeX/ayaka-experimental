@@ -430,7 +430,7 @@ describe('Applying updates to a doc', function () {
           this.version,
           this.originalRanges
         )
-      } catch (error) {
+      } catch (_error) {
         // ignore error response
       }
     })

@@ -148,7 +148,7 @@ async function canResolveThread(level, userId, projectId, threadId) {
   try {
     const thread = await ChatApiHandler.promises.getThread(projectId, threadId)
     return thread.messages.length > 0 && thread.messages[0].user_id === userId
-  } catch (err) {
+  } catch (_err) {
     return false
   }
 }

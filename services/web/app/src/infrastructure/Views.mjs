@@ -129,7 +129,7 @@ function precompileViewsAndCacheToDisk() {
           precompiled++
           continue
         }
-      } catch {}
+      } catch { /* empty */}
       checkForDuplicateMeta(filePath, compiled)
       fs.writeFileSync(precompiledFilename, compiled, {
         encoding: 'utf-8',

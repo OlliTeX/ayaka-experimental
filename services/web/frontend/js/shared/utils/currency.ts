@@ -28,11 +28,11 @@ export function formatCurrency(
       ...options,
       currencyDisplay: 'narrowSymbol',
     })
-  } catch {}
+  } catch { /* empty */}
 
   try {
     return amount.toLocaleString(locale, options)
-  } catch {}
+  } catch { /* empty */}
 
   return `${currency} ${amount}`
 }

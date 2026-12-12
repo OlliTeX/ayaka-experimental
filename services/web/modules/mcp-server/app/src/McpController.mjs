@@ -231,7 +231,7 @@ async function downloadOutputFile(req, res) {
   let link
   try {
     link = JsonWebToken.getDecoded(req.params.token)
-  } catch (err) {
+  } catch (_err) {
     return res.sendStatus(404)
   }
   const { projectId, userId, buildId, clsiServerId, file } = link

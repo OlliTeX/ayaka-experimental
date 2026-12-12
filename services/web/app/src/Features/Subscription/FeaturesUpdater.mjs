@@ -111,7 +111,7 @@ async function refreshFeatures(userId, reason) {
           method: 'POST',
         }
       )
-    } catch (err) {
+    } catch (_err) {
       // continue with sync even if we cant communicate with wf
       logger.warn(
         { userId, reason },

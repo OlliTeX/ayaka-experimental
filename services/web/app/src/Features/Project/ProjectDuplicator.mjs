@@ -214,7 +214,7 @@ async function duplicate(
 
   try {
     await prepareClsiCacheInBackground
-  } catch {}
+  } catch { /* empty */}
 
   return newProject
 }

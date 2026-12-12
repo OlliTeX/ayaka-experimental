@@ -42,6 +42,7 @@ export default [
       // .mjs files are git-ignored; ignoring them here keeps local/CI counts
       // consistent and out of the baseline).
       'services/web/frontend/js/features/source-editor/hunspell/wasm/**',
+      'services/web/modules/autoformatter/frontend/js/tex-fmt/wasm/**',
       'services/web/frontend/js/features/source-editor/lezer-bibtex/bibtex.mjs',
       'services/web/frontend/js/features/source-editor/lezer-bibtex/bibtex.terms.mjs',
       'services/web/frontend/js/features/source-editor/lezer-latex/latex.mjs',

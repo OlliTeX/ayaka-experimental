@@ -100,7 +100,7 @@ export default function LibraryManualModal({
           let serverKeys: string[] = []
           try {
             serverKeys = await api.suggestedKeys(base, [...taken])
-          } catch (err) {
+          } catch (_err) {
             serverKeys = [] // endpoint failed → local pattern only
           }
           key = pickSuggestedKey(base, serverKeys, taken)

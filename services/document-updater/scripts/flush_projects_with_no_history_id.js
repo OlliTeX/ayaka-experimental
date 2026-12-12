@@ -197,7 +197,7 @@ async function scanNodes(nodes, batchSize = 1000) {
           logger.info({ updates }, 'Found doc(s) with missing history ids')
           await fixAndFlushProjects(updates)
         }
-      } catch (error) {
+      } catch (_error) {
         logger.error({ docKeys }, 'Error processing batch')
       } finally {
         stream.resume()

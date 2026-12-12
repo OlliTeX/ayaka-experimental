@@ -60,7 +60,7 @@ function MendeleyWidgetInner() {
     try {
       await postJSON('/mendeley/unlink')
       setIsLinked(false)
-    } catch (err) {
+    } catch (_err) {
       setError(t('generic_something_went_wrong'))
     } finally {
       setProcessing(false)

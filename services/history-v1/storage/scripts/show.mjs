@@ -177,7 +177,7 @@ async function displayBlobContent(filepath, metadata, source, blobHash) {
             tailBuf.toString('utf8')
         )
       }
-    } catch (e) {
+    } catch (_e) {
       // Binary content - show head and tail
       console.log('Content (binary):')
       console.log(`  Length: ${stat.size} bytes`)

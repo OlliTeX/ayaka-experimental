@@ -299,7 +299,7 @@ async function buildTarball({ projectId, userId, buildId, outputFiles }) {
   } catch (err) {
     try {
       await fs.promises.unlink(path)
-    } catch (e) {}
+    } catch (_e) { /* empty */}
     throw err
   } finally {
     timer.done()
@@ -396,7 +396,7 @@ async function downloadSingleFile(projectId, requestPath, outputDir, label) {
     tripCircuitBreaker(url)
     try {
       await fs.promises.unlink(tmp)
-    } catch {}
+    } catch { /* empty */}
     throw OError.tag(err, 'stream failed', { shard })
   }
   closeCircuitBreaker(url)

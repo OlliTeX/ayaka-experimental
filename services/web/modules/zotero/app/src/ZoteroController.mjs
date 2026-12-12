@@ -278,7 +278,7 @@ async function getPickerBibtex(req, res) {
       .split(',')
       .map(k => decodeURIComponent(k.trim()))
       .filter(Boolean)
-  } catch (err) {
+  } catch (_err) {
     keys = []
   }
   if (!keys.length) {

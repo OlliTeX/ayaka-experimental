@@ -98,7 +98,7 @@ async function main(trackProgress) {
     if (id) {
       try {
         idBatch.push(new ObjectId(id))
-      } catch (e) {
+      } catch (_e) {
         console.warn(`Skipping invalid ObjectId: ${id}`)
       }
     }

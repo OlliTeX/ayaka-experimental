@@ -368,7 +368,7 @@ async function performRequest(
 
 async function discardResponseBody(response: Response) {
    
-  for await (const chunk of response.body) {
+  for await (const _chunk of response.body) {
     // discard the body
   }
 }
@@ -376,7 +376,7 @@ async function discardResponseBody(response: Response) {
 async function maybeGetResponseBody(response: Response) {
   try {
     return await response.text()
-  } catch (err) {
+  } catch (_err) {
     return null
   }
 }

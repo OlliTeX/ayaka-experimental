@@ -98,7 +98,7 @@ if (!output) {
 
 try {
   assert.projectId(historyId)
-} catch (error) {
+} catch (_error) {
   console.error('Invalid history ID')
   await shutdown(1)
 }

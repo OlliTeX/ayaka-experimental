@@ -280,7 +280,7 @@ export default Router = {
       if (!isDebugging) {
         try {
           zz.objectId().parse(projectId)
-        } catch (error) {
+        } catch (_error) {
           metrics.inc('socket-io.connection', 1, {
             status: client.transport,
             method: projectId ? 'bad-project-id' : 'missing-project-id',

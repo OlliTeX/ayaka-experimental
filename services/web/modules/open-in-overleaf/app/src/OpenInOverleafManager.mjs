@@ -90,7 +90,7 @@ function safeFileName(name, url, index) {
     try {
       const fromUrl = cleanFileName(decodeURIComponent(new URL(url).pathname))
       if (fromUrl) return { name: fromUrl, explicit: false }
-    } catch (e) {
+    } catch (_e) {
       // unparsable url, fall through to the default name
     }
   }
@@ -107,7 +107,7 @@ function decodeDataUrl(url, maxBytes) {
   let payload
   try {
     payload = decodeURIComponent(rawPayload)
-  } catch (e) {
+  } catch (_e) {
     payload = rawPayload
   }
   let buffer

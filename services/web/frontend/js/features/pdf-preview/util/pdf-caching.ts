@@ -640,7 +640,7 @@ async function fetchChunk({
           metrics.oldUrlMissCount += 1
         }
         // Fallback to the latest url.
-      } catch (e) {
+      } catch (_e) {
         // Fallback to the latest url.
       }
       cachedUrls.delete(chunk.hash) // clear cached state
@@ -680,7 +680,7 @@ async function fetchChunk({
       try {
         response = await fetchWithBrowserCacheFallback(url, init)
         checkChunkResponse(response, estimatedSize, init)
-      } catch (err2) {
+      } catch (_err2) {
         throw err1
       }
     } else {

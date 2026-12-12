@@ -115,7 +115,7 @@ class MockV1HistoryApi extends AbstractMockApi {
           const decoder = new TextDecoder('utf-8', { fatal: true })
           decoder.decode(buf)
           isText = true
-        } catch (e) {
+        } catch (_e) {
           // Not valid UTF-8, treat as binary
           isText = false
         }

@@ -23,7 +23,7 @@ type Props = {
 
 function ModalGitBridgeSync({ handleHide, projectId }: Props) {
     const { t } = useTranslation()
-    const gitCloneMethod = "git clone " + window.location.origin + '/git/' + projectId;
+    const _gitCloneMethod = "git clone " + window.location.origin + '/git/' + projectId;
 
     // git clone https://git@git.overleaf.com/<project_id>
     const gitCloneMethodOption = "git clone " + window.location.protocol + "//git@" + window.location.host + "/git/" + projectId;

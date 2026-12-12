@@ -42,7 +42,7 @@ Hello world
       let pdf
       try {
         pdf = Client.getOutputFile(this.body, 'pdf')
-      } catch (e) {}
+      } catch (_e) { /* empty */}
       expect(pdf).to.exist
     })
   })
@@ -64,7 +64,7 @@ Hello world
       let pdf
       try {
         pdf = Client.getOutputFile(this.body, 'pdf')
-      } catch (e) {}
+      } catch (_e) { /* empty */}
       expect(pdf).to.not.exist
     })
   })

@@ -118,7 +118,7 @@ async function chatDetailedCompat(spec, body, opts = {}) {
             try {
                 const { text } = await chatText(spec, body.messages, call)
                 return { content: text, raw: {} }
-            } catch (fallbackErr) {
+            } catch (_fallbackErr) {
                 throw err
             }
         }
@@ -703,7 +703,7 @@ function parseBackendError(errorText) {
             // would miss the overflow.
             kind = `${err.type || ''} ${err.code || ''}`.trim()
         }
-    } catch (e) {
+    } catch (_e) {
         // Not JSON: keep the raw text as the message.
     }
 
@@ -1127,7 +1127,7 @@ async function performReview(job) {
                                     (first && first.suggestion) || ''
                                 ).slice(0, 300),
                             })
-                        } catch (err) {
+                        } catch (_err) {
                             fileResults.push({
                                 path: doc.path,
                                 status: 'na',
@@ -1297,7 +1297,7 @@ async function performReview(job) {
                 }
                 try {
                     parsed = extractJson(content)
-                } catch (err) {
+                } catch (_err) {
                     parsed = null
                 }
             }

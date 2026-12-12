@@ -62,7 +62,7 @@ async function useNonAdminDomainCapabilities(req, _res, next) {
       user
     )
     req.nonAdminDomainCapabilities = [...new Set(capabilities.flat())]
-  } catch (err) {
+  } catch (_err) {
     // This can throw when the user doesn't exist or isn't logged in.
     req.nonAdminDomainCapabilities = []
   }

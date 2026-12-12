@@ -325,7 +325,7 @@ class BlobStore extends core.BlobStoreBase {
       const jsonString = await this.getString(hash)
       const object = JSON.parse(jsonString)
       return object
-    } catch (error) {
+    } catch (_error) {
       // Maybe this is blob is gzipped. Try to gunzip it.
       // TODO: Remove once we've ensured this is not reached
       const stream = await this.getStream(hash)

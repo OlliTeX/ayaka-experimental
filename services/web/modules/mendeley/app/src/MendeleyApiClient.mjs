@@ -264,7 +264,7 @@ export async function getMendeleyDocumentBibtex(userId, docId) {
     )
     const text = String(body || '').replace(/\s+$/, '')
     if (/@\w+\{[^{]+\,.{0,400}/s.test(text)) return text
-  } catch (err) {
+  } catch (_err) {
     // fall through to the serializer
   }
   // Fallback: serialize the documented JSON view ourselves.

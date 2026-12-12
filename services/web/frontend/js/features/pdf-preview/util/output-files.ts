@@ -178,7 +178,7 @@ export async function handleLogFiles(
         maxErrors: 100,
       }).parse()
       accumulateResults({ errors, warnings }, 'BibTeX:')
-    } catch (e) {
+    } catch (_e) {
       // BibLog parsing errors are ignored
     }
   }

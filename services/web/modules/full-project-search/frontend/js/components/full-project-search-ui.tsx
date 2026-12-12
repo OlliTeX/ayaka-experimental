@@ -93,7 +93,7 @@ const FullProjectSearchUI: FC = () => {
       if (searchQuery.regexp) {
         try {
           createRegExp(searchQuery)
-        } catch (error) {
+        } catch (_error) {
           setError(t('invalid_regular_expression'))
           return
         }

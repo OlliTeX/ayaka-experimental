@@ -172,7 +172,7 @@ export async function convertAndUpload(
     try {
       const data = await uploadRes.clone().json()
       uploadedId = data?.entity_id ?? null
-    } catch (e) {
+    } catch (_e) {
       // Non-JSON response: the upload itself succeeded; continue.
     }
 

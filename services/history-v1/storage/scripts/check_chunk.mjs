@@ -49,7 +49,7 @@ function checkFileTrackedChanges(path, file, currentVersion) {
   let tcList
   try {
     tcList = file.getTrackedChanges()
-  } catch (err) {
+  } catch (_err) {
     return { violations, positions }
   }
 

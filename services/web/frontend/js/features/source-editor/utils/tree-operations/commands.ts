@@ -67,7 +67,7 @@ export const enterNode = (
       if (argCountText) {
         try {
           argCountNumber = parseInt(argCountText, 10)
-        } catch (err) {}
+        } catch (_err) { /* empty */}
       }
     }
 

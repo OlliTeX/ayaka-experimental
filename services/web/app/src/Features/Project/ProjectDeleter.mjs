@@ -198,7 +198,7 @@ async function deleteProject(projectId, options = {}) {
       await DocumentUpdaterHandler.promises.flushProjectToMongoAndDelete(
         projectId
       )
-    } catch (err) {
+    } catch (_err) {
       // Try harder at flushing the project.
       // Step 1: Flush to mongo, do not delete yet
       await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)

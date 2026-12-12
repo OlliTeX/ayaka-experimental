@@ -43,7 +43,7 @@ function createTagErrorExpression(j, path, errorVarName) {
           property => property.key.name !== errorVarName
         )
     )
-  } catch (error) {
+  } catch (_error) {
     // if info retrieval fails it remains empty
   }
   const args = [j.identifier(errorVarName), j.literal(message)]

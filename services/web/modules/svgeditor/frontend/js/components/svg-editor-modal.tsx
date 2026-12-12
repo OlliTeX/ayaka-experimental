@@ -58,7 +58,7 @@ function fetchBridge(win: Window | null | undefined): SvgBridge | null {
     if (b && typeof b.load === 'function' && typeof b.getSvg === 'function') {
       return b
     }
-  } catch (e) {
+  } catch (_e) {
     // cross-origin or not ready yet
   }
   return null
@@ -211,7 +211,7 @@ export default function SvgEditorModal({
     return () => {
       try {
         unsubRef.current?.()
-      } catch (e) {
+      } catch (_e) {
         // ignore
       }
     }
@@ -246,7 +246,7 @@ export default function SvgEditorModal({
         getSvg: () => {
           try {
             return bridge.getSvg()
-          } catch (e) {
+          } catch (_e) {
             return ''
           }
         },
@@ -269,7 +269,7 @@ export default function SvgEditorModal({
             '.file-view img'
           ) as HTMLImageElement | null
           return img?.src || ''
-        } catch (e) {
+        } catch (_e) {
           return ''
         }
       })()
@@ -306,7 +306,7 @@ export default function SvgEditorModal({
           row.dispatchEvent(new MouseEvent('mousedown', opts))
           row.dispatchEvent(new MouseEvent('mouseup', opts))
           row.click()
-        } catch (err) {
+        } catch (_err) {
           // Non-fatal — the user can always re-select the file.
         }
       }
@@ -328,7 +328,7 @@ export default function SvgEditorModal({
           try {
             openFileWithId(uploadedId) // no-op until the tree has it
             setView('file')
-          } catch (err) {
+          } catch (_err) {
             // context paths unavailable — the DOM path below still works
           }
           rowClick()

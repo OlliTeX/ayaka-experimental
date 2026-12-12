@@ -72,7 +72,7 @@ export default RangeManager = {
   _safeObjectId(data) {
     try {
       return new ObjectId(data)
-    } catch (error) {
+    } catch (_error) {
       return data
     }
   },

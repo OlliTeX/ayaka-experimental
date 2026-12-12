@@ -43,7 +43,7 @@ function parseProjectIds(projectIds) {
     let oid
     try {
       oid = new ObjectId(projectId)
-    } catch (err) {
+    } catch (_err) {
       console.error(`Invalid project id: ${projectId}`)
       process.exit(1)
     }

@@ -367,7 +367,7 @@ function buildAuth(apiKey, opts = {}) {
   }
 }
 
-function buildHeaders(apiKey, opts = {}) {
+function _buildHeaders(apiKey, opts = {}) {
   return buildAuth(apiKey, opts).headers
 }
 

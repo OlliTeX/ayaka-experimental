@@ -107,7 +107,7 @@ export async function getUserName(userId) {
       last_name: 1,
     })
     return ((user?.first_name || "") + " " + (user?.last_name || "")).trim()
-  } catch (error) {
+  } catch (_error) {
     return 'unknown'
   }
 }

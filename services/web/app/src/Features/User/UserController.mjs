@@ -220,7 +220,7 @@ async function ensureAffiliationMiddleware(req, res, next) {
   const userId = SessionManager.getLoggedInUserId(req.session)
   try {
     user = await UserGetter.promises.getUser(userId)
-  } catch (error) {
+  } catch (_error) {
     throw new Errors.UserNotFoundError({ info: { userId } })
   }
   // if the user does not have permission to add an affiliation, we skip this middleware

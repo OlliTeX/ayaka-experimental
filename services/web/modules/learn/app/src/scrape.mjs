@@ -61,7 +61,7 @@ async function scrapeAndCachePage(baseUrl, page) {
   const path = Path.join(CACHE_IN, getName(page) + '.json')
   try {
     return JSON.parse(await fs.promises.readFile(path, 'utf-8'))
-  } catch (e) {
+  } catch (_e) {
     const blob = await scrape(baseUrl, page)
     const parsed = JSON.parse(blob).parse
     if (!parsed) {
@@ -127,7 +127,7 @@ async function getAllPagesAndCache(baseUrl) {
   const path = Path.join(CACHE_IN, 'allPages.txt')
   try {
     return JSON.parse(await fs.promises.readFile(path, 'utf-8'))
-  } catch (e) {
+  } catch (_e) {
     const allPages = await getAllPages(baseUrl)
     await fs.promises.mkdir(CACHE_IN, { recursive: true })
     await fs.promises.writeFile(path, JSON.stringify(allPages), 'utf-8')

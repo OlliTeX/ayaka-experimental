@@ -88,7 +88,7 @@ async function updateEditingSession(req, res, next) {
         countryCode,
         segmentation
       )
-    } catch (error) {
+    } catch (_error) {
       metrics.inc('analytics_geo_ip_lookup_errors')
     }
   }

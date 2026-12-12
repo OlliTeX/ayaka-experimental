@@ -27,7 +27,7 @@ function _legacyCipherPair() {
       legacyPassword = fs.readFileSync(
         '/var/lib/overleaf/data/.zotero-cipher-key', 'utf8'
       ).trim()
-    } catch (err) {
+    } catch (_err) {
       legacyPassword = undefined
     }
   }

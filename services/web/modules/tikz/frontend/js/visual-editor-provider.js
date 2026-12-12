@@ -22,7 +22,7 @@ try {
   if (customLocalStorage.getItem(STORAGE_KEY) === null) {
     customLocalStorage.setItem(STORAGE_KEY, 'visual')
   }
-} catch (e) {
+} catch (_e) {
   // localStorage unavailable — the Code/Visual toggle still works.
 }
 

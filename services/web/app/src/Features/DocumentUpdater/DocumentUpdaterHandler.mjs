@@ -128,7 +128,7 @@ async function setDocument(
   try {
     const { rev, modified } = JSON.parse(maybeJson)
     return { rev, modified }
-  } catch (err) {
+  } catch (_err) {
     return undefined
   }
 }
@@ -160,7 +160,7 @@ async function appendToDocument(
   try {
     const { rev, modified } = JSON.parse(maybeJson)
     return { rev, modified }
-  } catch (err) {
+  } catch (_err) {
     return undefined
   }
 }

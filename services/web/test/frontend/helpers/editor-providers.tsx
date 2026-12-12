@@ -808,7 +808,7 @@ const makeDetachCompileProvider = (mockCompileOnLoad: boolean = false) => {
           setPdfDownloadUrl(newPdfDownloadUrl)
           setPdfFile({ pdfUrl: newPdfUrl, pdfDownloadUrl: newPdfDownloadUrl })
         }
-      } catch (err) {
+      } catch (_err) {
         setError('Compile failed')
       } finally {
         setCompiling(false)

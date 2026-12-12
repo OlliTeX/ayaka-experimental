@@ -372,7 +372,7 @@ export async function convertAndUpload(
     try {
       const data = await uploadRes.clone().json()
       uploadedId = data?.entity_id ?? null
-    } catch (e) {
+    } catch (_e) {
       // Non-JSON response: the upload itself succeeded; continue.
     }
 
@@ -511,7 +511,7 @@ async function pngViaPdf(svgText: string, targetWidth: number): Promise<Blob> {
   } finally {
     try {
       await doc.destroy()
-    } catch (error) {
+    } catch (_error) {
       // ignore — the raster is already produced
     }
   }

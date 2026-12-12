@@ -48,7 +48,7 @@ function parseParams(req) {
     const encodedSnippet = String(src.encoded_snip).replace(/\+/g, ' ')
     try {
       snippet = decodeURIComponent(encodedSnippet)
-    } catch (e) {
+    } catch (_e) {
       snippet = encodedSnippet
     }
   } else if (src.snip != null) {

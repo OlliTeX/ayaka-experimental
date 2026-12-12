@@ -9,7 +9,7 @@ module.exports = function invalidateBabelCacheIfNeeded() {
   let lastState = ''
   try {
     lastState = fs.readFileSync(statePath, { encoding: 'utf-8' })
-  } catch (e) {}
+  } catch (_e) { /* empty */}
 
   const newState = JSON.stringify(Settings.overleafModuleImports)
   if (lastState !== newState) {

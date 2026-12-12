@@ -167,10 +167,10 @@ describe('BUG HUNT: preview session store', () => {
   it('never throws on hostile localStorage payloads', () => {
     const key = bibPreviewSessionKey('doc1')
     for (const v of ['[1,2,', '{', 'undefined', null, '42', '[]']) {
-      try { window.localStorage.setItem(key, String(v)) } catch {}
+      try { window.localStorage.setItem(key, String(v)) } catch { /* empty */}
       expect(() => readBibPreviewSession(key)).not.toThrow()
     }
-    try { window.localStorage.removeItem(key) } catch {}
+    try { window.localStorage.removeItem(key) } catch { /* empty */}
   })
 
   it('round-trips a valid session (shape: entryId + anchored listPosition)', () => {

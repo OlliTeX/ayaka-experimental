@@ -33,7 +33,7 @@ module.exports = {
       try {
         require.resolve(path.resolve(currentDirectory, modulePath))
         return true
-      } catch (e) {
+      } catch (_e) {
         const absolutePath = path.resolve(currentDirectory, modulePath)
         const extensions = [
           '',

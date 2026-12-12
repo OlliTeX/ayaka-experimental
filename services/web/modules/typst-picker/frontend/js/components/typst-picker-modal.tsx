@@ -151,7 +151,7 @@ export default function ReferencePickerModal({
     })
   }, [])
 
-  const addOne = useCallback((key: string) => {
+  const _addOne = useCallback((key: string) => {
     setSelectedKeys(prev => [...prev, key])
   }, [])
 

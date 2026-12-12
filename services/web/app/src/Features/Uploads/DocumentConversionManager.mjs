@@ -128,7 +128,7 @@ async function convertProjectToDocument(projectId, userId, type, options) {
       let baseHistoryVersion = -1
       try {
         ;({ baseHistoryVersion } = JSON.parse(err.body))
-      } catch {}
+      } catch { /* empty */}
       return await convertProjectToDocumentOnce(
         projectId,
         userId,

@@ -45,7 +45,7 @@ async function compile(projectId, userId, options = {}) {
     if (!canCompile) {
       return { status: 'autocompile-backoff', outputFiles: [] }
     }
-  } catch (error) {
+  } catch (_error) {
     return { status: 'autocompile-backoff', outputFiles: [] }
   }
 
@@ -94,7 +94,7 @@ async function compile(projectId, userId, options = {}) {
     if (!canCompile) {
       return { status: 'autocompile-backoff', outputFiles: [] }
     }
-  } catch (error) {
+  } catch (_error) {
     return { message: 'autocompile-backoff', outputFiles: [] }
   }
 
@@ -323,7 +323,7 @@ export default CompileManager = {
     try {
       await rateLimiter.consume('global', 1, { method: 'global' })
       return true
-    } catch (e) {
+    } catch (_e) {
       // Don't differentiate between errors and rate limits. Silently trigger
       // the rate limit if there's an error consuming the points.
       Metrics.inc(`auto-compile-${compileGroup}-limited`)

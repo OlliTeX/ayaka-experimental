@@ -44,7 +44,7 @@ rl.on('line', async line => {
   try {
     docId = new ObjectId(docId).toString()
     projectId = new ObjectId(projectId).toString()
-  } catch (err) {
+  } catch (_err) {
     console.error(`Invalid id: ${docId}, ${projectId}`)
     return
   }

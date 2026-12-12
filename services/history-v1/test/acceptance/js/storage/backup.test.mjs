@@ -415,7 +415,7 @@ describe('backup script', function () {
         )
         const demotedBlobContent = await buffer(demotedBlobStream)
         expect(demotedBlobContent).to.deep.equal(Buffer.from(demotedBlobString))
-      } catch (err) {
+      } catch (_err) {
         expect.fail('Should find demoted global blob in project blobs')
       }
     })

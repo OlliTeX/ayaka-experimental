@@ -52,7 +52,7 @@ async function displayKeyValue(
     if (parseJson) {
       try {
         displayValue = format(JSON.stringify(JSON.parse(value), null, 2))
-      } catch (e) {
+      } catch (_e) {
         displayValue = `  Raw value: ${value}`
       }
     } else if (formatDate) {
@@ -107,7 +107,7 @@ async function displayBuffer(projectId) {
   let errorOccurred = false
   try {
     await displayBuffer(historyId)
-  } catch (error) {
+  } catch (_error) {
     errorOccurred = true
   } finally {
     rclient.quit(() => {

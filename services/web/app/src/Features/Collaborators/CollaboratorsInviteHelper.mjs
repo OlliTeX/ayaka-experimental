@@ -32,7 +32,7 @@ try {
   accessTokenEncryptor = new AccessTokenEncryptor(
     Settings.projectInviteEncryptorOptions
   )
-} catch (error) {
+} catch (_error) {
   logger.error(
     {},
     'Failed to initialise Link Sharing token encryption. Please ensure OVERLEAF_INVITE_TOKEN_SECRET is set.'

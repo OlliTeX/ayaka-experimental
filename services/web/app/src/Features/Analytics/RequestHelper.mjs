@@ -49,7 +49,7 @@ function parseReferrer(referrer, url) {
         referrerValues.medium = 'link'
         referrerValues.source = referrerHostname
       }
-    } catch (error) {
+    } catch (_error) {
       // ignore referrer parsing errors
     }
   }

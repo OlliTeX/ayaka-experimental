@@ -409,7 +409,7 @@ async function canUserDeleteOrResolveThread(
     const thread = await ChatApiHandler.promises.getThread(projectId, threadId)
     // Check if the user created the thread (first message)
     return thread.messages.length > 0 && thread.messages[0].user_id === userId
-  } catch (error) {
+  } catch (_error) {
     // If thread doesn't exist or other error, deny access
     return false
   }

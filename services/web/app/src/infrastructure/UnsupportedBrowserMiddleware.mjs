@@ -61,7 +61,7 @@ function renderUnsupportedBrowserPage(req, res) {
   if (typeof query.fromURL === 'string') {
     try {
       fromURL = Settings.siteUrl + (getSafeRedirectPath(query.fromURL) || '/')
-    } catch (e) {}
+    } catch (_e) { /* empty */}
   }
   res.render('general/unsupported-browser', { fromURL })
 }

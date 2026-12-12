@@ -84,7 +84,7 @@ function openPickerIfInCite(view: EditorView): boolean {
 
       const fullContent = view.state.doc.sliceString(braceFrom, braceTo)
       if (hasSelection) {
-        const selectedText = view.state.doc.sliceString(selFrom, selTo)
+        const _selectedText = view.state.doc.sliceString(selFrom, selTo)
         // Parse the full cite content into tokens for partial-key expansion
         const tokens = parseTokens(fullContent)
 

@@ -60,7 +60,7 @@ function externalPage(page, title) {
       } else {
         res.render(`external/${page}.pug`, { title })
       }
-    } catch (error) {
+    } catch (_error) {
       logger.error({ path }, 'Error serving external page: file not found')
       ErrorController.notFound(req, res, next)
     }

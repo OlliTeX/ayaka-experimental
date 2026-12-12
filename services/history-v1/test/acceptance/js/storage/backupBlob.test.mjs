@@ -288,7 +288,7 @@ describe('downloadBlobToDir', function () {
     try {
       await downloadBlobToDir(historyId, blob, tmpDirDownload)
       expect.fail('should not reach here')
-    } catch (error) {
+    } catch (_error) {
       // Check that the file was deleted
       await expect(fs.promises.access(downloadedFilePath)).to.be.rejected
     }

@@ -635,7 +635,7 @@ async function buildDetachedSyncPlan({
       } else {
         buffer = await HistoryManager.getProjectFileBuffer(projectId, currentVersion, path)
       }
-      const sha = await api.uploadBlob(token, repoFullName, buffer)
+      const _sha = await api.uploadBlob(token, repoFullName, buffer)
       // assert sha !== localHash
     }
 

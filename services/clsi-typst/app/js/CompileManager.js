@@ -1,5 +1,5 @@
 import fsPromises from 'node:fs/promises'
-import os from 'node:os'
+import _os from 'node:os'
 import Path from 'node:path'
 import { callbackify, promisify } from 'node:util'
 import Settings from '@overleaf/settings'
@@ -12,7 +12,7 @@ import OutputCacheManager from './OutputCacheManager.js'
 import ClsiMetrics from './Metrics.js'
 import LockManager from './LockManager.js'
 import Errors from './Errors.js'
-import ProjectPersistenceManager from './ProjectPersistenceManager.js'
+import _ProjectPersistenceManager from './ProjectPersistenceManager.js'
 import TypstSourcemap from './TypstSourcemap.js'
 import TypstWordcount from './TypstWordcount.js'
 import CLSICacheHandler from './CLSICacheHandler.js'
@@ -23,7 +23,7 @@ const { shouldSkipMetrics } = ClsiMetrics
 
 const { downloadLatestCompileCache } = CLSICacheHandler
 const {
-  SourcemapError: TypstSourcemapError,
+  SourcemapError: _TypstSourcemapError,
   NotCompiledError: TypstSourcemapNotCompiled,
   NotFoundError: TypstSourcemapNotFound,
 } = TypstSourcemap.errors
@@ -268,7 +268,7 @@ async function clearExpiredProjects(maxCacheAgeMs) {
     let stats
     try {
       stats = await fsPromises.stat(dir)
-    } catch (err) {
+    } catch (_err) {
       // ignore errors checking directory
       continue
     }

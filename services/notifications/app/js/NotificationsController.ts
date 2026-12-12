@@ -69,7 +69,7 @@ async function addNotification(req: Request, res: Response) {
   try {
     await Notifications.addNotification(params.user_id, body)
     res.sendStatus(200)
-  } catch (err) {
+  } catch (_err) {
     res.sendStatus(500)
   }
 }

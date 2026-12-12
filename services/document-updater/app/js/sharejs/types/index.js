@@ -11,7 +11,7 @@ const register = function (file) {
   exports[type.name] = type
   try {
     return require(`${file}-api`)
-  } catch (error) {}
+  } catch (_error) { /* empty */}
 }
 
 // Import all the built-in types.

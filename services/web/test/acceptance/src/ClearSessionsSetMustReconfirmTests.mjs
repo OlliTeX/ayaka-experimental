@@ -36,7 +36,7 @@ describe('ClearSessionsSetMustReconfirm', function () {
   afterEach('cleanup test file', async function () {
     try {
       await fs.unlink(TEST_FILE_PATH)
-    } catch (err) {
+    } catch (_err) {
       // Ignore error if file doesn't exist
     }
   })

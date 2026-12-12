@@ -376,7 +376,7 @@ describe("Destroying a project's documents", function () {
     beforeEach(async function () {
       try {
         await DocstoreClient.archiveAllDoc(this.project_id)
-      } catch (error) {
+      } catch (_error) {
         // noop
       }
       await DocstoreClient.destroyAllDoc(this.project_id)

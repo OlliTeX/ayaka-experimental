@@ -190,7 +190,7 @@ async function copyBlob(sourceHistoryId, targetHistoryId, hash, sizeLimit) {
       let size
       try {
         ;({ size } = JSON.parse(err.body))
-      } catch {}
+      } catch { /* empty */}
       throw new FileTooLargeError('file too large', { size })
     }
     throw err

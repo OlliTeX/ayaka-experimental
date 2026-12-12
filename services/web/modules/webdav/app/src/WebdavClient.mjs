@@ -243,7 +243,7 @@ function parseHrefToPath(href, relativePath, endpointUrl) {
   // Decode percent-encoding (e.g. 'main%20file.tex' → 'main file.tex')
   try {
     path = decodeURIComponent(path)
-  } catch (e) {
+  } catch (_e) {
     // Leave as-is if the value is not valid percent-encoded
   }
 
@@ -377,7 +377,7 @@ export default class WebdavClient {
       let endpointPath = ''
       try {
         endpointPath = new URL(this.client.baseUrl).pathname.replace(/\/$/, '')
-      } catch (e) {
+      } catch (_e) {
         endpointPath = ''
       }
       const stripEndpoint = (value) => {

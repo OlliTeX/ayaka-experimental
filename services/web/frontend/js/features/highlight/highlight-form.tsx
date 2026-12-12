@@ -4,7 +4,7 @@ import { postJSON, getUserFacingMessage } from '@/infrastructure/fetch-json'
 import useAsync from '@/shared/hooks/use-async'
 import OLButton from '@/shared/components/ol/ol-button'
 import Notification from '@/shared/components/notification'
-import getMeta from '@/utils/meta'
+import _getMeta from '@/utils/meta'
 import type { HighlightTag } from '@ol-types/user-settings'
 
 const DEFAULT_TAG_COLOR = '#ff8c00'

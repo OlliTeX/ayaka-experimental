@@ -22,7 +22,7 @@ function isBlockedIp(ipStr, targetUrl) {
     return isBlockedIp(addr.toIPv4Address().toString(), targetUrl)
   }
 
-  const range = addr.range()
+  const _range = addr.range()
   if (!['unicast'].includes(addr.range())) {
     return true
   }
@@ -132,7 +132,7 @@ async function validateAndFetch(rawUrl, redirectCount = 0) {
       if (!Number.isNaN(n) && n > Settings.maxUploadSize) {
         const err = new Error('file too large')
 	err.info = { status: 413 }
-        try { stream.destroy() } catch (_) {}
+        try { stream.destroy() } catch (_) { /* empty */}
         throw err
       }
     }
@@ -187,13 +187,13 @@ async function proxy(req, res) {
 
     function onError(err) {
       logger.info({ err, url: req.url }, 'linked-url-proxy request failed')
-      try { upstreamStream.destroy() } catch (_) {}
+      try { upstreamStream.destroy() } catch (_) { /* empty */}
       if (!res.headersSent) {
 	let body = `Error: ${err?.message ?? String(err)}`
         res.writeHead(err?.info?.status || 503, { 'Content-Type': 'text/plain' })
         res.end(body)
       } else {
-        try { res.destroy() } catch (_) {}
+        try { res.destroy() } catch (_) { /* empty */}
       }
     }
 
@@ -208,7 +208,7 @@ async function proxy(req, res) {
       res.writeHead(status, { 'Content-Type': 'text/plain' })
       res.end(body)
     } catch {
-      try { res.end() } catch {}
+      try { res.end() } catch { /* empty */}
     }
   }
 }

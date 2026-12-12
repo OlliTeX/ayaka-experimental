@@ -129,7 +129,7 @@ export default function BibEntryPreview({
       const next = !c
       const root = layoutRoot()
       if (root) root.classList.toggle('bibtex-list-collapsed', next)
-      try { customLocalStorage.setItem(collapseKey, String(next)) } catch {}
+      try { customLocalStorage.setItem(collapseKey, String(next)) } catch { /* empty */}
       return next
     })
   }, [collapseKey, layoutRoot])

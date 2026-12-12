@@ -135,7 +135,7 @@ function findDrawioUi (win: AppWindow): DrawioUi | null {
   let names: string[]
   try {
     names = Object.getOwnPropertyNames(win)
-  } catch (e) {
+  } catch (_e) {
     return null
   }
   let first: DrawioUi | null = null
@@ -144,7 +144,7 @@ function findDrawioUi (win: AppWindow): DrawioUi | null {
     let v: unknown
     try {
       v = win[k]
-    } catch (e) {
+    } catch (_e) {
       continue
     }
     if (!v || typeof v !== 'object') continue
@@ -169,7 +169,7 @@ function findDrawioUi (win: AppWindow): DrawioUi | null {
               ? ctr.offsetParent !== null
               : false
           if (visible) best = ui
-        } catch (e) {
+        } catch (_e) {
           /* keep looking */
         }
       }
@@ -180,7 +180,7 @@ function findDrawioUi (win: AppWindow): DrawioUi | null {
   if (pick) {
     try {
       win.__overleafDrawioUi = pick
-    } catch (e) {
+    } catch (_e) {
       /* uncacheable window: re-scan next poll */
     }
   }
@@ -409,7 +409,7 @@ export default function DrawioViewer () {
       ) {
         try {
           inlineXml = (win as any).Graph.decompress(parsed.payload)
-        } catch (e) {
+        } catch (_e) {
           inlineXml = null
         }
       }
@@ -462,7 +462,7 @@ export default function DrawioViewer () {
         win.name = fileName == null ? '' : fileName
         win.location.hash = hash
         dbgLog('pushDoc: hash ' + hash.slice(0, 24) + '...')
-      } catch (e) {
+      } catch (_e) {
         return false
       }
       return true
@@ -489,7 +489,7 @@ export default function DrawioViewer () {
           if (xml && xml.trim()) return xml
         }
       }
-    } catch (e) {
+    } catch (_e) {
       /* fall through to the hash */
     }
     if (!win.Graph) return null
@@ -499,7 +499,7 @@ export default function DrawioViewer () {
     }
     try {
       return win.Graph.decompress(hash.slice(2))
-    } catch (e) {
+    } catch (_e) {
       return null
     }
   }, [appWin])
@@ -535,7 +535,7 @@ export default function DrawioViewer () {
         if (win && (win as any).Graph && typeof (win as any).Graph.decompress === 'function') {
           try {
             seedSig = modelSignature((win as any).Graph.decompress(parsed.payload))
-          } catch (e) {
+          } catch (_e) {
             seedSig = ''
           }
         }
@@ -720,7 +720,7 @@ export default function DrawioViewer () {
         return null
       }
       return txt
-    } catch (e) {
+    } catch (_e) {
       return null
     }
   }, [projectId])
@@ -937,7 +937,7 @@ export default function DrawioViewer () {
             savedText: t('drawio_saved'),
             onFlushSave: flushSave,
           })
-        } catch (e) {
+        } catch (_e) {
           /* constraints are an enhancement; never block the editor */
         }
       }
@@ -1091,7 +1091,7 @@ export default function DrawioViewer () {
       if (!win) return
       try {
         win.dispatchEvent(new win.Event('resize'))
-      } catch (e) {
+      } catch (_e) {
         /* the app is still booting; the next resize will hit */
       }
     })

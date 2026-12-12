@@ -24,7 +24,7 @@ async function listenOnRandomPort() {
     try {
       server = await startApp(0)
       return
-    } catch {}
+    } catch { /* empty */}
   }
   server = await startApp(0, false)
 }

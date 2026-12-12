@@ -102,7 +102,7 @@ async function validateInputs(opts) {
   let fileStat
   try {
     fileStat = await fs.stat(localPath)
-  } catch (error) {
+  } catch (_error) {
     throw new Error(`local file not found: ${localPath}`)
   }
 
@@ -114,7 +114,7 @@ async function validateInputs(opts) {
   let targetPath
   try {
     targetPath = normalizeTargetPath(rawDestPath)
-  } catch (error) {
+  } catch (_error) {
     const invalidValue =
       opts.destPath !== undefined
         ? `--dest=${JSON.stringify(opts.destPath)}`

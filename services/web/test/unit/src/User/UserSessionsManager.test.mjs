@@ -122,7 +122,7 @@ describe('UserSessionsManager', function () {
             ctx.user,
             ctx.sessionId
           )
-        } catch (err) {
+        } catch (_err) {
           // Expected error
         }
         ctx._checkSessions.callCount.should.equal(0)
@@ -224,7 +224,7 @@ describe('UserSessionsManager', function () {
             ctx.user,
             ctx.sessionId
           )
-        } catch (err) {
+        } catch (_err) {
           // Expected error
         }
         ctx._checkSessions.callCount.should.equal(0)
@@ -381,7 +381,7 @@ describe('UserSessionsManager', function () {
             ctx.user,
             ctx.currentSessionID
           )
-        } catch (err) {
+        } catch (_err) {
           // Expected error
         }
         ctx.rclient.srem.callCount.should.equal(0)
@@ -404,7 +404,7 @@ describe('UserSessionsManager', function () {
             null,
             ctx.currentSessionID
           )
-        } catch (err) {
+        } catch (_err) {
           // Expected error
         }
         ctx.rclient.smembers.callCount.should.equal(0)
@@ -579,7 +579,7 @@ describe('UserSessionsManager', function () {
             ctx.user,
             ctx.exclude
           )
-        } catch (err) {
+        } catch (_err) {
           // Expected error
         }
         ctx.rclient.get.callCount.should.equal(0)
@@ -667,7 +667,7 @@ describe('UserSessionsManager', function () {
       it('should call the right redis methods, bailing out early', async function (ctx) {
         try {
           await ctx.UserSessionsManager.promises._checkSessions(ctx.user)
-        } catch (err) {
+        } catch (_err) {
           // Expected error
         }
         ctx.rclient.smembers.callCount.should.equal(1)

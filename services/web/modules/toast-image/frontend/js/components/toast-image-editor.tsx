@@ -380,7 +380,7 @@ function ImageEditorModal({
             row.dispatchEvent(new MouseEvent('mousedown', opts))
             row.dispatchEvent(new MouseEvent('mouseup', opts))
             row.click()
-          } catch (err) {
+          } catch (_err) {
             // Non-fatal — the user can always re-select the file.
           }
         }
@@ -405,7 +405,7 @@ function ImageEditorModal({
               try {
                 openFileWithId(uploadedId) // no-op until the tree has it
                 setView('file')
-              } catch (err) {
+              } catch (_err) {
                 // context paths unavailable — the DOM path below still works
               }
             }

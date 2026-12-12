@@ -6,7 +6,7 @@
  * 404 / 502), groups gate. All host + client deps mocked — no network.
  * (Written 2026-11-05 as the module was merged into the canonical surface.)
  */
-import Settings from '@overleaf/settings'
+import _Settings from '@overleaf/settings'
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 
 const apiMock = vi.hoisted(() => ({

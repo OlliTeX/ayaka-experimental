@@ -65,7 +65,7 @@ function getModuleDirectory(moduleName) {
         dir = path.normalize(
           pnpApi.resolveToUnqualified(moduleName, __filename)
         )
-      } catch (e) {
+      } catch (_e) {
         // Older/newer pnpApi shapes: resolve the package entry and walk up
         let d = path.dirname(pnpApi.resolveRequest(moduleName, __filename))
         for (let i = 0; i < 5 && !fs.existsSync(path.join(d, 'package.json')); i++) {
@@ -76,7 +76,7 @@ function getModuleDirectory(moduleName) {
       if (dir && fs.existsSync(path.join(dir, 'package.json'))) {
         return dir
       }
-    } catch (e) {
+    } catch (_e) {
       // not a PnP environment; fall through to the original error
     }
     throw new Error(`could not find Node module: ${moduleName}`, { cause: err })

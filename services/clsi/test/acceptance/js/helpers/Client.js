@@ -251,7 +251,7 @@ async function compileDirectory(projectId, baseDirectory, directory) {
       `${baseDirectory}/${directory}/options.json`
     )
     req.options = JSON.parse(options)
-  } catch (error) {
+  } catch (_error) {
     // noop
   }
 

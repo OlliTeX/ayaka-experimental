@@ -227,7 +227,7 @@ async function templateDetailsPage(req, res, next) {
       template: JSON.stringify(template),
       languages: Settings.languages,
     })
-  } catch (error) {
+  } catch (_error) {
     return ErrorController.notFound(req, res, next)
   }
 }

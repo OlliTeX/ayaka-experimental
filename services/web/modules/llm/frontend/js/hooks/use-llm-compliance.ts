@@ -256,7 +256,7 @@ export const useLLMCompliance = () => {
                 setRubrics(loadedRubrics)
                 setSelectedRubricId(loadedRubrics[0]?.id || '')
                 setRubricsLoaded(true)
-            } catch (err) {
+            } catch (_err) {
                                 if (cancelled) return
                 setRubrics([])
                 setRubricsLoaded(true)
@@ -369,7 +369,7 @@ export const useLLMCompliance = () => {
                     default:
                         break
                 }
-            } catch (err) {
+            } catch (_err) {
                 // overleaf-lab: a transient network error should not kill the poll;
                 // keep the interval and try again on the next tick.
                             }
@@ -422,7 +422,7 @@ export const useLLMCompliance = () => {
                 setErrorInfo({ errorCode: json.error, message: json.message })
                 setPhase('error')
             }
-        } catch (err) {
+        } catch (_err) {
                         if (!mountedRef.current) return
             setErrorInfo({ errorCode: 'failed', message: 'Request failed' })
             setPhase('error')
@@ -441,7 +441,7 @@ export const useLLMCompliance = () => {
         try {
             // F14: shared fetch utility (CSRF/JSON handled by the wrapper).
             await postJSON(`/project/${projectId}/llm/compliance/cancel/${jobId}`)
-        } catch (err) {
+        } catch (_err) { /* empty */
                     }
     }, [projectId, stopPolling])
 

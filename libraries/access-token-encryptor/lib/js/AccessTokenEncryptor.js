@@ -71,7 +71,7 @@ class AccessTokenSchemeWithGenericKeyFn extends AbstractAccessTokenScheme {
       decipher.update(cipherText, 'base64', 'utf8') + decipher.final('utf8')
     try {
       return JSON.parse(plainText)
-    } catch (e) {
+    } catch (_e) {
       throw new Error('error decrypting token')
     }
   }

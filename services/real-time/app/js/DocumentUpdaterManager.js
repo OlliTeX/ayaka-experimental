@@ -57,7 +57,7 @@ async function getDocument(projectId, docId, fromVersion) {
       let parsedErrBody = null
       try {
         parsedErrBody = JSON.parse(body)
-      } catch (error) {
+      } catch (_error) {
         // ignore parse error
       }
       if (response.status === 422 && parsedErrBody?.firstVersionInRedis) {

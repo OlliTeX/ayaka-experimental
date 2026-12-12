@@ -293,7 +293,7 @@ class HashFileTracker {
     try {
       const blob = await fs.promises.readFile(statePath)
       state = JSON.parse(blob)
-    } catch (e) {}
+    } catch (_e) { /* empty */}
     return new HashFileTracker(contentDir, state)
   }
 
@@ -337,7 +337,7 @@ class HashFileTracker {
     } catch (err) {
       try {
         await fs.promises.unlink(atomicWrite)
-      } catch (e) {}
+      } catch (_e) { /* empty */}
       throw err
     }
     try {
@@ -345,7 +345,7 @@ class HashFileTracker {
     } catch (err) {
       try {
         await fs.promises.unlink(atomicWrite)
-      } catch (e) {}
+      } catch (_e) { /* empty */}
       throw err
     }
   }

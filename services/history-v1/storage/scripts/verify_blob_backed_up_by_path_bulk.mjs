@@ -102,7 +102,7 @@ process.on('SIGINT', () => {
 async function checkPath(historyId, path, hash) {
   try {
     assert.mongoId(historyId)
-  } catch (error) {
+  } catch (_error) {
     throw InvalidHistoryIdError('invalid history id', { historyId })
   }
   if (notInMongoProjectIds.has(historyId)) {

@@ -1013,7 +1013,7 @@ const _ProjectController = {
             project.owner_ref,
             ['use-ai']
           )
-        } catch (err) {
+        } catch (_err) {
           // still allow users to access project if we cant get their permissions, but disable AI feature
           aiFeaturesAllowedForUser = false
           aiFeaturesAllowedForProject = false
@@ -1308,7 +1308,7 @@ const _ProjectController = {
             path: 'load-editor',
             status: 'success',
           })
-        } catch (err) {
+        } catch (_err) {
           // keep a record to prevent unneceary retries and leave
           // the original features unmodified if the refresh failed
           req.session.feature_refresh_failed = {

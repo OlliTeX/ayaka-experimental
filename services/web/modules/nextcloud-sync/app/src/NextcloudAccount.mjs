@@ -1,4 +1,4 @@
-import Settings from '@overleaf/settings'
+import _Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import { encryptor, store } from './NextcloudStore.mjs'
 import { accountId, revoke } from './NextcloudAuth.mjs'

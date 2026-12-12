@@ -1,7 +1,7 @@
 import Settings from '@overleaf/settings'
 import {
   allowedServers,
-  isGrantedServer,
+  _isGrantedServer,
   serverNames,
   serverUrl,
   syncIntervalMs,

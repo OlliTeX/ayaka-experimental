@@ -16,7 +16,7 @@ import * as RedisManager from '../app/js/RedisManager.js'
 import * as SyncManager from '../app/js/SyncManager.js'
 import * as UpdatesProcessor from '../app/js/UpdatesProcessor.js'
 import { NeedFullProjectStructureResyncError } from '../app/js/Errors.js'
-import * as ErrorRecorder from '../app/js/ErrorRecorder.js'
+import * as _ErrorRecorder from '../app/js/ErrorRecorder.js'
 
 // Silence warning.
 Events.setMaxListeners(20)

@@ -290,7 +290,7 @@ async function mkdirp(projectId, path, userId, options = {}) {
         })
       lastFolder = foundFolder
       lastFolder.parentFolder_id = parentFolder._id
-    } catch (err) {
+    } catch (_err) {
       // Folder couldn't be found. Create it.
       const parentFolderId = lastFolder && lastFolder._id
       const { folder: newFolder, parentFolderId: newParentFolderId } =

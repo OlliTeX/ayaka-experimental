@@ -49,7 +49,7 @@ export function LabsExperimentWidget({
       const enablePath = `/labs/participate/experiments/${experimentName}/opt-in`
       await postJSON(enablePath)
       setOptedIn(true)
-    } catch (err) {
+    } catch (_err) {
       setErrorMessage(experimentsErrorMessage)
     }
   }, [experimentName, setErrorMessage, experimentsErrorMessage, setOptedIn])
@@ -59,7 +59,7 @@ export function LabsExperimentWidget({
       const disablePath = `/labs/participate/experiments/${experimentName}/opt-out`
       await postJSON(disablePath)
       setOptedIn(false)
-    } catch (err) {
+    } catch (_err) {
       setErrorMessage(experimentsErrorMessage)
     }
   }, [experimentName, setErrorMessage, experimentsErrorMessage, setOptedIn])

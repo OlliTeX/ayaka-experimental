@@ -85,7 +85,7 @@ async function pipeUrlToFile(url, fallbackURL, filePath) {
   } catch (err) {
     try {
       await fs.promises.unlink(atomicWrite)
-    } catch (e) {}
+    } catch (_e) { /* empty */}
     throw err
   }
 }

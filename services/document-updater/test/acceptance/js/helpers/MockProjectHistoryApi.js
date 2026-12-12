@@ -26,7 +26,7 @@ module.exports = MockProjectHistoryApi = {
         try {
           await this.flushProject(params.project_id)
           return res.sendStatus(204)
-        } catch (error) {
+        } catch (_error) {
           return res.sendStatus(500)
         }
       })

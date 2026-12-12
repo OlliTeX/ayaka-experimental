@@ -935,7 +935,7 @@ async function extendTrial(req, res) {
       req.session,
       'subscription-trial-extended'
     )
-  } catch (error) {
+  } catch (_error) {
     return res.sendStatus(500)
   }
   res.sendStatus(200)

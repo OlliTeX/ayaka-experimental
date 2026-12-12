@@ -92,7 +92,7 @@ module.exports = MockWebApi = {
       } else {
         return res.sendStatus(404)
       }
-    } catch (error) {
+    } catch (_error) {
       return res.sendStatus(500)
     }
   },
@@ -113,7 +113,7 @@ module.exports = MockWebApi = {
         return res.sendStatus(404)
       }
       return res.json({ rev: '123' })
-    } catch (error) {
+    } catch (_error) {
       return res.sendStatus(500)
     }
   },

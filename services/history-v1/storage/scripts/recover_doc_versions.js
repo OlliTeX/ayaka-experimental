@@ -97,7 +97,7 @@ async function did502RecoveryRun() {
     try {
       await fsPromises.stat(file)
       return true
-    } catch (err) {
+    } catch (_err) {
       // file doesn't exist. continue
     }
   }
@@ -108,7 +108,7 @@ async function delete502RecoveryFiles() {
   for (const file of RECOVERY_FILES_502) {
     try {
       await fsPromises.rename(file, file.replace('.log', '-5.0.2.log'))
-    } catch (err) {
+    } catch (_err) {
       // file doesn't exist. continue
     }
   }

@@ -377,7 +377,7 @@ describe('SyncManager', function () {
       it('does not attempt a resync', async function () {
         try {
           await this.SyncManager.promises.startResync(this.projectId)
-        } catch (e) {
+        } catch (_e) {
           // expected
         }
         expect(this.WebApiManager.promises.requestResync.called).to.be.false
