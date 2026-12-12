@@ -119,6 +119,32 @@ without the plugin — that brought nextcloud-sync to 49/49. `chai-as-promised`
 was upgraded 7.1.1 → ^8.0.2 (7.1.2 peer-requires chai <6; the workspace runs
 chai 6.2.2; 8.0.2 peer-requires <7 and keeps all `.rejected`-style suites green).
 
+### Side-project test assets (/data_1/image_mining/the_diff/overleaf) — reuse map (2026-12-12)
+
+That workspace is the e2e suite for a DIFFERENT codebase (origin
+OlliTeX/OlliTeX, stack image ollitex/ollitex:main) — its 87 Playwright specs
+are not drop-in for this fork, but:
+
+- `tests/tools/sso-test/` — standard identity servers (soluto/oidc-server-mock
+  for OIDC, boxyhq/mock-saml for SAML, osixia/openldap for LDAP). FINDING: the
+  autoadd-invited handler speaks KEYCLOAK-SPECIFIC admin paths
+  (/realms/{realm}/protocol/openid-connect/token, /admin/realms/{realm}/users),
+  so soluto/oidc-server-mock (and authentik) CANNOT drive it — the feature
+  requires a Keycloak (or Keycloak-compatible admin API) IdP in production.
+  Our keycloak-mock emulates exactly the handler's contract (4/4 green); a
+  real-Keycloak fidelity run is backlog.
+- `tests/tools/oidc-conform/` — OIDC conformance runner (future: validate any
+  provider config).
+- `tests/tools/forgejo/`, `tests/tools/llm-mock/` — future reuse for gitea-sync
+  and the llm module.
+- `tests/e2e/credentials/config.json` — real GitHub/GitLab/Gitea/Forgejo/
+  WebDAV/Dropbox PATs (local, 0600) — for real-service integration tests.
+- Portable spec patterns (fixture contract, real-app-flow seeding, helpers,
+  idempotent stack scripts): shared-feature specs (wakatime-emission,
+  sync-conflict-webdav, byo-llm, complex-edit-typst, bib-editor,
+  ce-idor-matrix) are porting candidates — adaptation required (different
+  codebase's env/feature surface).
+
 ### oidc-autoadd suite (2026-12-12)
 
 `server-ce/test/toolkit/suites/oidc-autoadd/` — user-flow e2e for the
