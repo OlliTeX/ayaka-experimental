@@ -317,3 +317,18 @@ shellcheck_fix:
 	texlive-slim texlive-tlnet-cache texlive-tlnet-cache-2020 texlive-tlnet-cache-2021 texlive-tlnet-cache-2022 texlive-tlnet-cache-2023 texlive-tlnet-cache-2024 texlive-tlnet-cache-2025 texlive-tlnet-cache-2026 \
 	push push-texlive \
 	shellcheck shellcheck_fix
+
+# Quality gates — mirrors the CI code-quality workflow (repo-root ratchet
+# tools). make lint / make typecheck to check; make lint-baseline /
+# make typecheck-baseline to refresh after deliberate improvement.
+lint:
+	node $(MONOREPO_ROOT)/tools/lint-ratchet.mjs
+
+typecheck:
+	node $(MONOREPO_ROOT)/tools/typecheck-ratchet.mjs
+
+lint-baseline:
+	node $(MONOREPO_ROOT)/tools/lint-ratchet.mjs --update
+
+typecheck-baseline:
+	node $(MONOREPO_ROOT)/tools/typecheck-ratchet.mjs --update
