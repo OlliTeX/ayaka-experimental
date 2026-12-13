@@ -12,6 +12,11 @@
 # Locally, INSTANCE=<1-5> on every make call runs up to five deployments at
 # once, each with its own toolkit dir, compose project, containers and port.
 
+# Quality gates — mirrors the CI code-quality workflow (the repo-root ratchet
+# tools, runnable from anywhere): make lint / make typecheck to check,
+# make lint-baseline / make typecheck-baseline to refresh after deliberate
+# improvement.
+
 SHELL := /bin/bash
 
 MONOREPO := $(abspath ../../..)
@@ -127,3 +132,15 @@ clean:
 		rm -rf $(TOOLKIT_DIR); \
 	fi
 	rm -rf cypress/results$(INSTANCE_SUFFIX) cypress/downloads$(INSTANCE_SUFFIX)
+
+lint:
+	cd $(MONOREPO) && node tools/lint-ratchet.mjs
+
+typecheck:
+	cd $(MONOREPO) && node tools/typecheck-ratchet.mjs
+
+lint-baseline:
+	cd $(MONOREPO) && node tools/lint-ratchet.mjs --update
+
+typecheck-baseline:
+	cd $(MONOREPO) && node tools/typecheck-ratchet.mjs --update

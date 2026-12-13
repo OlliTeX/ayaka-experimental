@@ -119,6 +119,28 @@ without the plugin — that brought nextcloud-sync to 49/49. `chai-as-promised`
 was upgraded 7.1.1 → ^8.0.2 (7.1.2 peer-requires chai <6; the workspace runs
 chai 6.2.2; 8.0.2 peer-requires <7 and keeps all `.rejected`-style suites green).
 
+### Known-failing after the #222 merge (80b5c463a6) — follow-up
+
+The merged upstream commit b63aa87472 (PR #222) brings two NEW gitea-sync
+suite tests that fail against our fork's deployed behaviour (both runs
+consistent; CI unaffected — cypress suites are not in the CI unit scope):
+- "rejects the whole pull when one file exceeds the upload limit": expects
+  422 'File too large', receives 200. The merged code HAS the checks
+  (GitMerge downloads via FileWriter.promises.writeStreamToDisk, which
+  enforces Settings.maxUploadSize = MAX_UPLOAD_SIZE MB; the controller maps
+  FileTooLargeError → 422). Hypotheses to test live: the error is wrapped
+  (OError.tag) before the instanceof check, writeStreamToDisk doesn't enforce
+  size on the stream path, or our fork's merge route diverges from upstream's.
+- "skips a file whose name is not allowed and pulls the rest": SafePath.isCleanPath
+  skip present in the merged GitMerge (line ~917) — failing assertion not yet
+  captured; re-run with full output.
+- Also flaky across runs: our PAT test "registers, lists without secrets…"
+  failed in its before-all hook on the second run (passed the first) — timing/
+  rate-limit suspect.
+Debug entry point: `cd server-ce/test/toolkit && make setup SUITE=gitea-sync
+INSTANCE=1 && make test_gitea-sync INSTANCE=1`, then inspect the merge path
+(GitMerge.mjs download loop → FileWriter size enforcement → controller catch).
+
 ### Side-project test assets (/data_1/image_mining/the_diff/overleaf) — reuse map (2026-12-12)
 
 That workspace is the e2e suite for a DIFFERENT codebase (origin
