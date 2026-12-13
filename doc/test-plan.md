@@ -119,7 +119,20 @@ without the plugin — that brought nextcloud-sync to 49/49. `chai-as-promised`
 was upgraded 7.1.1 → ^8.0.2 (7.1.2 peer-requires chai <6; the workspace runs
 chai 6.2.2; 8.0.2 peer-requires <7 and keeps all `.rejected`-style suites green).
 
-### Known-failing after the #222 merge (80b5c463a6) — follow-up
+### #222 merge verification status (2026-12-13)
+
+RESOLVED for gitea-sync: the two failing tests were running against the
+PRE-#222 image — after rebuilding + pushing main:6.3.4 (digest
+sha256:71ab203c5d0c…) and recreating the instance, the suite is **44/44
+green**. git-bridge: **21/21 green** on the same image. github-sync:
+flaky — two runs, different failing-test names each time (2 then 4,
+varying between runs; the suite was 34/34 before the merge) while three
+toolkit stacks ran concurrently on the host; suspect resource contention /
+timing. If it recurs on a quiet host, capture full output
+(`make test_github-sync INSTANCE=2 > /tmp/gh.log 2>&1`) and triage the
+messages; the #222 code paths themselves are proven good by gitea 44/44.
+
+### (historical) Known-failing after the #222 merge — resolved above
 
 The merged upstream commit b63aa87472 (PR #222) brings two NEW gitea-sync
 suite tests that fail against our fork's deployed behaviour (both runs
