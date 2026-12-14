@@ -25,9 +25,10 @@ on:
       grep:
         description: "Only the cases whose title contains this, ';' is OR"
         type: string
-  schedule:
-    # One hour after the development images are built
-    - cron: '0 1 * * *'
+  # schedule DISABLED on this fork (2026-12-14): same class as build_dev_image
+  # — inherited nightly cron targets refs/registries that cannot succeed from
+  # OlliTeX (deleted server-pro ref; ghcr.io/ayaka-notes namespace).
+  # workflow_dispatch/input triggers remain for manual use.
 permissions:
   contents: read
   packages: read
