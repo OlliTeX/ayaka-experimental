@@ -10,8 +10,11 @@
 name: Build Development Image
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 0 * * *'
+  # schedule DISABLED on this fork (2026-12-14): the inherited nightly cron
+  # targets refs/registries that don't exist for OlliTeX (server-pro/main
+  # branches, ghcr.io/ayaka-notes namespace) -> guaranteed red runs.
+  # workflow_dispatch remains for manual use; our image flow is
+  # `make all` + docker push to ollitex/* on Docker Hub.
 
 permissions:
   contents: read
