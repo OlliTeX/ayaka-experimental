@@ -206,6 +206,20 @@ are not drop-in for this fork, but:
 - oidc-conform: assesses an IdP's conformance; useful once a real Keycloak is
   in the loop (see the autoadd finding above).
 
+### E2E Nightly run #1 (2026-12-14) + github-sync flakiness
+
+First scheduled nightly fired (default branch = uni-build-12A-2026 after the
+server-pro deletion) and failed at the Cypress github-sync step — reproduced
+locally against the same image: 27 passing / 5 failing, with the failing
+names varying every run (branch-deleted-hook, keeps-edits-while-pulling,
+merges-both-sides, empty-file-force-push, OAuth-link…). All failures cluster
+in the "syncing a linked project" block = inherent timing flakiness (the sync
+worker races test-side git manipulation); gitea-sync (46/46) and git-bridge
+(21/21) are stable. Mitigation applied: cypress.config.ts `retries: CI ? 1 : 0`
+(one retry on CI; local unchanged). ROOT CAUSE WORK TRACKED AS A TODO: make
+the block deterministic (disable/await the sync worker, or trigger sync via an
+explicit API + completion marker instead of polling timers).
+
 ### oidc-autoadd suite (2026-12-12)
 
 `server-ce/test/toolkit/suites/oidc-autoadd/` — user-flow e2e for the

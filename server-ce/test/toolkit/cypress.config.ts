@@ -14,6 +14,11 @@ const suffix = process.env.INSTANCE ? `-${process.env.INSTANCE}` : ''
 
 export default defineConfig({
   defaultCommandTimeout: 10_000,
+  // Timing flakiness (sync worker racing test-side git manipulation, notably
+  // the github-sync 'syncing a linked project' block) gets ONE retry on CI so
+  // the nightly signals real regressions; local runs keep retries=0 so failures
+  // surface immediately. A real regression fails both attempts and stays red.
+  retries: process.env.CI ? 1 : 0,
   fixturesFolder: false,
   video: false,
   screenshotsFolder: `cypress/results${suffix}`,
