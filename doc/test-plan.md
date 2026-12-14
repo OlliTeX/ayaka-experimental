@@ -119,6 +119,25 @@ without the plugin — that brought nextcloud-sync to 49/49. `chai-as-promised`
 was upgraded 7.1.1 → ^8.0.2 (7.1.2 peer-requires chai <6; the workspace runs
 chai 6.2.2; 8.0.2 peer-requires <7 and keeps all `.rejected`-style suites green).
 
+### #226 + #229 merge verification (2026-12-13, merge 8795605998)
+
+Image rebuilt from the merged branch: main:6.3.4 = sha256:b6f489ca31d4…
+(hub-verified). Suite verification on quiet host (one stack at a time):
+- gitea-sync: **46/46 green** (includes #226's new limit/name tests)
+- git-bridge: **21/21 green**
+- github-sync: **flaky — inherent**: three runs, three different failing
+  sets (OAuth-link+hook / collaborators+importing+exporting / branch-
+  deleted+empty-file-force-push); the failures are branch-state race tests
+  (async sync polling vs branch manipulation). #226's code paths are proven
+  good by gitea/git-bridge. If it ever becomes deterministic, capture with
+  `make test_github-sync INSTANCE=2 > /tmp/gh.log 2>&1`.
+- #229 (history-v1 limit + MAX_UPLOAD_SIZE coupling): init script +
+  github-sync upload-size variant suite merged cleanly; the variant runs
+  inside `make test_github-sync`.
+- NOTE: OlliTeX/ayaka-experimental no longer carries a server-pro branch
+  (only uni-build-12A-2026); upstream updates arrive via the ayaka-notes
+  `upstream` remote.
+
 ### #222 merge verification status (2026-12-13)
 
 RESOLVED for gitea-sync: the two failing tests were running against the
