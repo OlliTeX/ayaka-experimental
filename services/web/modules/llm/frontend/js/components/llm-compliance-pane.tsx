@@ -560,14 +560,17 @@ function LLMCompliancePane() {
                 (owner request 2026-08-26): the model picker is gone — File →
                 "Select LLM Model" is the sole selection entry point. */}
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 6, alignItems: 'center' }}>
+                {/* overleaf-lab (owner request 2026-12-15): the rail is narrow —
+                    give the rubric select its own full-width line instead of
+                    squeezing it between the run button and the history button. */}
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                     <select
                         className="form-select"
                         value={selectedRubricId}
                         onChange={e => setSelectedRubricId(e.target.value)}
                         disabled={isActive}
                         aria-label={t('review_rubric', 'Review rubric')}
-                        style={{ flex: 1, minWidth: 0 }}
+                        style={{ flex: '1 1 100%', minWidth: 0 }}
                     >
                         {rubrics.map(rubric => (
                             <option key={rubric.id} value={rubric.id}>
