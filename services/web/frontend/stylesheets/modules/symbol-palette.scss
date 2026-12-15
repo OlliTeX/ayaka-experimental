@@ -372,6 +372,13 @@
   gap: var(--spacing-04);
   height: 100%;
   padding: var(--spacing-04);
+  // Container-driven stacking (owner report 2026-12-15): in a narrow rail
+  // the results strip (min-width 120px) plus the canvas panel cannot share a
+  // row, and the canvas collapsed to ~2px (clip-box squeeze). Wrapping lets
+  // the two stack when the rail is narrow and sit side-by-side when wide —
+  // keyed to the CONTAINER, not the viewport (the fc5551f961 media query
+  // never fires when the window is wide but the rail is narrow).
+  flex-wrap: wrap;
 }
 
 // left column: recognised-results grid, scrolls independently
