@@ -405,6 +405,15 @@
 }
 
 .symbol-palette-draw-canvas-panel {
+  // The rail panel carries contain:layout paint, which clips painting AND
+  // hit-testing to its box. This panel's flex basis resolves from the
+  // canvas's intrinsic 400px width attribute (and aspect-ratio:1 with
+  // height:100%), so in a narrow rail it overflowed the clip box and the
+  // clipped part of the canvas fell through to the editor underneath
+  // (elementFromPoint flipped exactly at the panel's clip edge — agent
+  // forensics 2026-12-15). Constrain it to the rail box.
+  max-width: 100%;
+  min-width: 0;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -414,6 +423,8 @@
 }
 
 .symbol-palette-draw-canvas {
+  // never exceed the clipped rail box (see canvas-panel note above)
+  max-width: 100%;
   // Stack above the editor layers (cm-gutter/cm-content): without an explicit
   // positioning context the canvas can end up beneath the CodeMirror layers,
   // which intercept real pointer input and make draw mode unusable (user
