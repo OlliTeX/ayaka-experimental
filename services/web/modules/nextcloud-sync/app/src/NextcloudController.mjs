@@ -14,12 +14,12 @@ import { access } from './ProjectAccess.mjs'
 import { store } from './NextcloudStore.mjs'
 import { link, unlink } from './NextcloudAccount.mjs'
 import EditorRealTimeController from '../../../../app/src/Features/Editor/EditorRealTimeController.mjs'
-import { isAllowedAccount, warningStates } from '@overleaf/nextcloud-sync/protocol'
+import { warningStates } from '@overleaf/nextcloud-sync/protocol'
 
 const { servers, serverNames, grantedServers = [] } = Settings.nextcloudSync
 // Servers an account may legitimately be linked to: the configured ones plus
 // the allow-listed gateway child instances (overleaf-cep#282).
-const knownServers = [...servers, ...grantedServers]
+const knownServers = [...servers, ...(grantedServers ?? [])]
 const projectParams = z.object({ project_id: zz.objectId() })
 const projectSchema = z.object({ params: projectParams })
 const statusChangedSchema = z.object({
