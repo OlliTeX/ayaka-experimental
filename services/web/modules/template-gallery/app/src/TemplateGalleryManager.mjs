@@ -54,13 +54,21 @@ async function createTemplateFromProject({ projectId, userId, templateSource }) 
   validateTemplateInput(templateSource)
   let template = await Template.findOne({ name: templateSource.name }).exec()
 
-  if (template && !templateSource.override) {
+  // Authorization fix (port of yu-i-i/overleaf-cep ext-ce b6d3ac3ba2):
+  // the old gate (`template && !override`) let ANY caller overwrite an
+  // existing template merely by sending a truthy override flag — the
+  // canOverride result was computed but discarded on that path. Now an
+  // existing template is only overwritten when the user may override it
+  // AND override === true is explicitly requested.
+  if (template) {
     const { canOverride, templateOwnerName } = await canUserOverrideTemplate(template, userId)
 
-    return {
-      conflict: true,
-      canOverride,
-      templateOwnerName
+    if (!canOverride || templateSource.override !== true) {
+      return {
+        conflict: true,
+        canOverride,
+        templateOwnerName
+      }
     }
   }
 
