@@ -486,6 +486,28 @@ function BibEditorPanel() {
     selectEntry(next)
   }, [previewIndex, entries, selection, flushCurrentForm, selectEntry])
 
+  // Live flush (owner request 2026-12-15): OQ-7 flushed only on leave, so
+  // mask edits to EXISTING entries were invisible to the entry list and to
+  // Ctrl+S until the form was closed ("only leaving the bib file and coming
+  // back seems to work"). A debounced live flush keeps the list and the save
+  // path current ~0.5s after typing stops. NEW-entry forms stay
+  // flush-on-leave/Check by design — a live flush would materialize
+  // half-typed citation keys.
+  const liveFlushTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const scheduleLiveFlush = useCallback(() => {
+    if (liveFlushTimer.current) clearTimeout(liveFlushTimer.current)
+    liveFlushTimer.current = setTimeout(() => {
+      liveFlushTimer.current = null
+      flushCurrentForm()
+    }, 500)
+  }, [flushCurrentForm])
+  useEffect(
+    () => () => {
+      if (liveFlushTimer.current) clearTimeout(liveFlushTimer.current)
+    },
+    []
+  )
+
   const handleFormChange = useCallback(
     (entry: BibEntry, originalId: string | null) => {
       // W1: remember the type chosen on a new-entry form (the preset).
@@ -503,8 +525,11 @@ function BibEditorPanel() {
         kind: originalId === null ? 'new' : 'existing',
         originalId,
       }
+      // Existing-entry edits go live (debounced); new-entry forms keep
+      // flush-on-leave semantics (materialization happens on Check).
+      if (originalId !== null) scheduleLiveFlush()
     },
-    [updateNewEntryTypePreset]
+    [updateNewEntryTypePreset, scheduleLiveFlush]
   )
 
   const handleChecked = useCallback(
