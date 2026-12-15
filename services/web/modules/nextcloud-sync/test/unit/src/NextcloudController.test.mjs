@@ -1,5 +1,4 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import Settings from '@overleaf/settings'
 
 const { account, beginLogin, finishLogin, link, emitToRoom } = vi.hoisted(() => ({
   account: vi.fn(), beginLogin: vi.fn(), finishLogin: vi.fn(), link: vi.fn(),
@@ -41,7 +40,6 @@ const gateway = 'https://gateway.example.org'
 const child = 'https://child.example.org'
 const userId = '507f1f77bcf86cd799439011'
 const credentials = { loginName: 'alice', appPassword: 'password' }
-const linkedAccount = { server: child, loginServer: gateway, linkId: 'link', authError: true, uid: 'alice' }
 const fail = err => { throw err }
 
 function response() {
@@ -70,11 +68,6 @@ async function start(server) {
   return { session, res }
 }
 
-async function poll(session) {
-  const res = response()
-  await controller.poll({ body: { id: session.nextcloudFlow.id }, session }, res, fail)
-  return res
-}
 
 it('does not allow initiating login on a granted-only server', async () => {
   const { res } = await start(child)
