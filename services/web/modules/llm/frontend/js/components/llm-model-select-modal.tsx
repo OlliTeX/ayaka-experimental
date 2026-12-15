@@ -104,7 +104,7 @@ const LLMModelSelectModal = React.memo(function LLMModelSelectModal({
                                         <tr key={o.key} data-task={o.key}>
                                             <td>{o.label}</td>
                                             <td>
-                                                <code>{model || t('llm_not_set', 'not set')}</code>
+                                                <code>{rowModel?.label || model || t('llm_not_set', 'not set')}</code>
                                             </td>
                                             <td>{provider}</td>
                                             <td>
