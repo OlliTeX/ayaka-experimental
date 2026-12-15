@@ -82,6 +82,21 @@ function setCompileFixStatus(entry: LogEntryLike, status: CompileFixStatus): voi
 // Runs (or re-runs) the "suggest fix" model call for one log entry and keeps
 // the per-entry state in sync. `previous` (from "Suggest a different fix")
 // tells the backend which suggestion to avoid.
+// Owner request 2026-12-15: in-flight compile-fix requests are abortable so
+// users can stop a long-running error-analysis call from the waiting state.
+const fixControllers = new Map<string, AbortController>()
+
+export function cancelCompileFix(entry?: LogEntryLike): void {
+    if (!entry) return
+    const key = keyForLogEntry(entry)
+    const controller = fixControllers.get(key)
+    if (controller) {
+        controller.abort()
+        fixControllers.delete(key)
+    }
+    setCompileFixStatus(entry, { status: 'idle' })
+}
+
 export async function requestCompileFix(
     entry: LogEntryLike,
     previous?: { old: string; new: string } | null
@@ -92,6 +107,8 @@ export async function requestCompileFix(
     const current = getCompileFixStatus(entry)
     if (current.status === 'running') return
     setCompileFixStatus(entry, { status: 'running' })
+    const controller = new AbortController()
+    fixControllers.set(keyForLogEntry(entry), controller)
 
     // overleaf-lab: the SHARED "Select LLM Model" choice drives every LLM
     // surface, Error Assist included (empty = deployment default lane).
@@ -111,7 +128,8 @@ export async function requestCompileFix(
     }
 
     try {
-        const data = await postJSON(`/project/${projectId}/llm/compile-fix`, { body })
+        const data = await postJSON(`/project/${projectId}/llm/compile-fix`, { body, signal: controller.signal, swallowAbortError: true })
+        if (controller.signal.aborted) return
         if (data && data.ok) {
             setCompileFixStatus(entry, {
                 status: 'result',
@@ -126,6 +144,7 @@ export async function requestCompileFix(
         }
     }
     catch (err) {
+        if (controller.signal.aborted) return // user cancelled — cancelCompileFix already reset the status
         // fetchJSON raises FetchError with the parsed body on `data` — the
         // server's `message` is the user-facing one; the HTTP status text
         // ("Bad Gateway") is not, so prefer the body, else a generic line.
@@ -136,6 +155,11 @@ export async function requestCompileFix(
             message: serverMessage || 'The request failed — please try again.'
         })
     }
+    finally {
+        if (fixControllers.get(keyForLogEntry(entry)) === controller) {
+            fixControllers.delete(keyForLogEntry(entry))
+        }
+    }
 }
 
 export default {
@@ -143,5 +167,6 @@ export default {
     keyForLogEntry,
     getCompileFixStatus,
     subscribeCompileFix,
-    requestCompileFix
+    requestCompileFix,
+    cancelCompileFix
 }

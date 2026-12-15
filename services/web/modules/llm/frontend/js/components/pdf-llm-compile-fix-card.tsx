@@ -13,7 +13,8 @@ import {
     subscribeCompileFix,
     requestCompileFix,
     LLM_COMPILE_FIX_EVENT,
-    type LogEntryLike
+    type LogEntryLike,
+    cancelCompileFix,
 } from '../utils/llm-compile-fix-store'
 import '../../stylesheets/llm-ui.scss'
 
@@ -268,6 +269,10 @@ function PdfLlmCompileFixCard({ logEntry }: Props) {
             <div className="llm-cfx llm-cfx-running" role="status">
                 <span className="llm-cfx-spinner" aria-hidden="true" />
                 <span>{t('llm_cfx_running', 'Suggesting a fix…')}</span>
+                <button type="button" className="llm-cfx-btn" onClick={() => cancelCompileFix(logEntry)}>
+                    <MaterialIcon type="stop" style={{ fontSize: 16 }} />
+                    {t('llm_cfx_stop', 'Stop')}
+                </button>
             </div>
         )
     }
