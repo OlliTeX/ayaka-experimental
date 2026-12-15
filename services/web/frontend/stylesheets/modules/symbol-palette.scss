@@ -197,6 +197,14 @@
   contain: layout paint;
   height: 100%;
   overflow: hidden;
+  // contain:paint makes this element a stacking context with z-index auto,
+  // so the CodeMirror layers (.cm-editor/.cm-content/.cm-gutter) paint ABOVE
+  // it by DOM order and intercept real pointer input over the draw canvas
+  // (elementFromPoint at canvas centre returned .cm-gutter/.cm-content while
+  // synthetic dispatch still drew). Lift the whole panel above the editor
+  // layers; modals/dialogs keep their much higher z-indices.
+  position: relative;
+  z-index: 2;
 }
 
 .symbol-palette-rail-panel-body {
@@ -386,6 +394,16 @@
 }
 
 // right column: square canvas pinned to the panel height
+.symbol-palette-draw-results {
+  // Owner report 2026-12-15: in a NARROW rail-bar window the recognised-
+  // symbols strip collapsed to zero width and hid the draw results (the
+  // fc5551f961 @media (max-width:700px) rule keys on the VIEWPORT, which
+  // never fires when the window is wide but the rail is narrow — rail width
+  // is container-driven). A minimum width keeps the strip visible; the canvas
+  // panel keeps flexing to the remaining space.
+  min-width: 120px;
+}
+
 .symbol-palette-draw-canvas-panel {
   flex: 0 0 auto;
   display: flex;

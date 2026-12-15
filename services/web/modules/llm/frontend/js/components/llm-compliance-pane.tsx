@@ -592,7 +592,7 @@ function LLMCompliancePane() {
                 </div>
                 {/* overleaf-lab (2026-11): the review-run history (owner request: it was
                     missing) — completed runs persist here, per project. */}
-                <div id="review-run-history-anchor" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <div id="review-run-history-anchor" style={{ position: 'relative', display: 'flex', alignItems: 'center', alignSelf: 'flex-end' }}>
                     <Dropdown show={menuOpen} onHide={() => setMenuOpen(false)} onShow={() => setMenuOpen(true)}>
                         <div style={{ display: 'flex', alignItems: 'center' }}>
                             <OLTooltip id="review-run-history" description={t('review_history', 'Review history')} overlayProps={{ placement: 'bottom' }}>
