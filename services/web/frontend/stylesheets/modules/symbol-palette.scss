@@ -396,6 +396,13 @@
 }
 
 .symbol-palette-draw-canvas {
+  // Stack above the editor layers (cm-gutter/cm-content): without an explicit
+  // positioning context the canvas can end up beneath the CodeMirror layers,
+  // which intercept real pointer input and make draw mode unusable (user
+  // report 2026-12-15; elementFromPoint at canvas centre returned
+  // .cm-gutter.cm-gutter-lint while synthetic dispatch still drew fine).
+  position: relative;
+  z-index: 2;
   flex: 1 1 auto;
   width: 100%;
   min-height: 0;
