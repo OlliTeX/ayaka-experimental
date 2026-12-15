@@ -473,8 +473,11 @@ describe('syncing a linked project', function () {
   }
 
   // Edits reach the history asynchronously; the overview flushes it and
-  // reports whether the project changed since the last sync.
-  function waitForProjectUpdated(attempts = 20) {
+  // reports whether the project changed since the last sync. The budget is
+  // load-dependent (history/version propagation races the sync worker), so
+  // give it 60×500ms = 30s — the 20×500ms budget produced 2-5 varying
+  // failures per CI nightly run (TODO-d258337f).
+  function waitForProjectUpdated(attempts = 60) {
     mergeOverview().then(overview => {
       if (overview.isProjectUpdated) return
       expect(attempts, 'project updated').to.be.greaterThan(0)
@@ -485,7 +488,7 @@ describe('syncing a linked project', function () {
 
   // While a conflict is open the overview has nothing to say; the history
   // shows when an edit to the file arrived instead
-  function waitForHistoryUpdate(path: string, attempts = 20) {
+  function waitForHistoryUpdate(path: string, attempts = 60) {
     cy.request(`/project/${projectId}/updates?min_count=1`).then(
       ({ body }: { body: { updates: { pathnames: string[] }[] } }) => {
         if (body.updates[0]?.pathnames.includes(path)) return
