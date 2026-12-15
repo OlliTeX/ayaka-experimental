@@ -66,6 +66,15 @@ async function main() {
   await upsert({ statKey: 'uptime', bucket, values: [snap.uptimeSeconds] })
   await upsert({ statKey: 'disk_usage', bucket, values: snap.diskUsageBytes })
 
+  // Typst observability (TODO-f5d444a0): number of typst-compiler projects —
+  // projects store their compiler flag (ProjectDetailsHandler projects it), so
+  // a countDocuments keeps the typst footprint visible alongside the system
+  // stats without touching the CLSI (Go) compile path.
+  const typstProjects = await mongoose.connection.db
+    .collection('projects')
+    .countDocuments({ compiler: 'typst' })
+  await upsert({ statKey: 'typst_projects', bucket, values: [typstProjects] })
+
   const [diskRead, diskWrite] = snap.diskIoPerSec
   await upsert({ statKey: 'disk_io', bucket, values: [diskRead, diskWrite] })
 

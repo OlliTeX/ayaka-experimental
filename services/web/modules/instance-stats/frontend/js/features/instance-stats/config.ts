@@ -168,6 +168,16 @@ export const STAT_CONFIG: StatConfig[] = [
     labels: ['Load 1m'],
   },
   {
+    id: 'typst-projects',
+    windowGroup: 'fast',
+    metric: 'typst_projects',
+    tabId: 'project',
+    title: 'Typst projects',
+    transform: passThrough,
+    colors: ['#059669'],
+    labels: ['Typst projects'],
+  },
+  {
     id: 'uptime',
     windowGroup: 'fast',
     metric: 'uptime',

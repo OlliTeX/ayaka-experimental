@@ -31,6 +31,7 @@ export type StatKey =
   | 'cpu_load'
   | 'uptime'
   | 'disk_usage'
+  | 'typst_projects'
   | 'disk_io'
   | 'network_io'
   | 'network_if_top'
