@@ -48,7 +48,12 @@ jobs:
       - name: Cypress github-sync suite (prepare creates the admin user)
         run: cd server-ce/test/toolkit && make test_github-sync INSTANCE=1
       - name: Playwright browsers
-        run: cd server-ce/test && npx playwright install chromium --with-deps
+        # yarn (not npx): npx can resolve a DIFFERENT playwright from the npm
+        # registry and install that version's browser builds, while the test
+        # step runs the workspace-pinned runner (yarn playwright test) which
+        # expects its own build (nightly #3: chromium_headless_shell-1255
+        # missing → all 9 specs failed at browserType.launch).
+        run: cd server-ce/test && yarn playwright install chromium --with-deps
       - name: Playwright E2E specs
         env:
           E2E_BASE_URL: http://127.0.0.1:10180
