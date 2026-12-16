@@ -1,6 +1,6 @@
 {
   "_comment": "eslint ratchet baseline; regenerate with: node tools/lint-ratchet.mjs --update",
-  "total": 347,
+  "total": 346,
   "rules": {
     "preserve-caught-error": 23,
     "no-unused-vars": 46,
@@ -24,7 +24,6 @@
     "no-redeclare": 2,
     "react/jsx-key": 8,
     "jsx-a11y/anchor-has-content": 19,
-    "no-dupe-keys": 1,
     "no-self-assign": 1,
     "no-useless-escape": 4,
     "@overleaf/require-script-runner": 5,

@@ -14,6 +14,16 @@ interface LLMModelSelectModalProps {
     onHide: () => void
 }
 
+// overleaf-lab (2026-12, owner feedback C): reasoning-effort choices —
+// mirrors the workbench composer's effort list; '' = provider default (Off).
+const EFFORT_OPTIONS: Array<{ value: string; label: string }> = [
+    { value: '', label: 'Off' },
+    { value: 'low', label: 'Low' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'high', label: 'High' },
+    { value: 'xhigh', label: 'XHigh' },
+]
+
 const LLMModelSelectModal = React.memo(function LLMModelSelectModal({
     show,
     onHide,
@@ -21,8 +31,12 @@ const LLMModelSelectModal = React.memo(function LLMModelSelectModal({
     const { t } = useTranslation()
     // overleaf-lab (owner request 2026-08-26): the "Deployment default" pseudo
     // option is gone — only concrete models (site + BYO rows) are selectable.
-    const { options, loaded, selected, tasks, apply } = useLLMModelSelection()
+    const { options, loaded, selected, tasks, apply, applyEffort, effortFor } = useLLMModelSelection()
     const [local, setLocal] = useState('')
+    // overleaf-lab (2026-12, owner feedback C): the effort choice follows the
+    // same local-then-commit pattern as the model — seeded on open/task change,
+    // written by "Use this model" so Cancel rolls both back.
+    const [localEffort, setLocalEffort] = useState('')
     // overleaf-lab (2026-11): per-task model selection. '' = shared default
     // (applies to every task); the other keys override ONE surface.
     const TASKS: Array<{ key: string; label: string }> = [
@@ -44,11 +58,15 @@ const LLMModelSelectModal = React.memo(function LLMModelSelectModal({
     // selected yet, preselect the first concrete model (site default) so
     // "Use this model" always picks a real model.
     useEffect(() => {
-        if (show) setLocal(currentForTask)
-    }, [show, task, currentForTask])
+        if (show) {
+            setLocal(currentForTask)
+            setLocalEffort(effortFor(task))
+        }
+    }, [show, task, currentForTask, effortFor])
 
     const save = () => {
         apply(local, task || undefined)
+        applyEffort(localEffort, task || undefined)
         onHide()
     }
 
@@ -190,6 +208,37 @@ const LLMModelSelectModal = React.memo(function LLMModelSelectModal({
                         </div>
                     )}
                 </div>
+                {/* overleaf-lab (2026-12, owner feedback C): the "thinking
+                    level" control — per selected task, committed with the
+                    model by "Use this model". */}
+                <div className="llm-model-task-picker llm-model-effort-picker">
+                    <label htmlFor="llm-effort-select">
+                        {t('llm_effort_label', 'Reasoning effort')}
+                    </label>
+                    <select
+                        id="llm-effort-select"
+                        value={localEffort}
+                        onChange={e => setLocalEffort(e.target.value)}
+                        disabled={!loaded}
+                    >
+                        {EFFORT_OPTIONS.map(o => (
+                            <option key={o.value || 'off'} value={o.value}>
+                                {o.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <p className="llm-model-hint">
+                    {task
+                        ? t(
+                            'llm_effort_hint_task',
+                            'Reasoning effort for the selected task only. Off = the provider default. Lower effort answers faster.',
+                        )
+                        : t(
+                            'llm_effort_hint',
+                            'Reasoning effort for every task. Off = the provider default. Lower effort answers faster; providers that do not support it ignore it.',
+                        )}
+                </p>
             </div>
             <div className="modal-footer">
                 <OLButton variant="secondary" onClick={onHide}>
