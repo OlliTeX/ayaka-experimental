@@ -63,7 +63,7 @@ function results() {
 function openDrawMode() {
   openPalette()
   drawToggle().click()
-  canvas().should('be.visible')
+  canvas().scrollIntoView().should('be.visible')
   cy.findByText('Loading model…', { timeout: 60_000 }).should('not.exist')
   cy.findByText('Recognition unavailable').should('not.exist')
 }
@@ -290,9 +290,9 @@ describe('symbol palette draw mode', function () {
     openPalette()
     drawToggle().should('have.attr', 'aria-pressed', 'false').click()
     drawToggle().should('have.attr', 'aria-pressed', 'true')
-    canvas().should('be.visible')
+    canvas().scrollIntoView().should('be.visible')
     cy.findByText(
-      'Draw a symbol in the box on the right, then choose the matching command from the results shown here.'
+      'Draw a symbol in the box, then choose the matching command from the results shown here.'
     )
     cy.findByRole('button', { name: 'Clear' }).should('be.disabled')
     // The categories do not apply to drawing
@@ -310,7 +310,7 @@ describe('symbol palette draw mode', function () {
   it('leaves draw mode when the search box takes the focus', function () {
     openPalette()
     drawToggle().click()
-    canvas().should('be.visible')
+    canvas().scrollIntoView().should('be.visible')
     cy.findByRole('searchbox', { name: 'Search' }).focus()
     canvas().should('not.exist')
     drawToggle().should('have.attr', 'aria-pressed', 'false')
