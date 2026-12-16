@@ -492,6 +492,13 @@ const SELECTED_MODEL_MAX = 500
 // shared default or the deployment chain).
 const TASK_KEYS = ['chat', 'completion', 'review', 'error', 'vision']
 
+// overleaf-lab (2026-12, owner feedback C): per-task reasoning-effort slots
+// (the "thinking level" control). Mirrors the model slots exactly:
+// llmSelectedEffort is the shared default, llmTaskEfforts.<task> overrides one
+// surface. '' = provider default (thinking off / unset). Whitelisted server-side
+// so a stray client value can never reach a provider request.
+const EFFORT_VALUES = ['', 'low', 'medium', 'high', 'xhigh']
+
 async function readProfile(userId) {
     return User.findOne({ _id: userId }).lean().catch(() => null)
 }
@@ -506,11 +513,32 @@ export async function resolveProfileModelForTask(userId, task) {
     return typeof profile?.llmSelectedModel === 'string' ? profile.llmSelectedModel.trim() : ''
 }
 
+// overleaf-lab (2026-12, owner feedback C): effective reasoning-effort for a
+// task — the per-task override first, then the shared default, then ''
+// (provider default). Mirrors resolveProfileModelForTask.
+export async function resolveProfileEffortForTask(userId, task) {
+    const profile = await readProfile(userId)
+    const taskVal =
+        task && TASK_KEYS.includes(task) ? profile?.llmTaskEfforts?.[task] : undefined
+    if (typeof taskVal === 'string' && EFFORT_VALUES.includes(taskVal)) return taskVal
+    const shared = profile?.llmSelectedEffort
+    return typeof shared === 'string' && EFFORT_VALUES.includes(shared) ? shared : ''
+}
+
 function taskMapOf(userDoc) {
     const out = {}
     const tm = userDoc?.llmTaskModels
     for (const k of TASK_KEYS) {
         out[k] = (tm && typeof tm[k] === 'string') ? tm[k] : ''
+    }
+    return out
+}
+
+function effortMapOf(userDoc) {
+    const out = {}
+    const te = userDoc?.llmTaskEfforts
+    for (const k of TASK_KEYS) {
+        out[k] = (te && typeof te[k] === 'string') ? te[k] : ''
     }
     return out
 }
@@ -565,13 +593,49 @@ async function getSelectedModel(req, res) {
     const userDoc = await readProfile(userId)
     const selected = typeof userDoc?.llmSelectedModel === 'string' ? userDoc.llmSelectedModel : ''
     // overleaf-lab (2026-11): per-task overrides ride along (additive).
-    res.json({ ok: true, selected, tasks: taskMapOf(userDoc) })
+    // overleaf-lab (2026-12, owner feedback C): the effort slots ride along too.
+    res.json({
+        ok: true,
+        selected,
+        tasks: taskMapOf(userDoc),
+        effort: typeof userDoc?.llmSelectedEffort === 'string' ? userDoc.llmSelectedEffort : '',
+        efforts: effortMapOf(userDoc),
+    })
 }
 
 async function saveSelectedModel(req, res) {
     const userId = SessionManager.getLoggedInUserId(req.session)
     if (!userId) {
         return res.status(401).json({ ok: false, error: 'unauthorized', message: 'Login required' })
+    }
+    // overleaf-lab (2026-12, owner feedback C): effort-only saves are valid —
+    // the model path below treats a MISSING `selected` as '' (a reset), so an
+    // effort-only POST must be handled (and answered) before it.
+    if (req.body?.effort !== undefined) {
+        const effort = typeof req.body.effort === 'string' ? req.body.effort.trim() : ''
+        if (!EFFORT_VALUES.includes(effort)) {
+            return res.status(400).json({ ok: false, error: 'bad-request', message: 'Invalid effort value' })
+        }
+        const effortTask = typeof req.body?.task === 'string' ? req.body.task.trim() : ''
+        if (effortTask) {
+            if (!TASK_KEYS.includes(effortTask)) {
+                return res.status(400).json({ ok: false, error: 'bad-request', message: 'Unknown task: ' + effortTask })
+            }
+            await User.updateOne({ _id: userId }, { $set: { ['llmTaskEfforts.' + effortTask]: effort } })
+            return res.json({ ok: true, effort, task: effortTask })
+        }
+        // Saving the shared effort re-anchors every task to it — the same
+        // unambiguous semantics as the model default (stale overrides would
+        // otherwise keep silently winning per-task).
+        const effortSet = { llmSelectedEffort: effort }
+        for (const k of TASK_KEYS) {
+            effortSet['llmTaskEfforts.' + k] = ''
+        }
+        await User.updateOne({ _id: userId }, { $set: effortSet })
+        return res.json({ ok: true, effort, clearedTasks: TASK_KEYS.slice() })
+    }
+    if (typeof req.body?.selected !== 'string') {
+        return res.status(400).json({ ok: false, error: 'bad-request', message: 'Nothing to save' })
     }
     const value = typeof req.body?.selected === 'string' ? req.body.selected.trim() : ''
     if (value.length > SELECTED_MODEL_MAX) {
