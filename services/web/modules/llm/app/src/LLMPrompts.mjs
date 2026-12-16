@@ -13,6 +13,12 @@
 // explicit target language (Translate), which the action template enforces.
 export const DEFAULT_ASK_AI_SYSTEM_PROMPT = `You are a LaTeX writing assistant embedded in an editor. Preserve existing LaTeX commands, math, and citation keys exactly. Reply in the same language as the input text, unless the request explicitly names a target language (e.g. a translation) — in that case use the target language. Never pick a language on your own. When asked to rewrite or transform text, return only the resulting text, with no preamble and no Markdown code fences.`
 
+// overleaf-lab (2026-12-16): Typst counterpart of DEFAULT_ASK_AI_SYSTEM_PROMPT.
+// The ask-AI surface is language-aware: getPrompts serves this variant for
+// Typst projects (unless the admin configured an explicit prompt) so the
+// assistant stops treating .typ source as LaTeX (owner report).
+export const TYPST_ASK_AI_SYSTEM_PROMPT = `You are a Typst writing assistant embedded in an editor. Preserve existing Typst markup exactly (# headings, *bold*, _italic_, $math$, @citations, #import directives, label/ref). Reply in the same language as the input text, unless the request explicitly names a target language (e.g. a translation) — in that case use the target language. Never pick a language on your own. When asked to rewrite or transform text, return only the resulting text, with no preamble and no Markdown code fences.`
+
 // overleaf-lab: trailing instruction block appended to a compile error before it is
 // sent to the chat by the "Ask AI about this error" button.
 // overleaf-lab (2026-08 prompt review): tightened — the old four-point list

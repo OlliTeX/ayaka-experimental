@@ -20,6 +20,8 @@ import { expressify } from '@overleaf/promise-utils'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import Settings from '@overleaf/settings'
 import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
+import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
+import { TYPST_ASK_AI_SYSTEM_PROMPT } from './LLMPrompts.mjs'
 import { getSystemPrompt, getAdminLLMSettings, getLLMFeatureFlags, getLLMPrompts, readAdminSettings } from './LLMAdminController.mjs'
 import { decryptSecret } from './LLMCrypto.mjs'
 import { chatText, chatObject, normalizeProviderSpec, detectProviderType, assertNonEmpty } from './LLMClient.mjs'
@@ -605,8 +607,20 @@ async function getSourceContext(req, res) {
 
 async function getPrompts(req, res) {
     const prompts = await getLLMPrompts()
+    // overleaf-lab (2026-12-16): language-aware ask-AI prompt — Typst projects
+    // get the Typst variant unless the admin configured an explicit prompt
+    // (owner report: the AI assistant assumed LaTeX while editing .typ).
+    let askAiSystemPrompt = prompts.askAiSystemPrompt
+    try {
+        const project = await ProjectGetter.promises.getProject(req.params.Project_id, { compiler: 1 })
+        if (project?.compiler === 'typst' && !readAdminSettings().askAiSystemPrompt) {
+            askAiSystemPrompt = TYPST_ASK_AI_SYSTEM_PROMPT
+        }
+    } catch (err) {
+        logger.warn({ err, projectId: req.params.Project_id }, '[LLM] getPrompts: compiler lookup failed')
+    }
     res.json({
-        askAiSystemPrompt: prompts.askAiSystemPrompt,
+        askAiSystemPrompt,
         errorPrompt: prompts.errorPrompt,
         askAiActionPrompts: prompts.askAiActionPrompts
     })
