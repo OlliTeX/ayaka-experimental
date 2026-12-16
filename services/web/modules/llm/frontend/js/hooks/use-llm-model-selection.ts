@@ -31,6 +31,8 @@ export type LLMTask = (typeof LLM_TASK_KEYS)[number]
 async function fetchServerSelection(): Promise<{
     selected: string
     tasks: Record<string, string>
+    sharedEffort: string
+    efforts: Record<string, string>
 }> {
     try {
         const data: any = await getJSON('/user/llm/selected-model')
@@ -39,10 +41,18 @@ async function fetchServerSelection(): Promise<{
         for (const k of LLM_TASK_KEYS) {
             tasks[k] = data?.tasks && typeof data.tasks[k] === 'string' ? data.tasks[k] : ''
         }
-        return { selected: value, tasks }
+        // overleaf-lab (2026-12, owner feedback C): per-task reasoning efforts
+        // ride along with the model selection (same endpoint, additive).
+        const sharedEffort = typeof data?.effort === 'string' ? data.effort : ''
+        const efforts: Record<string, string> = {}
+        for (const k of LLM_TASK_KEYS) {
+            efforts[k] = data?.efforts && typeof data.efforts[k] === 'string' ? data.efforts[k] : ''
+        }
+        return { selected: value, tasks, sharedEffort, efforts }
     }
     catch {
-        return { selected: '', tasks: { chat: '', completion: '', review: '', error: '', vision: '', vision: '' } }
+        const empty: Record<string, string> = { chat: '', completion: '', review: '', error: '', vision: '' }
+        return { selected: '', tasks: { ...empty }, sharedEffort: '', efforts: { ...empty } }
     }
 }
 
@@ -54,6 +64,13 @@ export function useLLMModelSelection() {
     // overleaf-lab (2026-11): per-task model overrides ('' = use the shared default).
     const [tasks, setTasks] = useState<Record<string, string>>({
         chat: '', completion: '', review: '', error: '',
+    })
+    // overleaf-lab (2026-12, owner feedback C): the effort slots mirror the
+    // model slots — sharedEffort is the "All tasks (default)" choice, efforts
+    // holds the per-task overrides ('' = provider default).
+    const [sharedEffort, setSharedEffort] = useState('')
+    const [efforts, setEfforts] = useState<Record<string, string>>({
+        chat: '', completion: '', review: '', error: '', vision: '',
     })
 
     useEffect(() => {
@@ -93,6 +110,8 @@ export function useLLMModelSelection() {
                 const serverSel = await fetchServerSelection()
                 if (cancelled) return
                 setTasks(serverSel.tasks)
+                setSharedEffort(serverSel.sharedEffort)
+                setEfforts(serverSel.efforts)
                 const serverValue = serverSel.selected
                 const storedValue = readSelectedModel(projectId)
                 const next =
@@ -172,6 +191,35 @@ export function useLLMModelSelection() {
         [projectId],
     )
 
+    // overleaf-lab (2026-12, owner feedback C): the effort control's write
+    // path — mirrors apply(): a task saves the per-task override; the shared
+    // value re-anchors (clears) every per-task effort server-side.
+    const applyEffort = useCallback(
+        (value: string, task?: string) => {
+            if (task) {
+                void postJSON('/user/llm/selected-model', { body: { effort: value, task } })
+                    .then(() => {
+                        setEfforts(prev => ({ ...prev, [task]: value }))
+                    })
+                    .catch(() => { /* profile write failed */ })
+                return
+            }
+            setSharedEffort(value)
+            void postJSON('/user/llm/selected-model', { body: { effort: value } })
+                .then(() => {
+                    setEfforts({ chat: '', completion: '', review: '', error: '', vision: '' })
+                })
+                .catch(() => { /* profile write failed */ })
+        },
+        [],
+    )
+
+    // Effective effort for a task = its override, or the shared choice.
+    const effortFor = useCallback(
+        (task?: string) => (task && efforts[task] ? efforts[task] : sharedEffort),
+        [efforts, sharedEffort],
+    )
+
     // overleaf-lab (2026-11): effective value for a task = its override, or the
     // shared default when no override (or the default itself) is set.
     const valueFor = useCallback(
@@ -199,5 +247,9 @@ export function useLLMModelSelection() {
         selectedLabel,
         apply,
         valueFor,
+        sharedEffort,
+        efforts,
+        applyEffort,
+        effortFor,
     }
 }
