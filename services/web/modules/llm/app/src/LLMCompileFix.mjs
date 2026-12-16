@@ -77,8 +77,11 @@ export function buildCompileFixMessages({
     hint = '',
     adminPrompt = ''
 }) {
+    const isTypst = /\.typ$/i.test(file)
     const contract = [
-        'You are an expert LaTeX assistant fixing a compile error/warning in an Overleaf project.',
+        isTypst
+            ? 'You are an expert Typst assistant fixing a compile error/warning in an Overleaf project. The document is Typst, NOT LaTeX: never suggest LaTeX constructs (no \\usepackage, no \\def/control-sequence semantics); fix Typst source with Typst syntax.'
+            : 'You are an expert LaTeX assistant fixing a compile error/warning in an Overleaf project.',
         'You receive: the log entry, its file and line, and a numbered window of the actual source lines (" > " marks the failing line).',
         'Return the object described by the schema. Rules:',
         '- Keep the fix MINIMAL: change only what is needed to resolve the entry; never rewrite untouched code, do not add comments or explanations to suggestedNew.',
