@@ -675,7 +675,7 @@
 
 .library-page-main .bibtex-entry-card-row {
   top: 0;
-  height: 80px;
+  height: 112px;
   box-sizing: border-box;
 }
 
@@ -686,7 +686,7 @@
   /* R7 (2026-08-29): stacked key / title / author / year layout */
   align-items: flex-start;
   height: auto;
-  min-height: 80px;
+  min-height: 112px;
   padding: 0.45rem 0.7rem;
 }
 
@@ -699,7 +699,7 @@
    report: "make it the exact same card CSS that you see at /project"). */
 
 .library-page-main .bibtex-entry-card-compact {
-  min-height: 80px;
+  min-height: 112px;
   padding: 0.45rem 0.7rem;
 }
 

@@ -770,7 +770,7 @@
 }
 
 .bib-editor-panel .bibtex-entry-card {
-  min-height: 80px;
+  min-height: 112px;
   cursor: pointer;
   transition: background-color 0.15s ease;
 
