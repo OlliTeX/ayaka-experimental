@@ -1,5 +1,5 @@
 # Nightly E2E: boots the toolkit's github-sync suite instance from the
-# published Docker Hub image, runs one cypress suite (its prepare hook
+# published Docker Hub image, runs two cypress suites (github-sync + symbol-palette) (its prepare hook
 # creates the admin user), then the Playwright specs against the same
 # instance. security-guards.spec.ts is intentionally NOT run here — it
 # requires a hatch-OFF instance (the github-sync suite env has the hatch
@@ -47,6 +47,12 @@ jobs:
           OVERLEAF_IMAGE=ollitex/ayaka-experimental-main:6.3.4
       - name: Cypress github-sync suite (prepare creates the admin user)
         run: cd server-ce/test/toolkit && make test_github-sync INSTANCE=1
+      - name: Cypress symbol-palette suite (runs against the same toolkit instance)
+        # Added 2026-12-17 after the stale-assertion alignment reached 3x local
+        # green (runs 7-9): the suite asserts the deterministic contract only
+        # (Insert-menu opens; stays open on a second click) while the close
+        # behaviour matrix is a product question pending the owner.
+        run: cd server-ce/test/toolkit && make test_symbol-palette INSTANCE=1
       - name: Playwright browsers
         # yarn (not npx): npx can resolve a DIFFERENT playwright from the npm
         # registry and install that version's browser builds, while the test
