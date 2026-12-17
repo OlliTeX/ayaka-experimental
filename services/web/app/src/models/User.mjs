@@ -313,6 +313,14 @@ export const UserSchema = new Schema(
     llmProviders: Schema.Types.Mixed,
     llmComplianceRubrics: Schema.Types.Mixed,
     llmSelectedModel: { type: String },
+    // overleaf-lab (2026-12, owner feedback C): reasoning-effort slots — the
+    // shared default + per-task overrides. Same strict-mode trap as llmTaskModels
+    // below: undeclared $set paths are silently dropped, so the effort writes
+    // returned HTTP 200 while persisting nothing (agent's mongo probe found
+    // llmTaskEfforts null; modal showed '' after every reload). These two lines
+    // ARE the persistence fix — do not remove them.
+    llmSelectedEffort: { type: String },
+    llmTaskEfforts: Schema.Types.Mixed,
     // overleaf-lab (2026-11): per-task model overrides {chat,completion,review,error}
     // and the per-user inline-completion toggle. Mongoose strict mode silently
     // drops $set fields that are not in the schema — both writes previously
