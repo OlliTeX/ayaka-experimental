@@ -675,7 +675,13 @@
 
 .library-page-main .bibtex-entry-card-row {
   top: 0;
-  height: 112px;
+  /* overleaf-lab (2026-12): the fixed 112px row height clipped the card's
+     year line (card content measures 138-141px: 4 lines + padding); rows tile
+     with zero gap, so the next row's opaque card overpainted the overflowed
+     strip and sliced the year digits mid-glyph. min-height lets the row grow
+     with its content while keeping the 112px rhythm for short cards. */
+  min-height: 112px;
+  height: auto;
   box-sizing: border-box;
 }
 
