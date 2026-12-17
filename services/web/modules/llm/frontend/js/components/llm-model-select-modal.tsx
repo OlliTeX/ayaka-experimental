@@ -125,7 +125,20 @@ const LLMModelSelectModal = React.memo(function LLMModelSelectModal({
                                             <td>
                                                 <code>{rowModel?.label || model || t('llm_not_set', 'not set')}</code>
                                             </td>
-                                            <td>{EFFORT_OPTIONS.find(o => o.value === effortFor(o.key))?.label || t('llm_not_set', 'not set')}</td>
+                                            <td>
+                                                <select
+                                                    className="form-select form-select-sm llm-effort-select"
+                                                    data-task={o.key}
+                                                    value={effortFor(o.key) || ''}
+                                                    onChange={e => applyEffort(e.target.value, o.key)}
+                                                    aria-label={`${o.label} reasoning effort`}
+                                                    style={{ width: 'auto', fontSize: '0.85rem' }}
+                                                >
+                                                    {EFFORT_OPTIONS.map(opt => (
+                                                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                                    ))}
+                                                </select>
+                                            </td>
                                             <td>{provider}</td>
                                             <td>
                                                 {overridden
