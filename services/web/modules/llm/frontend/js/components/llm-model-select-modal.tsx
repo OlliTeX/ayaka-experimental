@@ -107,6 +107,7 @@ const LLMModelSelectModal = React.memo(function LLMModelSelectModal({
                                 <tr>
                                     <th scope="col">{t('llm_task_col', 'Task')}</th>
                                     <th scope="col">{t('llm_model_col', 'Model applied')}</th>
+                                    <th scope="col">{t('llm_effort_col', 'Effort')}</th>
                                     <th scope="col">{t('llm_provider_col', 'Provider')}</th>
                                     <th scope="col">{t('llm_source_col', 'Source')}</th>
                                 </tr>
@@ -124,6 +125,7 @@ const LLMModelSelectModal = React.memo(function LLMModelSelectModal({
                                             <td>
                                                 <code>{rowModel?.label || model || t('llm_not_set', 'not set')}</code>
                                             </td>
+                                            <td>{EFFORT_OPTIONS.find(o => o.value === effortFor(o.key))?.label || t('llm_not_set', 'not set')}</td>
                                             <td>{provider}</td>
                                             <td>
                                                 {overridden
