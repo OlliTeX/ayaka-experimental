@@ -10,7 +10,6 @@ import Settings from '@overleaf/settings'
 import TpdsController from './Features/ThirdPartyDataStore/TpdsController.mjs'
 import UploadsRouter from './Features/Uploads/UploadsRouter.mjs'
 import metrics from '@overleaf/metrics'
-import ReferalController from './Features/Referal/ReferalController.mjs'
 import AuthenticationController from './Features/Authentication/AuthenticationController.mjs'
 import PermissionsController from './Features/Authorization/PermissionsController.mjs'
 import SessionManager from './Features/Authentication/SessionManager.mjs'
@@ -45,7 +44,6 @@ import InactiveProjectController from './Features/InactiveData/InactiveProjectCo
 import ContactRouter from './Features/Contacts/ContactRouter.mjs'
 import ReferencesController from './Features/References/ReferencesController.mjs'
 import AuthorizationMiddleware from './Features/Authorization/AuthorizationMiddleware.mjs'
-import BetaProgramController from './Features/BetaProgram/BetaProgramController.mjs'
 import AnalyticsRouter from './Features/Analytics/AnalyticsRouter.mjs'
 import MetaController from './Features/Metadata/MetaController.mjs'
 import TokenAccessController from './Features/TokenAccess/TokenAccessController.mjs'
@@ -317,13 +315,6 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
 
   await Modules.applyRouter(webRouter, privateApiRouter, publicApiRouter)
 
-  if (Settings.enableSubscriptions) {
-    webRouter.get(
-      '/user/bonus',
-      AuthenticationController.requireLogin(),
-      ReferalController.bonus
-    )
-  }
 
   // .getMessages will generate an empty response for anonymous users.
   webRouter.get('/system/messages', SystemMessageController.getMessages)
@@ -1102,22 +1093,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     ReferencesController.indexAll
   )
 
-  // disable beta program while v2 is in beta
-  webRouter.get(
-    '/beta/participate',
-    AuthenticationController.requireLogin(),
-    BetaProgramController.optInPage
-  )
-  webRouter.post(
-    '/beta/opt-in',
-    AuthenticationController.requireLogin(),
-    BetaProgramController.optIn
-  )
-  webRouter.post(
-    '/beta/opt-out',
-    AuthenticationController.requireLogin(),
-    BetaProgramController.optOut
-  )
+
 
   webRouter.get('/chrome', function (req, res, next) {
     // Match v1 behaviour - this is used for a Chrome web app

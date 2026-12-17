@@ -9,7 +9,6 @@ import querystring from 'node:querystring'
 import Settings from '@overleaf/settings'
 import basicAuth from 'basic-auth'
 import tsscmp from 'tsscmp'
-import UserHandler from '../User/UserHandler.mjs'
 import UserSessionsManager from '../User/UserSessionsManager.mjs'
 import Analytics from '../Analytics/AnalyticsManager.mjs'
 import passport from 'passport'
@@ -709,9 +708,6 @@ function _afterLoginSessionSetup(req, user, callback) {
 const _afterLoginSessionSetupAsync = promisify(_afterLoginSessionSetup)
 
 function _loginAsyncHandlers(req, user, anonymousAnalyticsId, isNewUser) {
-  UserHandler.promises.populateTeamInvites(user).catch(err => {
-    logger.warn({ err }, 'error setting up login data')
-  })
   SplitTestHandler.promises.userMaintenanceOnLogin(user).catch(err => {
     const userId = user._id
     logger.warn({ err, userId }, 'error cleaning up split-tests on login')
