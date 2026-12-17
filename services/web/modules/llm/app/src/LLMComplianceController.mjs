@@ -859,11 +859,25 @@ async function performReview(job) {
         docs.push({ path: docPath, text })
     }
 
-    // overleaf-lab: put the main file (the one containing \documentclass) first,
-    // then the remaining docs sorted by path for a stable order.
+    // overleaf-lab (2026-12, type-awareness): single source of truth for the
+    // document type = the project compiler setting (the same lookup the scan-hint
+    // gate below uses, hoisted here so the main-file rule can use it).
+    const compilerProject = await ProjectGetter.promises
+        .getProject(projectId, { compiler: 1 })
+        .catch(() => null)
+    const isTypst = compilerProject?.compiler === 'typst'
+
+    // overleaf-lab: put the main file first, then the remaining docs sorted by
+    // path for a stable order. LaTeX main = the doc containing \documentclass;
+    // Typst main = the root-resource convention (clsi-typst RequestParser
+    // defaults rootResourcePath to 'main.typ' — the compiled entry point).
     docs.sort((a, b) => {
-        const aMain = a.text.includes('\\documentclass')
-        const bMain = b.text.includes('\\documentclass')
+        const aMain = isTypst
+            ? (a.path === 'main.typ' || a.path.endsWith('/main.typ'))
+            : a.text.includes('\\documentclass')
+        const bMain = isTypst
+            ? (b.path === 'main.typ' || b.path.endsWith('/main.typ'))
+            : b.text.includes('\\documentclass')
         if (aMain && !bMain) {
             return -1
         }
@@ -889,10 +903,7 @@ async function performReview(job) {
     // and false "missing" signals. Gate them off — single source of truth for
     // document type: the project compiler setting (same lookup getPrompts uses).
     // A Typst rule set (real scan patterns for Typst) is the future counterpart.
-    const compilerProject = await ProjectGetter.promises
-        .getProject(projectId, { compiler: 1 })
-        .catch(() => null)
-    const scanHints = compilerProject?.compiler === 'typst'
+    const scanHints = isTypst
         ? ''
         : buildScanHints(strippedDocs, parseScanPatterns(rubric.scanPatterns))
     // overleaf-lab (2026-12, P4): server-side evidence field for the Typst-vs-
