@@ -895,6 +895,14 @@ async function performReview(job) {
     const scanHints = compilerProject?.compiler === 'typst'
         ? ''
         : buildScanHints(strippedDocs, parseScanPatterns(rubric.scanPatterns))
+    // overleaf-lab (2026-12, P4): server-side evidence field for the Typst-vs-
+    // LaTeX scan-hint gating — grep web.log for '[LLM] compliance scan-hints'
+    // to confirm the gate fires per project compiler (scanHintChars 0 for typst,
+    // >0 for latex/other). Verified end-to-end by the texpreview agent 2026-12.
+    logger.info(
+        { projectId, compiler: compilerProject?.compiler, scanHintChars: scanHints.length },
+        '[LLM] compliance scan-hints gated by project compiler',
+    )
 
     if (!assembled.trim()) {
         return {
