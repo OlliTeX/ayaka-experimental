@@ -289,13 +289,13 @@ const VERIFY_MAX_FINDINGS = 8
 // find violations; the verifier's job is to REFUTE them, because a false "missing"
 // sends the author hunting for problems that do not exist (observed in practice: a
 // quantity flagged as uncited that had its \cite right next to it).
-const VERIFY_SYSTEM_PROMPT = `You are adversarially double-checking ONE finding produced by a compliance review of a LaTeX document. The finding either claims a guideline requirement is violated (status "missing" or "partial"), or claims compliance ("ok") but with evidence that a mechanical search flagged as suspect. Your job is to test whether the finding HOLDS UP: a false violation wastes the author's time, and a verdict propped up by fabricated evidence must not survive either.
+const VERIFY_SYSTEM_PROMPT = `You are adversarially double-checking ONE finding produced by a compliance review of a document. The finding either claims a guideline requirement is violated (status "missing" or "partial"), or claims compliance ("ok") but with evidence that a mechanical search flagged as suspect. Your job is to test whether the finding HOLDS UP: a false violation wastes the author's time, and a verdict propped up by fabricated evidence must not survive either.
 
 You receive the DOCUMENT (files marked by "% ===== FILE: <path> =====" headers) and the FINDING as JSON, possibly followed by a NOTE listing how many of its quotes a mechanical search could not find.
 
 For EVERY piece of quoted evidence in the finding, check in the DOCUMENT:
 1. Does the quoted text actually appear (verbatim or nearly)?
-2. Does it actually support the verdict in context? For a missing-citation claim, read the full sentence and its neighbours: a \\cite nearby refutes it. For an unsupported-qualitative-claim finding, numbers or a citation in the surrounding text refute it. For an "ok" finding, replace unfounded evidence with REAL evidence from the document, or downgrade the status if you cannot find any.
+2. Does it actually support the verdict in context? For a missing-citation claim, read the full sentence and its neighbours: a citation nearby refutes it. For an unsupported-qualitative-claim finding, numbers or a citation in the surrounding text refute it. For an "ok" finding, replace unfounded evidence with REAL evidence from the document, or downgrade the status if you cannot find any.
 
 Then return ONE corrected item: keep only the claims that survive your check and drop the refuted ones from the evidence. If nothing of a violation survives, set status "ok" and let the evidence say the original finding did not hold up. If only part survives, choose "partial" or "missing" accordingly. Keep the evidence under about 500 characters. Use the same language as the finding.
 
@@ -350,7 +350,7 @@ function buildScanHints(strippedDocs, customPatterns = []) {
               }, judge each in context): ${hits.join(' | ')}`
 
     const lines = [
-        'SCAN HINTS (computed mechanically from the LaTeX source; exhaustive for the listed patterns):',
+        'SCAN HINTS (computed mechanically from the document source; exhaustive for the listed patterns):',
         `- Counts: ${figures} figure environments, ${tables} table environments, ${captions} \\caption, ${equations} equation environments, ${refs} \\ref, ${cites} \\cite, ${listings} code listing environments.`,
     ]
     // overleaf-lab: rubric-defined scans (see parseScanPatterns): exhaustive scan by
@@ -1522,7 +1522,7 @@ async function performReview(job) {
                 {
                     role: 'system',
                     content:
-                        'You summarize the outcome of a compliance review of a LaTeX document against writing guidelines. Given the review items, write a 2 to 4 sentence overall assessment IN THE SAME LANGUAGE as the items, mentioning the main problems found (or that none were found). Return ONLY a JSON object shaped {"summary": "..."}.',
+                        'You summarize the outcome of a compliance review of a document against writing guidelines. Given the review items, write a 2 to 4 sentence overall assessment IN THE SAME LANGUAGE as the items, mentioning the main problems found (or that none were found). Return ONLY a JSON object shaped {"summary": "..."}.',
                 },
                 {
                     role: 'user',

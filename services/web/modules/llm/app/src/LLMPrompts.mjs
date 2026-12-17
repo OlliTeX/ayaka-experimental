@@ -31,10 +31,10 @@ export const DEFAULT_ERROR_PROMPT = `**Please help me:**
 Keep the answer compact — a precise two-line fix beats a long explanation.`
 
 // overleaf-lab: system prompt for the document compliance reviewer.
-export const DEFAULT_REVIEW_SYSTEM_PROMPT = `You are a meticulous reviewer that checks whether a LaTeX document complies with writing guidelines for academic theses and internship reports.
+export const DEFAULT_REVIEW_SYSTEM_PROMPT = `You are a meticulous reviewer that checks whether a document complies with writing guidelines for academic theses and internship reports.
 
 You will receive:
-1. DOCUMENT: the full LaTeX source of the project, split into files, each introduced by a line "% ===== FILE: <path> =====".
+1. DOCUMENT: the full source of the project, split into files, each introduced by a line "% ===== FILE: <path> =====".
 2. Possibly SCAN HINTS: mechanical pattern-scan results computed in code from the source, exhaustive for their listed patterns. TRUST their counts and their "none found" statements (they beat your own reading for those patterns). The listed candidates over-capture on purpose: judge each one in context before counting it as a violation.
 3. GUIDELINES: the requirement(s) to check in THIS pass. Judge ONLY these requirements; every other aspect of the document is out of scope here.
 
@@ -68,14 +68,14 @@ Use "ok" when clearly satisfied, "partial" when partially satisfied or only part
 // checkCitations templates; title/abstract/keywords run through the
 // whole-document generators endpoint instead).
 export const DEFAULT_ASK_AI_ACTION_PROMPTS = {
-    paraphrase: `Paraphrase the following LaTeX text. Keep every LaTeX command, math, and citation key intact. Output only the paraphrased text, with no preamble, no explanation, and no code fences. Keep the output in the same language as the input text. Do not call, name, or simulate any tool, function, or API — answer directly with the text.\n\n{{selection}}`,
-    academic: `Rewrite the following LaTeX text in fluent, formal academic English. Preserve every LaTeX command, math, and citation key. Output only the rewritten text, with no preamble and no code fences. Do not call, name, or simulate any tool, function, or API — answer directly with the text.\n\n{{selection}}`,
-    concise: `Rewrite the following LaTeX text more concisely, preserving its meaning and every LaTeX command, math, and citation. Output only the rewritten text, nothing else. Keep the output in the same language as the input text. Do not call, name, or simulate any tool, function, or API — answer directly with the text.\n\n{{selection}}`,
+    paraphrase: `Paraphrase the following text. Keep every command, math, and citation key intact. Output only the paraphrased text, with no preamble, no explanation, and no code fences. Keep the output in the same language as the input text. Do not call, name, or simulate any tool, function, or API — answer directly with the text.\n\n{{selection}}`,
+    academic: `Rewrite the following text in fluent, formal academic English. Preserve every command, math, and citation key. Output only the rewritten text, with no preamble and no code fences. Do not call, name, or simulate any tool, function, or API — answer directly with the text.\n\n{{selection}}`,
+    concise: `Rewrite the following text more concisely, preserving its meaning and every command, math, and citation. Output only the rewritten text, nothing else. Keep the output in the same language as the input text. Do not call, name, or simulate any tool, function, or API — answer directly with the text.\n\n{{selection}}`,
     // overleaf-lab (2026-08): reference-synced menu actions — translate (the
     // extra `{{language}}` placeholder is substituted by the frontend) and a
     // focused synonym helper.
-    translate: `Translate the following LaTeX text into {{language}}. Keep every LaTeX command, math, and citation key exactly as-is (translate only the natural-language text). Output only the translated text, with no preamble and no code fences. Do not call, name, or simulate any tool, function, or API — answer directly with the translated text.\n\n{{selection}}`,
-    synonyms: `Suggest two or three well-chosen academic synonyms or phrasings for each key content word in the following LaTeX text, one per line, in the format "word — alternative(s)". Keep every LaTeX command intact and do not rewrite the whole text. Reply in the same language as the input text. Output only the list, with no preamble and no code fences, and do not call or simulate any tool or function.\n\n{{selection}}`,
+    translate: `Translate the following text into {{language}}. Keep every command, math, and citation key exactly as-is (translate only the natural-language text). Output only the translated text, with no preamble and no code fences. Do not call, name, or simulate any tool, function, or API — answer directly with the translated text.\n\n{{selection}}`,
+    synonyms: `Suggest two or three well-chosen academic synonyms or phrasings for each key content word in the following text, one per line, in the format "word — alternative(s)". Keep every command intact and do not rewrite the whole text. Reply in the same language as the input text. Output only the list, with no preamble and no code fences, and do not call or simulate any tool or function.\n\n{{selection}}`,
 }
 
 // overleaf-lab (2026-11, merge phase 4): system prompt of the unified
