@@ -46,6 +46,12 @@ jobs:
           make setup SUITE=github-sync INSTANCE=1
           OVERLEAF_IMAGE=ollitex/ayaka-experimental-main:6.3.4
       - name: Cypress github-sync suite (prepare creates the admin user)
+        id: github-sync
+        # continue-on-error: the suite's designed-race flakiness (TODO d258337f)
+        # would otherwise SKIP symbol-palette + playwright (run 50013292838:
+        # github-sync failed → both skipped → no signal). The gate step at the
+        # end of the job restores the red conclusion.
+        continue-on-error: true
         run: cd server-ce/test/toolkit && make test_github-sync INSTANCE=1
       - name: Cypress symbol-palette suite (runs against the same toolkit instance)
         # Added 2026-12-17 after the stale-assertion alignment reached 3x local
@@ -66,7 +72,12 @@ jobs:
           E2E_PROVIDER: github
         run: cd server-ce/test && yarn playwright test smoke git-sync-pat admin-authz editor-ui-pages
       - name: Diagnostics on failure
-        if: failure()
+        if: ${{ failure() || steps.github-sync.outcome == 'failure' }}
         run: |
           docker ps -a || true
           docker logs e2e1-sharelatex 2>&1 | tail -80 || true
+      - name: Gate — fail the run when the github-sync suite failed
+        # continue-on-error hides the step failure from the job conclusion; this
+        # gate restores it so the nightly stays a trustworthy red/green signal.
+        if: ${{ always() && steps.github-sync.outcome == 'failure' }}
+        run: exit 1
