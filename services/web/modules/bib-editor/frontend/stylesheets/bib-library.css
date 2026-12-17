@@ -682,6 +682,8 @@
      with its content while keeping the 112px rhythm for short cards. */
   min-height: 112px;
   height: auto;
+  max-height: none;
+  flex-shrink: 0;
   box-sizing: border-box;
 }
 
