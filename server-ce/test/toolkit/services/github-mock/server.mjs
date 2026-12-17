@@ -35,6 +35,13 @@ function reset() {
     repos: new Map(), // full name -> repo
     denyNextAuthorize: false,
     nextDownloadDelay: 0, // ms
+    // overleaf-lab (2026-12): deterministic-race gate — the next file download
+    // is held indefinitely until the test releases it (hold-next-download /
+    // release-next-download control routes). Unlike the ms-delay this gives specs
+    // controlled ordering by construction instead of wall-clock windows.
+    nextDownloadHold: false,
+    nextDownloadHoldGate: null,
+    nextDownloadHoldResolve: null,
   }
 }
 reset()
@@ -656,6 +663,17 @@ const github = [
         state.nextDownloadDelay = 0
         await new Promise(resolve => setTimeout(resolve, delay))
       }
+      // overleaf-lab (2026-12): deterministic hold gate — consumed one-shot by the
+      // next download; awaits until the test releases it (already-resolved gates
+      // pass through immediately, so release-before-arrival is safe too).
+      if (state.nextDownloadHold) {
+        state.nextDownloadHold = false
+        const gate = state.nextDownloadHoldGate
+        state.nextDownloadHoldGate = null
+        if (gate) {
+          await gate
+        }
+      }
       const ref = url.searchParams.get('ref') || repo.defaultBranch
       const commit = state.commits.has(ref) ? ref : repo.refs.get(ref)
       const blob = commit && treeOf(commit)[path]
@@ -831,6 +849,32 @@ const control = [
     /^\/_mock\/delay-next-download$/,
     ({ res, body }) => {
       state.nextDownloadDelay = body.ms
+      send(res, 204)
+    },
+  ],
+  // overleaf-lab (2026-12): deterministic-race gate. hold-next-download arms an
+  // indefinite hold on the next file download; release-next-download resolves it.
+  // Specs order their races by construction: hold -> trigger the async sync ->
+  // mutate the editor (cypress-deterministic) -> release -> await the sync.
+  [
+    'POST',
+    /^\/_mock\/hold-next-download$/,
+    ({ res }) => {
+      state.nextDownloadHold = true
+      state.nextDownloadHoldGate = new Promise(resolve => {
+        state.nextDownloadHoldResolve = resolve
+      })
+      send(res, 204)
+    },
+  ],
+  [
+    'POST',
+    /^\/_mock\/release-next-download$/,
+    ({ res }) => {
+      if (state.nextDownloadHoldResolve) {
+        state.nextDownloadHoldResolve()
+        state.nextDownloadHoldResolve = null
+      }
       send(res, 204)
     },
   ],

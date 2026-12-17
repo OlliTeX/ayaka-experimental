@@ -659,9 +659,12 @@ describe('syncing a linked project', function () {
   it('keeps edits made in Overleaf while pulling for the next sync', function () {
     commitOnGitHub({ 'chapter.tex': 'Chapter from GitHub' }, 'Chapter on GitHub')
     openProject(projectId)
-    // The pull waits on downloading chapter.tex; the page's own request is
-    // not awaited so that the edit below lands in the middle of it
-    mock('POST', '/delay-next-download', { ms: 8000 })
+    // Deterministic ordering (overleaf-lab 2026-12): the mock server HOLDS the
+    // next file download until the test releases it — the edit below lands
+    // between pull start and pull completion BY CONSTRUCTION, not by a
+    // wall-clock window. The page's own request is not awaited (window
+    // promise), so the hold is what orders it against the edit.
+    mock('POST', '/hold-next-download')
     cy.get('meta[name="ol-csrfToken"]')
       .invoke('attr', 'content')
       .then(csrfToken => {
@@ -683,6 +686,9 @@ describe('syncing a linked project', function () {
       cy.findByText('First line').click()
       cy.findByText('First line').type('{end}\nWritten while pulling')
     })
+    // The edit has landed (cypress-deterministic); NOW let the held download
+    // through — the merge resolves after the edit by construction.
+    mock('POST', '/release-next-download')
     cy.window()
       .then(win => cy.wrap((win as any).pull, { timeout: 30000 }))
       .its('mergeStatus')
