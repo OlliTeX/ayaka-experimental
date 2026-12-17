@@ -3,6 +3,7 @@ import Settings from '@overleaf/settings'
 import { expressify } from '@overleaf/promise-utils'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
+import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
 import { getAdminLLMSettings, getLLMFeatureFlags, getLLMPrompts } from './LLMAdminController.mjs'
 import { getComplianceRubricsForUser } from './LLMSettingsController.mjs' // overleaf-lab (2026-08-27): user-scoped rubrics
 import OError from '@overleaf/o-error'
@@ -882,7 +883,18 @@ async function performReview(job) {
     }))
     const parts = strippedDocs.map(d => `% ===== FILE: ${d.path} =====\n${d.text}`)
     const assembled = parts.join('\n\n')
-    const scanHints = buildScanHints(strippedDocs, parseScanPatterns(rubric.scanPatterns))
+    // overleaf-lab (2026-12, P4 / TODO-04d6b4a5): the mechanical scan patterns
+    // are LaTeX-based (figure/table environments, \caption, \cite, \ref, code
+    // listings); on a Typst-compiler project they yield meaningless zero-counts
+    // and false "missing" signals. Gate them off — single source of truth for
+    // document type: the project compiler setting (same lookup getPrompts uses).
+    // A Typst rule set (real scan patterns for Typst) is the future counterpart.
+    const compilerProject = await ProjectGetter.promises
+        .getProject(projectId, { compiler: 1 })
+        .catch(() => null)
+    const scanHints = compilerProject?.compiler === 'typst'
+        ? ''
+        : buildScanHints(strippedDocs, parseScanPatterns(rubric.scanPatterns))
 
     if (!assembled.trim()) {
         return {
