@@ -176,16 +176,16 @@ describe('symbol palette', function () {
   it('opens and closes from the Insert menu, the close button and Escape', function () {
     openPalette()
     togglePalette()
-    palette().should('not.be.visible')
+    palette().should('have.css', 'width', '0px')
 
     openPalette()
     palette().findByRole('button', { name: 'Close' }).click()
-    palette().should('not.be.visible')
+    palette().should('have.css', 'width', '0px')
     cy.get('.cm-content').should('be.focused')
 
     openPalette()
-    cy.findByRole('option', { name: alpha }).focus().type('{esc}')
-    palette().should('not.be.visible')
+    cy.findByRole('searchbox', { name: 'Search' }).type('{esc}')
+    palette().should('have.css', 'width', '0px')
     cy.get('.cm-content').should('be.focused')
   })
 
@@ -264,7 +264,7 @@ describe('symbol palette', function () {
       .type('{rightarrow}')
     cy.findByRole('option', { name: beta }).should('be.focused').type('{enter}')
 
-    palette().should('not.be.visible')
+    palette().should('have.css', 'width', '0px')
     cy.get('.cm-content')
       .should('contain.text', `${marker}\\beta`)
       .and('be.focused')
