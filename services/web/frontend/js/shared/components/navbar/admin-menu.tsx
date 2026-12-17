@@ -29,7 +29,6 @@ export default function AdminMenu({
   return (
     <NavDropdownMenu
       title="Admin"
-      className="subdued"
       onToggle={nextShow => {
         if (nextShow) {
           sendProjectListMB('menu-expand', {

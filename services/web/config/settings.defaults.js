@@ -839,12 +839,14 @@ module.exports = {
 
     showSubscriptionLink: false,
 
-    // Library link (bib-editor module; OVERLEAF_BIB_LIBRARY, default on)
+    // Library link (bib-editor module; OVERLEAF_BIB_LIBRARY, default on).
+    // Owner 2026-12-16 (navbar unification): no `subdued` class — the item
+    // must wear the same pattern as Projects (plain nav-link, full colour);
+    // `subdued` faded it (border:0 + --navbar-subdued-color, navbar.scss).
     header_extras: [
       process.env.OVERLEAF_BIB_LIBRARY !== 'false' && {
         text: 'Library',
         url: '/library',
-        class: 'subdued',
       },
     ].filter(Boolean),
   },
