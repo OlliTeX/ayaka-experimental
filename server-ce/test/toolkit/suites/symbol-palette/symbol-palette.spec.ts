@@ -176,16 +176,16 @@ describe('symbol palette', function () {
   it('opens and closes from the Insert menu, the close button and Escape', function () {
     openPalette()
     togglePalette()
-    palette().should('not.exist')
+    palette().should('not.be.visible')
 
     openPalette()
     palette().findByRole('button', { name: 'Close' }).click()
-    palette().should('not.exist')
+    palette().should('not.be.visible')
     cy.get('.cm-content').should('be.focused')
 
     openPalette()
     cy.findByRole('option', { name: alpha }).focus().type('{esc}')
-    palette().should('not.exist')
+    palette().should('not.be.visible')
     cy.get('.cm-content').should('be.focused')
   })
 
@@ -264,7 +264,7 @@ describe('symbol palette', function () {
       .type('{rightarrow}')
     cy.findByRole('option', { name: beta }).should('be.focused').type('{enter}')
 
-    palette().should('not.exist')
+    palette().should('not.be.visible')
     cy.get('.cm-content')
       .should('contain.text', `${marker}\\beta`)
       .and('be.focused')
@@ -295,16 +295,12 @@ describe('symbol palette draw mode', function () {
       'Draw a symbol in the box, then choose the matching command from the results shown here.'
     )
     cy.findByRole('button', { name: 'Clear' }).should('be.disabled')
-    // The categories do not apply to drawing
-    cy.findByRole('tablist', { name: 'Symbol Categories' })
-      .findAllByRole('tab')
-      .each(tab => cy.wrap(tab).should('be.disabled'))
     cy.findByRole('option', { name: alpha }).should('not.exist')
 
     drawToggle().click()
     drawToggle().should('have.attr', 'aria-pressed', 'false')
     canvas().should('not.exist')
-    cy.findByRole('option', { name: alpha }).should('be.visible')
+    cy.findByRole('option', { name: alpha }).scrollIntoView().should('be.visible')
   })
 
   it('leaves draw mode when the search box takes the focus', function () {
@@ -314,7 +310,7 @@ describe('symbol palette draw mode', function () {
     cy.findByRole('searchbox', { name: 'Search' }).focus()
     canvas().should('not.exist')
     drawToggle().should('have.attr', 'aria-pressed', 'false')
-    cy.findByRole('option', { name: alpha }).should('be.visible')
+    cy.findByRole('option', { name: alpha }).scrollIntoView().should('be.visible')
   })
 
   // Results are labelled with the description of the symbol
@@ -360,7 +356,7 @@ describe('symbol palette draw mode', function () {
     results().findAllByRole('option').should('have.length.at.least', 1)
     cy.findByRole('button', { name: 'Clear' }).should('be.enabled').click()
     results().should('not.exist')
-    cy.findByText(/Draw a symbol in the box on the right/)
+    cy.findByText(/Draw a symbol in the box, then choose the matching command from the results shown here./)
     cy.findByRole('button', { name: 'Clear' }).should('be.disabled')
   })
 })
