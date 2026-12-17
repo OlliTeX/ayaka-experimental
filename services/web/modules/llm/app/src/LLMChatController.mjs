@@ -25,7 +25,7 @@ import { TYPST_ASK_AI_SYSTEM_PROMPT } from './LLMPrompts.mjs'
 import { getSystemPrompt, getAdminLLMSettings, getLLMFeatureFlags, getLLMPrompts, readAdminSettings } from './LLMAdminController.mjs'
 import { decryptSecret } from './LLMCrypto.mjs'
 import { chatText, chatObject, normalizeProviderSpec, detectProviderType, assertNonEmpty } from './LLMClient.mjs'
-import { isUserSettingsAllowed, loadProviders, resolveProfileModelForTask } from './LLMSettingsController.mjs'
+import { isUserSettingsAllowed, loadProviders, resolveProfileModelForTask, resolveProfileEffortForTask } from './LLMSettingsController.mjs'
 import { User } from '../../../../app/src/models/User.mjs'
 import { parseModelRef } from './LLMModelRef.mjs'
 import { guardLLMCall } from './LLMBudget.mjs' // overleaf-lab: per-user rate + daily token budget (F4)
@@ -180,6 +180,26 @@ async function resolveUserLane(userId, ref) {
  * without the client repeating it in each request. An explicit request ref
  * always still wins.
  */
+// overleaf-lab (2026-12, owner feedback C, step 4): the per-task reasoning
+// effort → providerOptions on the AI SDK call. Mirrors WorkbenchController
+// (:354-362): OpenAI-type lanes take reasoning_effort; Anthropic lanes take
+// thinking budgets, not efforts — refuse rather than send an option the
+// gateway rejects. The providerOptions key follows the SDK's provider
+// namespacing; the C-verify probe (payload check per providerType) confirms
+// the wire shape for openaiCompatible.
+async function effortProviderOptions(userId, task, spec) {
+    const effort = await resolveProfileEffortForTask(userId, task)
+    if (!effort) return undefined
+    if (spec?.providerType === 'anthropic') {
+        throw Object.assign(
+            new Error('Reasoning effort is not supported by Anthropic providers; set it to Off or choose an OpenAI-compatible model.'),
+            { code: 'ai_effort_unsupported' }
+        )
+    }
+    const key = spec?.providerType === 'openai' ? 'openai' : 'openaiCompatible'
+    return { [key]: { reasoningEffort: effort } }
+}
+
 async function resolveLane(userId, modelRef, task = 'chat') {
     // overleaf-lab (grammar port): admin force-off is enforced at the shared
     // lane-resolution choke point, so chat / completion / generators /
@@ -235,7 +255,8 @@ function sendError(res, err, fallbackStatus) {
         'llm-timeout': 504,
         'llm-abort': 409,
         'llm-disabled': 503,
-        'llm-budget': 429
+        'llm-budget': 429,
+        'ai_effort_unsupported': 400
     }
     const status = statusMap[err?.code] || fallbackStatus || 502
     logger.error?.({ code: err?.code, message: err?.message }, '[LLM] request failed')
@@ -333,6 +354,7 @@ async function chat(req, res) {
                 maxOutputTokens: 8192,
                 temperature: 0.7,
                 timeoutMs: 300000,
+                providerOptions: await effortProviderOptions(userId, task, spec),
                 usageMeta: { userId, action: 'chat', lane, projectId }, // overleaf-lab (usage meter)
             }
         )
@@ -493,6 +515,7 @@ async function completion(req, res) {
                     maxOutputTokens: maxTokens,
                     temperature: 0.2,
                     timeoutMs: 15000,
+                    providerOptions: await effortProviderOptions(userId, 'completion', resolved.spec),
                     usageMeta: { userId, action: 'completion', lane: resolved.lane, projectId }, // overleaf-lab (usage meter)
                 }
             )
@@ -761,6 +784,7 @@ async function compileFix(req, res) {
                     temperature: 0.4,
                     maxOutputTokens: 8000,
                     timeoutMs: 180000,
+                    providerOptions: await effortProviderOptions(userId, 'error', spec),
                     usageMeta: { userId, action: 'compile-fix', lane, projectId } // overleaf-lab (usage meter)
                 }
             )
@@ -954,6 +978,7 @@ async function generateDocument(req, res) {
                 maxOutputTokens: generator.maxOutputTokens,
                 temperature: generator.temperature,
                 timeoutMs: 300000,
+                providerOptions: await effortProviderOptions(userId, '', spec),
                 usageMeta: { userId, action: `generate-${type}`, lane, projectId } // overleaf-lab (usage meter)
             })
             usage = r.usage || usage
