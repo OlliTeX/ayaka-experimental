@@ -106,6 +106,19 @@
   flex:0 0 auto
 }
 .bibtex-import-preview-card-top { align-items:center;display:flex;gap:var(--spacing-04) }
+/* overleaf-lab (2026-12, owner report B): the import-preview card rows are
+   content-sized in the served bundle (computed width tracks the longest
+   nowrap child — e.g. 621px for a long author string), so they stick out of
+   the card and get silently clipped by the modal's overflow-hidden. Cap them
+   at the card width and contain the overflow; the text children keep their
+   own ellipsis. One rule, all three row classes, both import modals. */
+.bibtex-import-preview-card-top,
+.bibtex-import-preview-card-details,
+.bibtex-import-preview-card-tags {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
 .bibtex-import-preview-card { border:1px solid var(--border-divider-themed);border-radius:var(--border-radius-large);display:flex;flex-direction:column;gap:var(--spacing-03);padding:var(--spacing-04) var(--spacing-06) }
 .bibtex-import-preview-card-content { display:flex;flex:1;flex-direction:column }
 .bibtex-import-preview-card-details { display:flex;flex-direction:column;gap:var(--spacing-03) }
