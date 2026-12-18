@@ -4,9 +4,10 @@ block entrypointVar
     - entrypoint = 'modules/llm/pages/admin/llm-admin-settings'
 
 block vars
-	- const dsNavSidebar = true
-	- const dsNavMobileMenu = true
-	- const dsNavActiveNav = 'admin'
+    - const suppressNavbarRight = true
+    - const dsNavSidebar = true
+    - const dsNavMobileMenu = true
+    - const dsNavActiveNav = 'admin'
     - isWebsiteRedesign = true
 
 block append meta
