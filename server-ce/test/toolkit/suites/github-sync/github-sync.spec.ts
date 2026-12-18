@@ -93,19 +93,26 @@ function projectSyncState(projectId: string) {
 
 // The settings page's Link button runs the whole OAuth app flow: Overleaf
 // sends the browser to github.com, which sends it back with a code.
-// State-tolerant (overleaf-lab 2026-12): previous tests/runs may have left
-// the account linked (mongo persists across runs); the widget then shows
-// Unlink and there is no Link control. Wait for the widget, then run the flow
-// only if the Link control is actually present — otherwise the state the
-// caller needs is already correct.
+// Fresh-token + state-tolerant (overleaf-lab 2026-12): the github-mock
+// resets its token registry before EVERY test (the spec's global beforeEach
+// posts /_mock/reset), so an app-side token from a previous test is unknown
+// to the mock — using one yields 401s and sync errors. GUARANTEE A FRESH
+// OAuth link: if the widget shows Unlink, unlink first (widget Unlink →
+// confirm-dialog Unlink), then run the Link flow. A retryable assertion gates
+// the state read so it cannot race React's rendering.
 function linkGitHubAccount() {
   cy.visit('/user/settings')
   githubWidget().should('contain.text', 'GitHub')
-  cy.get('body').then($body => {
-    if ($body.find('.settings-widget-container').text().includes('Unlink')) return
-    githubWidget().findByRole('link', { name: 'Link' }).click()
-    cy.location('search').should('contain', 'oauth-complete=github')
+  cy.get('.settings-widget-container').should($el => {
+    expect($el.text()).to.match(/Link|Unlink/)
   })
+  cy.get('body').then($body => {
+    if (!$body.find('.settings-widget-container').text().includes('Unlink')) return
+    githubWidget().findByRole('button', { name: 'Unlink' }).click()
+    cy.findByRole('dialog').findByRole('button', { name: 'Unlink' }).click()
+  })
+  githubWidget().findByRole('link', { name: 'Link' }).click()
+  cy.location('search').should('contain', 'oauth-complete=github')
   githubWidget().findByRole('button', { name: 'Unlink' }).should('exist')
 }
 
