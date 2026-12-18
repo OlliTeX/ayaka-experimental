@@ -1147,7 +1147,12 @@ module.exports = {
         '../modules/wakatime/frontend/js/editor/wakatime-source-editor-extension.ts'
       ),
     ],
-    sourceEditorVisualExtensions: [],
+    sourceEditorVisualExtensions: [
+      Path.resolve(
+        __dirname,
+        '../modules/typst/frontend/js/typst-visual-provider'
+      ),
+    ],
     sourceEditorComponents: [
       Path.resolve(
         __dirname,

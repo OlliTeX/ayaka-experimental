@@ -84,6 +84,9 @@ const mainVisualTheme = EditorView.theme({
   '.ol-cm-strong': {
     fontWeight: 700,
   },
+  '.ol-cm-emph': {
+    fontStyle: 'italic',
+  },
   '.ol-cm-punctuation': {
     fontFamily: 'var(--source-font-family)',
     lineHeight: 1,
