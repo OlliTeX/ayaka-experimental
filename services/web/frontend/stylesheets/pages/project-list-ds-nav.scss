@@ -746,3 +746,41 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+// ── ds-nav unification: PUG-navbar pages (user settings, admin tools) ────
+// body.ds-nav-sidebar-page is set by layout-base when the view defines the
+// dsNavSidebar pug local. The top navbar becomes sticky and the sidebar rail
+// is fixed below it; the page keeps its normal body scrolling (hash anchors,
+// fat footer) while the rail stays visible. The template gallery does NOT set
+// the local: it uses the shell's 100dvh app layout instead (like /project).
+
+body.ds-nav-sidebar-page {
+  .navbar-default {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  // The ds-nav scope class pins .project-ds-nav-page to 100dvh (app layout);
+  // these pages scroll in the body instead, so un-pin the shell root.
+  .project-ds-nav-page {
+    height: auto;
+    min-height: 0;
+  }
+
+  .project-list-sidebar-wrapper-react {
+    position: fixed;
+    top: $header-height;
+    left: 0;
+    bottom: 0;
+    width: clamp(200px, 15vw, 320px);
+    background-color: var(--ds-nav-bg-color);
+    overflow-y: auto;
+  }
+
+  .project-ds-nav-content-and-messages {
+    @include media-breakpoint-up(md) {
+      margin-left: clamp(200px, 15vw, 320px);
+    }
+  }
+}

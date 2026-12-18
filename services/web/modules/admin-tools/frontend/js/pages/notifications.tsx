@@ -5,9 +5,14 @@ import '../../stylesheets/notifications-admin.scss'
 // pattern: standalone pages import the header-footer feature for its
 // side effect, e.g. frontend/js/pages/sharing-updates.tsx)
 import '../../../../../frontend/js/features/header-footer-react'
+import { MaybeDsNavSidebar } from '@/shared/components/sidebar/ds-nav-page-shell'
 
 const element = document.getElementById('notifications-admin-root')
 if (element) {
   const root = createRoot(element)
-  root.render(<NotificationsAdminRoot />)
+  root.render(
+    <MaybeDsNavSidebar>
+      <NotificationsAdminRoot />
+    </MaybeDsNavSidebar>
+  )
 }

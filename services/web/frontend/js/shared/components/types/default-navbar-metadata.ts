@@ -27,6 +27,12 @@ export type DefaultNavbarMetadata = {
   dsNavMobileMenu?: boolean
   /** Which unified sidebar-lower nav item is the current page. */
   dsNavActiveNav?: string
+  /**
+   * Page view opted into the ds-nav sidebar (dsNavSidebar pug local): the
+   * body gets .ds-nav-sidebar-page (sticky navbar + fixed rail) and React
+   * pages mounted via renderInReactLayout get the DsNavPageShell sidebar.
+   */
+  dsNavSidebarPage?: boolean
   showCloseIcon?: boolean
   showSubscriptionLink: boolean
   showSignUpLink: boolean
