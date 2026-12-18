@@ -19,7 +19,7 @@
 import React from 'react'
 import CookieBanner from '@/shared/components/cookie-banner'
 import DefaultNavbar from '@/shared/components/navbar/default-navbar'
-import { DsNavPageSwitcher } from '../../../deps/ce-ui/js/ds-nav-page-switcher'
+import { SidebarHeader } from '@/shared/components/sidebar/sidebar-header'
 import { SidebarLowerSection } from '@/shared/components/sidebar/sidebar-lower-section'
 import SystemMessages from '@/shared/components/system-messages'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
@@ -59,13 +59,13 @@ function LibraryChrome({ initialView }: { initialView: LibraryView }) {
       />
       <div className="project-list-wrapper">
         <div className="project-list-sidebar-wrapper-react d-none d-md-flex">
-          <DsNavPageSwitcher activePage="library" showLogo={false} />
+          <SidebarHeader />
           <hr className="ds-nav-page-switcher-divider" />
           {/* Spacer pushes the lower section (account + brand) to the
               bottom, exactly like the /project sidebar (SidebarDsNav). */}
           <nav className="flex-grow flex-shrink" aria-hidden="true" />
           <div className="ds-nav-sidebar-lower">
-            <SidebarLowerSection showThemeToggle />
+            <SidebarLowerSection showThemeToggle activeNav="library" />
           </div>
         </div>
         <div className="project-ds-nav-content-and-messages">

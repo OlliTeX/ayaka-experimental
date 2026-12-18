@@ -1,4 +1,3 @@
-import { JSXElementConstructor } from 'react'
 import { useTranslation } from 'react-i18next'
 import classnames from 'classnames'
 import { Trash } from '@phosphor-icons/react'
@@ -8,9 +7,8 @@ import { usePersistedResize } from '@/shared/hooks/use-resize'
 import { useScrolled } from '@/features/project-list/components/sidebar/use-scroll'
 import { SurveyWidgetDsNav } from '@/features/project-list/components/survey-widget-ds-nav'
 import { SidebarLowerSection } from '@/shared/components/sidebar/sidebar-lower-section'
-import { DsNavOverleafLogo } from '@/shared/components/sidebar/ds-nav-overleaf-logo'
+import { SidebarHeader } from '@/shared/components/sidebar/sidebar-header'
 import { useProjectListContext } from '@/features/project-list/context/project-list-context'
-import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 import { ActivePage } from '../../util/navigation-state'
 
 function SidebarDsNav({
@@ -32,11 +30,6 @@ function SidebarDsNav({
     activePage === 'library'
       ? trashActive
       : selectedTagId === undefined && filter === 'trashed'
-  const [dsNavLibraryLinkModule] = importOverleafModules('dsNavLibraryLink')
-  const DsNavLibraryLink: JSXElementConstructor<{
-    active?: boolean
-    inLibrary?: boolean
-  }> = dsNavLibraryLinkModule?.import.default
   const { mousePos, getHandleProps, getTargetProps } = usePersistedResize({
     name: 'project-sidebar',
   })
@@ -61,7 +54,7 @@ function SidebarDsNav({
         },
       })}
     >
-      {(activePage === 'library' || isTrashActive) && <DsNavOverleafLogo />}
+      <SidebarHeader />
       <nav
         className="flex-grow flex-shrink"
         aria-label={t('project_categories_tags')}
@@ -82,13 +75,12 @@ function SidebarDsNav({
           scrolledUp && 'show-shadow'
         )}
       >
-        <SidebarLowerSection showThemeToggle>
-          {DsNavLibraryLink && (
-            <DsNavLibraryLink
-              active={activePage === 'library' && !trashActive}
-              inLibrary={activePage === 'library'}
-            />
-          )}
+        <SidebarLowerSection
+          showThemeToggle
+          activeNav={
+            activePage === 'library' && !trashActive ? 'library' : 'projects'
+          }
+        >
           {/* The trash view defaults to the location the user is navigating from: the
           library trash when on the library, the project trash everywhere else. */}
           {activePage === 'library' ? (

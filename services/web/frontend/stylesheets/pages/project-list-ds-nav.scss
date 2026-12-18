@@ -733,3 +733,16 @@ body {
     color: var(--content-primary-themed);
   }
 }
+
+// Sidebar header (ds-nav restructure): brand logo + site title (nav.title) at
+// the top of the left sidebar. The logo child (.ds-nav-page-switcher-logo)
+// carries its own scoped padding; the title sits beneath it.
+.ds-nav-sidebar-title {
+  padding: 0 var(--spacing-08) var(--spacing-04);
+  font-size: var(--font-size-02);
+  font-weight: bold;
+  color: var(--ds-nav-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
