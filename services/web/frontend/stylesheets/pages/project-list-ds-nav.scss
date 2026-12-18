@@ -34,7 +34,11 @@ body {
   --ds-nav-color: var(--content-secondary-themed);
 }
 
-.project-ds-nav-page {
+// The .ds-nav-page scope class lets the restructured pages (user settings,
+// template gallery, admin, library) reuse the same ds-nav styles; the mobile
+// drawer overlay carries it too so its SidebarLowerSection content is styled.
+.project-ds-nav-page,
+.ds-nav-page {
   @include full-height-stacked-page;
 
   color-scheme: var(--ds-nav-color-scheme);
@@ -663,5 +667,69 @@ body {
       border-bottom-color: var(--green-50);
       color: var(--content-primary-themed);
     }
+  }
+}
+
+// ── ds-nav restructure: mobile nav drawer + top-bar menu button ──────────
+// On mobile the left sidebar is hidden (d-none d-md-flex); the top navbar's
+// menu button (ds-nav-mobile-menu-btn, shown only on ds-nav-scope pages)
+// opens the DsNavDrawer overlay, which carries the .ds-nav-page scope class
+// so the ds-nav item styles above apply inside it.
+
+.ds-nav-mobile-menu-btn {
+  display: flex;
+  align-items: center;
+  padding: var(--spacing-05);
+  border: none;
+  background: none;
+  color: var(--ds-nav-color);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--content-primary-themed);
+  }
+}
+
+.ds-nav-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1060;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.ds-nav-drawer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-05);
+  width: min(320px, 85vw);
+  height: 100%;
+  padding: var(--spacing-05);
+  overflow-y: auto;
+  background: var(--ds-nav-bg-color);
+  border-right: solid 1px var(--border-divider-themed);
+}
+
+.ds-nav-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-05);
+
+  .ds-nav-page-switcher-logo {
+    padding: 0;
+  }
+}
+
+.ds-nav-drawer-close {
+  display: flex;
+  align-items: center;
+  padding: var(--spacing-05);
+  border: none;
+  background: none;
+  color: var(--ds-nav-color);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--content-primary-themed);
   }
 }

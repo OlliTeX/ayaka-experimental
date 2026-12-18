@@ -20,6 +20,13 @@ export type DefaultNavbarMetadata = {
   enableUpgradeButton: boolean
   suppressNavbarRight: boolean
   suppressNavContentLinks: boolean
+  /**
+   * Page is part of the ds-nav restructure scope: shows the mobile-only menu
+   * button (opens the unified sidebar-lower nav drawer) in the top navbar.
+   */
+  dsNavMobileMenu?: boolean
+  /** Which unified sidebar-lower nav item is the current page. */
+  dsNavActiveNav?: string
   showCloseIcon?: boolean
   showSubscriptionLink: boolean
   showSignUpLink: boolean
