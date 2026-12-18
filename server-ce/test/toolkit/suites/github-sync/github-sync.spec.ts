@@ -93,24 +93,19 @@ function projectSyncState(projectId: string) {
 
 // The settings page's Link button runs the whole OAuth app flow: Overleaf
 // sends the browser to github.com, which sends it back with a code.
-// Fresh-token + state-tolerant (overleaf-lab 2026-12): the github-mock
-// resets its token registry before EVERY test (the spec's global beforeEach
-// posts /_mock/reset), so an app-side token from a previous test is unknown
-// to the mock — using one yields 401s and sync errors. GUARANTEE A FRESH
-// OAuth link: if the widget shows Unlink, unlink first (widget Unlink →
-// confirm-dialog Unlink), then run the Link flow. A retryable assertion gates
-// the state read so it cannot race React's rendering.
+// Fresh-token guarantee (overleaf-lab 2026-12): the github-mock resets its
+// token registry before EVERY test (the spec's global beforeEach posts
+// /_mock/reset), so the app's stored token may be unknown to the mock — the
+// settings page then shows an error widget ('Sorry, there was a problem
+// checking our GitHub service') with neither Link nor Unlink, and sync calls
+// 401 ('GitHub API request failed'). Clear any stale token via the API first
+// (POST /user/github-sync/unlink — open by design; failOnStatusCode:false
+// tolerates any status), so the flow ALWAYS starts from the unlinked state
+// and ends with a token the mock knows.
 function linkGitHubAccount() {
   cy.visit('/user/settings')
-  githubWidget().should('contain.text', 'GitHub')
-  cy.get('.settings-widget-container').should($el => {
-    expect($el.text()).to.match(/Link|Unlink/)
-  })
-  cy.get('body').then($body => {
-    if (!$body.find('.settings-widget-container').text().includes('Unlink')) return
-    githubWidget().findByRole('button', { name: 'Unlink' }).click()
-    cy.findByRole('dialog').findByRole('button', { name: 'Unlink' }).click()
-  })
+  postWithCsrf('/user/github-sync/unlink', {})
+  cy.visit('/user/settings')
   githubWidget().findByRole('link', { name: 'Link' }).click()
   cy.location('search').should('contain', 'oauth-complete=github')
   githubWidget().findByRole('button', { name: 'Unlink' }).should('exist')
