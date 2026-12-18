@@ -93,10 +93,19 @@ function projectSyncState(projectId: string) {
 
 // The settings page's Link button runs the whole OAuth app flow: Overleaf
 // sends the browser to github.com, which sends it back with a code.
+// State-tolerant (overleaf-lab 2026-12): previous tests/runs may have left
+// the account linked (mongo persists across runs); the widget then shows
+// Unlink and there is no Link control. Wait for the widget, then run the flow
+// only if the Link control is actually present — otherwise the state the
+// caller needs is already correct.
 function linkGitHubAccount() {
   cy.visit('/user/settings')
-  githubWidget().findByRole('link', { name: 'Link' }).click()
-  cy.location('search').should('contain', 'oauth-complete=github')
+  githubWidget().should('contain.text', 'GitHub')
+  cy.get('body').then($body => {
+    if ($body.find('.settings-widget-container').text().includes('Unlink')) return
+    githubWidget().findByRole('link', { name: 'Link' }).click()
+    cy.location('search').should('contain', 'oauth-complete=github')
+  })
   githubWidget().findByRole('button', { name: 'Unlink' }).should('exist')
 }
 
