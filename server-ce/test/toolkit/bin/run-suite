@@ -44,6 +44,17 @@ if compgen -G "suites/$suite/*.spec.ts" >/dev/null; then
   run_cypress "suites/$suite"
 fi
 
+# overleaf-lab (2026-12): variants apply their overleaf.rc/variables.env on
+# top of the toolkit config and restart Overleaf; without restoring, the
+# variant state leaks into the NEXT run's main suite (github-sync's
+# upload-size variant sets MAX_UPLOAD_SIZE=51, making the main suite's
+# 'rejects the whole pull…' test fail on every subsequent run). Snapshot the
+# base config before the variant loop; restore + restart after it.
+snapshot_dir=$(mktemp -d)
+for f in overleaf.rc variables.env; do
+  [[ -f "$TOOLKIT_DIR/config/$f" ]] && cp "$TOOLKIT_DIR/config/$f" "$snapshot_dir/$f"
+done
+
 for dir in "suites/$suite"/*/; do
   dir=${dir%/}
   compgen -G "$dir/*.spec.ts" >/dev/null || continue
@@ -61,3 +72,15 @@ for dir in "suites/$suite"/*/; do
     "redis-cli --scan --pattern 'rate-limit:*' | xargs -r redis-cli del" >/dev/null
   run_cypress "$dir"
 done
+
+# Restore the base config so the NEXT run's main suite starts clean, restart
+# the app on it, and clear the rate-limit counters the variant runs left in
+# redis (same hygiene the variant loop applies between variants).
+for f in overleaf.rc variables.env; do
+  [[ -f "$snapshot_dir/$f" ]] && cp "$snapshot_dir/$f" "$TOOLKIT_DIR/config/$f"
+done
+rm -rf "$snapshot_dir"
+"$TOOLKIT_DIR/bin/up" -d
+bin/wait-for-overleaf "$STARTUP_TIMEOUT"
+docker exec "${CONTAINER_PREFIX:-}redis" sh -c \
+  "redis-cli --scan --pattern 'rate-limit:*' | xargs -r redis-cli del" >/dev/null
