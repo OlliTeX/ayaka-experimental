@@ -214,6 +214,17 @@ const mainVisualTheme = EditorView.theme({
     color: 'inherit !important',
     background: 'inherit !important',
   },
+  // Typst visual-mode heading levels (= …, == …): size scales down with level.
+  // Levels 4+ keep the base body size (weight 550 from .ol-cm-heading).
+  '.ol-cm-heading-1': {
+    fontSize: '1.5em',
+  },
+  '.ol-cm-heading-2': {
+    fontSize: '1.3em',
+  },
+  '.ol-cm-heading-3': {
+    fontSize: '1.15em',
+  },
   '.ol-cm-command-part': {
     fontSize: '2em',
   },
