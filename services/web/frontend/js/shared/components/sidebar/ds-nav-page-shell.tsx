@@ -29,11 +29,6 @@ export function DsNavPageShell({
   header?: ReactNode
   children: ReactNode
 }) {
-  // Sync the body theme with the user's overall theme setting: the server
-  // renders only the first-paint hint on these pages, so without this hook
-  // they would stay on the server theme and ignore the user's Dark/Light
-  // preference (review point C).
-  useThemedPage()
   return (
     // Providers wrap the whole shell: the rail needs them, and page children
     // rendered inside the shell (e.g. the template gallery header) may consume
@@ -52,9 +47,18 @@ export function DsNavPageShell({
             </div>
           </div>
         </div>
+        {/* useThemedPage consumes SplitTestProvider context, so it must run
+            INSIDE the providers above, not in the shell function body. */}
+        <ThemedPageSync />
       </UserSettingsProvider>
     </SplitTestProvider>
   )
+}
+
+/** Syncs the body theme with the user's overall theme setting (review C). */
+function ThemedPageSync() {
+  useThemedPage()
+  return null
 }
 
 /**
