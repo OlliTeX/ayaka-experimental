@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react'
 import getMeta from '@/utils/meta'
+import useThemedPage from '@/shared/hooks/use-themed-page'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
 import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import { DsNavRail } from '@/shared/components/sidebar/ds-nav-rail'
@@ -28,6 +29,11 @@ export function DsNavPageShell({
   header?: ReactNode
   children: ReactNode
 }) {
+  // Sync the body theme with the user's overall theme setting: the server
+  // renders only the first-paint hint on these pages, so without this hook
+  // they would stay on the server theme and ignore the user's Dark/Light
+  // preference (review point C).
+  useThemedPage()
   return (
     // Providers wrap the whole shell: the rail needs them, and page children
     // rendered inside the shell (e.g. the template gallery header) may consume
