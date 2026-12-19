@@ -1,13 +1,13 @@
 import {
   Decoration,
   DecorationSet,
-  TextWidget,
+  WidgetType,
   ViewPlugin,
   ViewUpdate,
 } from '@codemirror/view'
 import { EditorState, Range } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
-import { Node, Tree } from '@lezer/common'
+import { type SyntaxNode, type Tree } from '@lezer/common'
 
 /**
  * Typst visual-mode (WYSIWYG) decorations.
@@ -60,7 +60,28 @@ const WRAPPER_NAMES = new Set(WRAPPER_DELIMS.map(([wrapper]) => wrapper))
 const MAX_HEADING_LEVEL = 6
 
 // Bullet lists (`-`) render as this glyph in Typst's default style.
-const BULLET_WIDGET = new TextWidget('•')
+
+/**
+ * Renders plain text as a widget (the Typst bullet glyph / enum ordinals).
+ * `eq` keeps identical widgets equal so CM reuses their DOM across updates.
+ */
+class PlainTextWidget extends WidgetType {
+  constructor(private readonly text: string) {
+    super()
+  }
+
+  toDOM(): HTMLElement {
+    const span = document.createElement('span')
+    span.textContent = this.text
+    return span
+  }
+
+  eq(other: WidgetType): boolean {
+    return other instanceof PlainTextWidget && other.text === this.text
+  }
+}
+
+const BULLET_WIDGET = new PlainTextWidget('•')
 
 // Explicit numeric enum markers ("1.", "2.") — left visible as source.
 const EXPLICIT_ENUM_MARKER = /^\d+\.$/
@@ -80,7 +101,7 @@ const contentClassFor = (typeName: string): string | null => {
 }
 
 /** Level-aware heading class: `ol-cm-heading-1` … `ol-cm-heading-6`. */
-const headingLevelClass = (heading: Node): string => {
+const headingLevelClass = (heading: SyntaxNode): string => {
   const marker = heading.getChild('HeadingMarker')
   const level = marker
     ? Math.min(MAX_HEADING_LEVEL, Math.max(1, marker.to - marker.from))
@@ -102,7 +123,7 @@ export const typstVisualDecorations = ViewPlugin.define(
       // per-container EnumItem counter, used for the ordinal widgets. The
       // iterator is document-order, so entering each EnumItem increments its
       // container's count before the item's EnumMarker child is visited.
-      const enumOrdinals = new Map<Node, number>()
+      const enumOrdinals = new Map<SyntaxNode, number>()
 
       for (const { from, to } of view.visibleRanges) {
         stack.length = 0
@@ -172,16 +193,16 @@ export const typstVisualDecorations = ViewPlugin.define(
             if (typeName === 'EnumMarker') {
               const item = node.parent
               const container = item?.parent
+              let ordinal = 1
               if (container !== undefined && container !== null) {
-                const ordinal = (enumOrdinals.get(container) ?? 0) + 1
+                ordinal = (enumOrdinals.get(container) ?? 0) + 1
                 enumOrdinals.set(container, ordinal)
               }
               const markerText = state.sliceDoc(node.from, node.to)
               if (!EXPLICIT_ENUM_MARKER.test(markerText)) {
-                const ordinal = enumOrdinals.get(item?.parent ?? undefined) ?? 1
                 decorations.push(
                   Decoration.replace({
-                    widget: new TextWidget(`${ordinal}.`),
+                    widget: new PlainTextWidget(`${ordinal}.`),
                     inclusive: false,
                     cooperative: true,
                   }).range(node.from, node.to)
