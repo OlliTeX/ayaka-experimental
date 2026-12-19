@@ -1,6 +1,7 @@
 import { TemplateGalleryProvider } from '../context/template-gallery-context'
 import { useTranslation } from 'react-i18next'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
@@ -25,7 +26,9 @@ function TemplateGalleryRoot() {
           above the page content so hooks called in TemplateGalleryPageContent
           resolve (the shell provides it again for its own subtree). */}
       <SplitTestProvider>
-        <TemplateGalleryPageContent />
+        <UserSettingsProvider>
+          <TemplateGalleryPageContent />
+        </UserSettingsProvider>
       </SplitTestProvider>
     </TemplateGalleryProvider>
   )

@@ -780,7 +780,14 @@ body.ds-nav-sidebar-page {
   // .project-ds-nav-page .project-list-wrapper .project-list-sidebar-wrapper-react
   // rule (position: relative), hence the full chain here. These pages hide the
   // top navbar from md upwards (ds-nav-hides-top-navbar), so the rail pins to
-  // the viewport top and fills it.
+  // the viewport top and fills it. The scoped overflow rules on the wrapper and
+  // root would otherwise create scroll containers that trap the sticky rail
+  // (it would scroll away with the page), so un-clip them here.
+  .project-ds-nav-page,
+  .project-ds-nav-page .project-list-wrapper {
+    overflow: visible;
+  }
+
   .project-ds-nav-page .project-list-wrapper .project-list-sidebar-wrapper-react {
     position: sticky;
     top: 0;
