@@ -761,6 +761,12 @@ body.ds-nav-sidebar-page {
     position: sticky;
     top: 0;
     z-index: 100;
+    // The sidebar carries the branding and navigation from md upwards; on these
+    // pages the navbar lives outside the shell root (PUG #navbar-container), so
+    // the root-scoped hides-top-navbar rule cannot reach it — hide it here.
+    @include media-breakpoint-up(md) {
+      display: none;
+    }
   }
 
   // The ds-nav scope class pins .project-ds-nav-page to 100dvh (app layout);

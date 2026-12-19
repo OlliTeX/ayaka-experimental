@@ -1,5 +1,7 @@
 import { type ReactNode } from 'react'
 import getMeta from '@/utils/meta'
+import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import { DsNavRail } from '@/shared/components/sidebar/ds-nav-rail'
 
 /**
@@ -27,17 +29,25 @@ export function DsNavPageShell({
   children: ReactNode
 }) {
   return (
-    <div className="project-ds-nav-page website-redesign ds-nav-hides-top-navbar">
-      {header}
-      <div className="project-list-wrapper">
-        <DsNavRail />
-        <div className="project-ds-nav-content-and-messages">
-          <div className="project-ds-nav-content">
-            {children}
+    // Providers wrap the whole shell: the rail needs them, and page children
+    // rendered inside the shell (e.g. the template gallery header) may consume
+    // them too. DsNavRail also provides them for standalone mounting; nesting
+    // is harmless.
+    <SplitTestProvider>
+      <UserSettingsProvider>
+        <div className="project-ds-nav-page website-redesign ds-nav-hides-top-navbar">
+          {header}
+          <div className="project-list-wrapper">
+            <DsNavRail />
+            <div className="project-ds-nav-content-and-messages">
+              <div className="project-ds-nav-content">
+                {children}
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      </UserSettingsProvider>
+    </SplitTestProvider>
   )
 }
 
