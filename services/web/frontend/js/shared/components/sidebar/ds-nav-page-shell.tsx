@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react'
 import getMeta from '@/utils/meta'
+import { SplitTestProvider } from '@/shared/context/split-test-context'
 import { SidebarHeader } from '@/shared/components/sidebar/sidebar-header'
 import {
   SidebarLowerSection,
@@ -34,9 +35,13 @@ export function DsNavPageShell({
   const { dsNavActiveNav } = getMeta('ol-navbar')
 
   return (
-    <div className="project-ds-nav-page website-redesign">
-      {header}
-      <div className="project-list-wrapper">
+    // The shell renders its own rail components (logo/theme via
+    // useActiveOverallTheme -> useSplitTestContext), so it must not rely on
+    // the page entry providing SplitTestProvider around them.
+    <SplitTestProvider>
+      <div className="project-ds-nav-page website-redesign">
+        {header}
+        <div className="project-list-wrapper">
         <div className="project-list-sidebar-wrapper-react d-none d-md-flex">
           <SidebarHeader />
           <nav className="flex-grow flex-shrink" aria-hidden="true" />
@@ -47,13 +52,14 @@ export function DsNavPageShell({
             />
           </div>
         </div>
-        <div className="project-ds-nav-content-and-messages">
-          <div className="project-ds-nav-content">
-            {children}
+          <div className="project-ds-nav-content-and-messages">
+            <div className="project-ds-nav-content">
+              {children}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </SplitTestProvider>
   )
 }
 
