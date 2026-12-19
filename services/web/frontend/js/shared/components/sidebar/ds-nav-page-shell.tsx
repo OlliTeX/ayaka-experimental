@@ -56,7 +56,7 @@ export function DsNavPageShell({
 }
 
 /** Syncs the body theme with the user's overall theme setting (review C). */
-function ThemedPageSync() {
+export function ThemedPageSync() {
   useThemedPage()
   return null
 }

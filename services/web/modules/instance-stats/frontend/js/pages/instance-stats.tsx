@@ -2,6 +2,9 @@ import React from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import '@/react'
 import { DsNavRail } from '@/shared/components/sidebar/ds-nav-rail'
+import { ThemedPageSync } from '@/shared/components/sidebar/ds-nav-page-shell'
+import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import { Tab } from 'bootstrap'
 import { fetchSeries } from '../features/instance-stats/api'
 import { STAT_CONFIG } from '../features/instance-stats/config'
@@ -249,5 +252,14 @@ initInstanceStatsPage()
 // ds-nav sidebar rail (server-rendered page content beside it)
 const rail = document.getElementById('ds-nav-rail-mount')
 if (rail) {
-  createRoot(rail).render(<DsNavRail />)
+  // ThemedPageSync needs the providers DsNavRail mounts internally;
+  // nesting an outer pair of them here keeps the hook in-context.
+  createRoot(rail).render(
+    <SplitTestProvider>
+      <UserSettingsProvider>
+        <ThemedPageSync />
+        <DsNavRail />
+      </UserSettingsProvider>
+    </SplitTestProvider>
+  )
 }
