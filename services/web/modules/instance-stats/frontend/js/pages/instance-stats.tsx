@@ -1,5 +1,7 @@
 import React from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import '@/react'
+import { DsNavRail } from '@/shared/components/sidebar/ds-nav-rail'
 import { Tab } from 'bootstrap'
 import { fetchSeries } from '../features/instance-stats/api'
 import { STAT_CONFIG } from '../features/instance-stats/config'
@@ -243,3 +245,9 @@ function initInstanceStatsPage() {
 }
 
 initInstanceStatsPage()
+
+// ds-nav sidebar rail (server-rendered page content beside it)
+const rail = document.getElementById('ds-nav-rail-mount')
+if (rail) {
+  createRoot(rail).render(<DsNavRail />)
+}

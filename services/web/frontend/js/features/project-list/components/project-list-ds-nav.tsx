@@ -1,4 +1,3 @@
-import classNames from 'classnames'
 import { useProjectListContext } from '../context/project-list-context'
 import { useTranslation } from 'react-i18next'
 import CurrentPlanWidget from './current-plan-widget/current-plan-widget'
@@ -18,7 +17,6 @@ import { TableContainer } from '@/shared/components/ol/ol-table'
 import DashApiError from '@/features/project-list/components/dash-api-error'
 import getMeta from '@/utils/meta'
 import DefaultNavbar from '@/shared/components/navbar/default-navbar'
-import Footer from '@/shared/components/footer/footer'
 import SidebarDsNav from '@/features/project-list/components/sidebar/sidebar-ds-nav'
 import SystemMessages from '@/shared/components/system-messages'
 import overleafLogo from '@/shared/svgs/overleaf-a-ds-solution-mallard.svg'
@@ -30,7 +28,6 @@ import { useFeatureFlag } from '@/shared/context/split-test-context'
 
 export function ProjectListDsNav() {
   const navbarProps = getMeta('ol-navbar')
-  const footerProps = getMeta('ol-footer')
   const { t } = useTranslation()
   const {
     error,
@@ -70,11 +67,7 @@ export function ProjectListDsNav() {
   )
 
   return (
-    <div
-      className={classNames('project-ds-nav-page', 'website-redesign', {
-        'ds-nav-hides-top-navbar': showTrashHeader,
-      })}
-    >
+    <div className="project-ds-nav-page website-redesign ds-nav-hides-top-navbar">
       <SystemMessages />
       <DefaultNavbar
         {...navbarProps}
@@ -177,7 +170,6 @@ export function ProjectListDsNav() {
                 )}
               </main>
             </div>
-            <Footer {...footerProps} />
           </div>
           <CookieBanner />
         </div>

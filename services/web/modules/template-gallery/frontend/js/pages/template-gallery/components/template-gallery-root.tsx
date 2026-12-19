@@ -6,7 +6,7 @@ import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-
 import getMeta from '@/utils/meta'
 import DefaultNavbar from '@/shared/components/navbar/default-navbar'
 import { DsNavPageShell } from '@/shared/components/sidebar/ds-nav-page-shell'
-import Footer from '@/shared/components/footer/footer'
+import useThemedPage from '@/shared/hooks/use-themed-page'
 import GalleryHeaderTagged from './gallery-header-tagged'
 import GalleryHeaderAll from './gallery-header-all'
 import TemplateGallery from './template-gallery'
@@ -27,8 +27,8 @@ function TemplateGalleryRoot() {
 
 function TemplateGalleryPageContent() {
   const { t } = useTranslation()
+  useThemedPage()
   const navbarProps = getMeta('ol-navbar')
-  const footerProps = getMeta('ol-footer')
   const category = getMeta('ol-templateCategory')
 
   return (
@@ -56,7 +56,6 @@ function TemplateGalleryPageContent() {
           )}
         </div>
       </main>
-      <Footer {...footerProps} />
     </DsNavPageShell>
   )
 }

@@ -5,13 +5,24 @@ import overleafLogoDark from '@/shared/svgs/overleaf-a-ds-solution-mallard-dark.
 
 export function DsNavOverleafLogo() {
   const appName = getMeta('ol-ExposedSettings')?.appName ?? 'Overleaf'
+  const { customLogo, customLogoDark } = getMeta('ol-navbar')
   const activeOverallTheme = useActiveOverallTheme()
+
+  // Instance custom logo wins when configured (settings.nav.custom_logo[_dark]),
+  // matching the top-navbar brand; otherwise the stock Overleaf logo.
+  const custom =
+    activeOverallTheme === 'dark'
+      ? customLogoDark || customLogo
+      : customLogo || customLogoDark
+  const logoSrc =
+    custom ||
+    (activeOverallTheme === 'dark' ? overleafLogoDark : overleafLogo)
 
   return (
     <div className="ds-nav-page-switcher-logo">
       <a href="/" aria-label={appName}>
         <img
-          src={activeOverallTheme === 'dark' ? overleafLogoDark : overleafLogo}
+          src={logoSrc}
           alt="Overleaf, A Digital Science Solution"
           height="59"
           width="130"

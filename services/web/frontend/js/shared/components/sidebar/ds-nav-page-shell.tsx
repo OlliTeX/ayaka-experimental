@@ -1,29 +1,22 @@
 import { type ReactNode } from 'react'
 import getMeta from '@/utils/meta'
-import { SplitTestProvider } from '@/shared/context/split-test-context'
-import { UserSettingsProvider } from '@/shared/context/user-settings-context'
-import { SidebarHeader } from '@/shared/components/sidebar/sidebar-header'
-import {
-  SidebarLowerSection,
-  type SidebarLowerNavActive,
-} from '@/shared/components/sidebar/sidebar-lower-section'
+import { DsNavRail } from '@/shared/components/sidebar/ds-nav-rail'
 
 /**
  * Left-sidebar page shell for the ds-nav unification: user settings pages,
- * template gallery, admin tools. Renders the same sidebar anatomy as the
- * /library page (LibraryChrome): brand header (logo + site title) above the
- * unified sidebar-lower nav (Projects / Library / Templates / Admin / Help /
- * Account).
+ * template gallery, admin tools. Renders the DsNavRail (brand header + unified
+ * sidebar-lower nav) beside the page content.
  *
  * Two layouts, selected by the body class `.ds-nav-sidebar-page` (set when the
  * view defines the `dsNavSidebar` pug local):
- *  - with the body class (user settings, admin): the top navbar becomes
- *    sticky and the rail is fixed below it, so the page keeps its usual body
- *    scrolling (hash anchors, fat footer) while the rail stays visible;
+ *  - with the body class (user settings, admin): the top navbar becomes sticky
+ *    and the rail sticks below it while the page scrolls, so the rail is always
+ *    visible and stationary; the top navbar is hidden from md upwards because
+ *    the sidebar carries the branding and navigation (the navbar remains on
+ *    mobile, where the rail is hidden and the drawer provides the nav);
  *  - without it (template gallery): the shell root's ds-nav scope class makes
  *    it a 100dvh stacked page — the same app layout as /project. Pass the
- *    page's navbar as `header` so it sits above the wrapper row, exactly like
- *    the /project page does.
+ *    page's navbar as `header` so it sits above the wrapper row.
  */
 export function DsNavPageShell({
   header,
@@ -33,38 +26,18 @@ export function DsNavPageShell({
   header?: ReactNode
   children: ReactNode
 }) {
-  const { dsNavActiveNav } = getMeta('ol-navbar')
-
   return (
-    // The shell renders its own rail components, which consume context that
-    // page entries may not provide around them (the sidebar logo uses
-    // useSplitTestContext via useActiveOverallTheme; the theme toggle uses
-    // useUserSettingsContext). Provide both here so the shell is
-    // self-contained; nesting an entry's own providers is harmless.
-    <SplitTestProvider>
-      <UserSettingsProvider>
-        <div className="project-ds-nav-page website-redesign">
-          {header}
-          <div className="project-list-wrapper">
-            <div className="project-list-sidebar-wrapper-react d-none d-md-flex">
-              <SidebarHeader />
-              <nav className="flex-grow flex-shrink" aria-hidden="true" />
-              <div className="ds-nav-sidebar-lower">
-                <SidebarLowerSection
-                  showThemeToggle
-                  activeNav={dsNavActiveNav as SidebarLowerNavActive | undefined}
-                />
-              </div>
-            </div>
-            <div className="project-ds-nav-content-and-messages">
-              <div className="project-ds-nav-content">
-                {children}
-              </div>
-            </div>
+    <div className="project-ds-nav-page website-redesign ds-nav-hides-top-navbar">
+      {header}
+      <div className="project-list-wrapper">
+        <DsNavRail />
+        <div className="project-ds-nav-content-and-messages">
+          <div className="project-ds-nav-content">
+            {children}
           </div>
         </div>
-      </UserSettingsProvider>
-    </SplitTestProvider>
+      </div>
+    </div>
   )
 }
 

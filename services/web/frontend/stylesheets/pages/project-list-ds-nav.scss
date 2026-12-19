@@ -749,10 +749,12 @@ body {
 
 // ── ds-nav unification: PUG-navbar pages (user settings, admin tools) ────
 // body.ds-nav-sidebar-page is set by layout-base when the view defines the
-// dsNavSidebar pug local. The top navbar becomes sticky and the sidebar rail
-// is fixed below it; the page keeps its normal body scrolling (hash anchors,
-// fat footer) while the rail stays visible. The template gallery does NOT set
-// the local: it uses the shell's 100dvh app layout instead (like /project).
+// dsNavSidebar pug local. The page keeps its normal body scrolling (hash
+// anchors, footer); the sidebar rail is sticky so it is always visible and
+// stationary while the page scrolls. The rail stays IN FLOW (its flex column
+// occupies width next to the content), so no content margin coupling is needed
+// (that coupling double-spaced the admin pages). The template gallery does NOT
+// set the local: it uses the shell's 100dvh app layout instead (like /project).
 
 body.ds-nav-sidebar-page {
   .navbar-default {
@@ -768,19 +770,18 @@ body.ds-nav-sidebar-page {
     min-height: 0;
   }
 
-  .project-list-sidebar-wrapper-react {
-    position: fixed;
-    top: $header-height;
-    left: 0;
-    bottom: 0;
-    width: clamp(200px, 15vw, 320px);
-    background-color: var(--ds-nav-bg-color);
+  // Specificity must beat the scoped
+  // .project-ds-nav-page .project-list-wrapper .project-list-sidebar-wrapper-react
+  // rule (position: relative), hence the full chain here. These pages hide the
+  // top navbar from md upwards (ds-nav-hides-top-navbar), so the rail pins to
+  // the viewport top and fills it.
+  .project-ds-nav-page .project-list-wrapper .project-list-sidebar-wrapper-react {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    height: 100dvh;
     overflow-y: auto;
-  }
-
-  .project-ds-nav-content-and-messages {
-    @include media-breakpoint-up(md) {
-      margin-left: clamp(200px, 15vw, 320px);
-    }
+    background-color: var(--ds-nav-bg-color);
   }
 }

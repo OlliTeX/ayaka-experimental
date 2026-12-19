@@ -48,7 +48,7 @@ function LibraryChrome({ initialView }: { initialView: LibraryView }) {
   const navbarProps = getMeta('ol-navbar')
 
   return (
-    <div className="project-ds-nav-page website-redesign library-enabled">
+    <div className="project-ds-nav-page website-redesign library-enabled ds-nav-hides-top-navbar">
       <SystemMessages />
       <DefaultNavbar
         {...navbarProps}
