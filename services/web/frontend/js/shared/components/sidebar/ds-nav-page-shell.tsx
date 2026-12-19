@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react'
 import getMeta from '@/utils/meta'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import { SidebarHeader } from '@/shared/components/sidebar/sidebar-header'
 import {
   SidebarLowerSection,
@@ -35,30 +36,34 @@ export function DsNavPageShell({
   const { dsNavActiveNav } = getMeta('ol-navbar')
 
   return (
-    // The shell renders its own rail components (logo/theme via
-    // useActiveOverallTheme -> useSplitTestContext), so it must not rely on
-    // the page entry providing SplitTestProvider around them.
+    // The shell renders its own rail components, which consume context that
+    // page entries may not provide around them (the sidebar logo uses
+    // useSplitTestContext via useActiveOverallTheme; the theme toggle uses
+    // useUserSettingsContext). Provide both here so the shell is
+    // self-contained; nesting an entry's own providers is harmless.
     <SplitTestProvider>
-      <div className="project-ds-nav-page website-redesign">
-        {header}
-        <div className="project-list-wrapper">
-        <div className="project-list-sidebar-wrapper-react d-none d-md-flex">
-          <SidebarHeader />
-          <nav className="flex-grow flex-shrink" aria-hidden="true" />
-          <div className="ds-nav-sidebar-lower">
-            <SidebarLowerSection
-              showThemeToggle
-              activeNav={dsNavActiveNav as SidebarLowerNavActive | undefined}
-            />
-          </div>
-        </div>
-          <div className="project-ds-nav-content-and-messages">
-            <div className="project-ds-nav-content">
-              {children}
+      <UserSettingsProvider>
+        <div className="project-ds-nav-page website-redesign">
+          {header}
+          <div className="project-list-wrapper">
+            <div className="project-list-sidebar-wrapper-react d-none d-md-flex">
+              <SidebarHeader />
+              <nav className="flex-grow flex-shrink" aria-hidden="true" />
+              <div className="ds-nav-sidebar-lower">
+                <SidebarLowerSection
+                  showThemeToggle
+                  activeNav={dsNavActiveNav as SidebarLowerNavActive | undefined}
+                />
+              </div>
+            </div>
+            <div className="project-ds-nav-content-and-messages">
+              <div className="project-ds-nav-content">
+                {children}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </UserSettingsProvider>
     </SplitTestProvider>
   )
 }

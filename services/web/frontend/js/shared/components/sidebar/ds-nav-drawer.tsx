@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from '@phosphor-icons/react'
+import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import {
   SidebarLowerSection,
   type SidebarLowerNavActive,
@@ -76,14 +78,21 @@ export function DsNavDrawer({
             <X size={20} />
           </button>
         </div>
-        <SidebarLowerSection
-          showThemeToggle
-          activeNav={
-            activeNav && VALID_ACTIVE_NAV.includes(activeNav)
-              ? activeNav
-              : undefined
-          }
-        />
+        {/* Self-contained: the drawer mounts inside the top navbar's React
+            root, whose providers may differ from the page's; provide the two
+            contexts the lower-section components consume. */}
+        <SplitTestProvider>
+          <UserSettingsProvider>
+            <SidebarLowerSection
+              showThemeToggle
+              activeNav={
+                activeNav && VALID_ACTIVE_NAV.includes(activeNav)
+                  ? activeNav
+                  : undefined
+              }
+            />
+          </UserSettingsProvider>
+        </SplitTestProvider>
       </div>
     </div>
   )
