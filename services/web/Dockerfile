@@ -55,6 +55,10 @@ COPY libraries/stream-utils/package.json /overleaf/libraries/stream-utils/packag
 COPY libraries/validation-tools/package.json /overleaf/libraries/validation-tools/package.json
 COPY services/web/package.json /overleaf/services/web/package.json
 COPY tools/migrations/package.json /overleaf/tools/migrations/package.json
+# Every services/* workspace package.json: yarn workspaces resolution needs
+# all of them present (e.g. services/nextcloud-sync is a workspace dep of
+# services/web); the curated subset above omitted some.
+COPY --parents services/*/package.json libraries/*/package.json /overleaf/
 COPY .yarn/patches/ /overleaf/.yarn/patches/
 
 RUN cd /overleaf && NODE_ENV=production yarn workspaces focus --production @overleaf/web
@@ -92,6 +96,10 @@ COPY libraries/settings/ /overleaf/libraries/settings/
 COPY libraries/stream-utils/ /overleaf/libraries/stream-utils/
 COPY libraries/validation-tools/ /overleaf/libraries/validation-tools/
 COPY services/web/ /overleaf/services/web/
+# Top-level service sources the web runtime imports (legacy top-level paths
+# that are yarn workspaces deps of services/web); the dev stage previously
+# omitted them, so module resolution crashed at runtime.
+COPY --parents services/nextcloud-sync services/notifications services/history-v1 services/linked-url-proxy services/real-time services/third-party-datastore services/project-history /overleaf/
 COPY tools/migrations/ /overleaf/tools/migrations/
 
 # Build the latex parser

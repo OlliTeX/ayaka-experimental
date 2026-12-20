@@ -45,7 +45,16 @@ module.exports = merge(base, {
   module: {
     rules: [
       {
+        // wasm-pack `bundler`-target glue (typst lezer grammar + typstyle
+        // formatter) needs webpack's async-WebAssembly interop for its named
+        // imports; a plain asset/resource exposes only a default export.
+        // Mirrors services/web/webpack.config.js.
+        test: /typst_syntax_bg\.wasm$|typstyle_wasm_bg\.wasm$/,
+        type: 'webassembly/async',
+      },
+      {
         test: /\.wasm$/,
+        exclude: /typst_syntax_bg\.wasm$|typstyle_wasm_bg\.wasm$/,
         type: 'asset/resource',
         generator: {
           filename: 'js/[name][ext]',

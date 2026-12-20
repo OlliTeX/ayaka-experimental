@@ -142,7 +142,7 @@ services:
     image: mongo:8
     command: --replSet overleaf
     ports:
-      - "127.0.0.1:27017:27017" # for debugging
+      - "127.0.0.1:27018:27017" # for debugging (27017 taken by test-mongo)
     volumes:
       - mongo-data:/data/db
       - ../bin/shared/mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js
@@ -238,6 +238,15 @@ services:
       - web-data:/overleaf/services/web/data
       - ./data/certs/:/var/lib/overleaf/certs/
       - ./settings.dev-env.cjs:/overleaf/services/web/settings.dev-env.cjs
+      # Live source mounts so the dev webpack watch sees host edits (fast loop)
+      - ../services/web/frontend:/overleaf/services/web/frontend
+      - ../services/web/modules:/overleaf/services/web/modules
+      - ../services/web/app:/overleaf/services/web/app
+      - ../services/web/config:/overleaf/services/web/config
+      - ../services/web/types:/overleaf/services/web/types
+      - ../libraries:/overleaf/libraries
+    ports:
+      - "127.0.0.1:3000:3000"
     depends_on:
       mongo:
         condition: service_healthy
@@ -277,12 +286,24 @@ services:
       - NODE_ENV=development
       - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs
       - OVERLEAF_CONFIG=/overleaf/services/web/config/settings.webpack.js
+      # The dev client overlay would block pointer events on a benign wasm
+      # target warning; the config reads this escape hatch.
+      - DISABLE_WEBPACK_OVERLAY=true
     command:
       ["yarn", "exec", "webpack", "serve", "--config", "webpack.config.dev-env.js"]
     ports:
       - "127.0.0.1:${OVERLEAF_PORT:-80}:3808"
     volumes:
       - ./webpack.config.dev-env.js:/overleaf/services/web/webpack.config.dev-env.js
+      - ../services/web/webpack.config.dev.js:/overleaf/services/web/webpack.config.dev.js
+      - ../services/web/webpack.config.js:/overleaf/services/web/webpack.config.js
+      # Live source mounts so the webpack watch sees host edits (fast loop)
+      - ../services/web/frontend:/overleaf/services/web/frontend
+      - ../services/web/modules:/overleaf/services/web/modules
+      - ../services/web/app:/overleaf/services/web/app
+      - ../services/web/config:/overleaf/services/web/config
+      - ../services/web/types:/overleaf/services/web/types
+      - ../libraries:/overleaf/libraries
 
   git-bridge:
     build:
