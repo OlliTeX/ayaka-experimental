@@ -236,9 +236,9 @@ body {
         img {
           // Explicit box, not height:auto: custom instance logos may lack an
           // intrinsic aspect ratio, where height:auto collapses/distorts them.
+          // No object-fit: the owner wants the logo to fill the box.
           width: 130px;
           height: 59px;
-          object-fit: contain;
         }
       }
 
