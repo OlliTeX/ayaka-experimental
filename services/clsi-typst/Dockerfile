@@ -35,8 +35,8 @@ ENV CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
 ARG TINYMIST_REF=4eef4a4c3929d27ac6444af447a1f78a0868f17b
 RUN git clone --single-branch --branch synctex \
         https://github.com/fingolfin/tinymist.git /app \
-    && git -C /app rev-parse HEAD | grep -q "^${TINYMIST_REF}\$" \
-    && git -C /app checkout -q "$TINYMIST_REF"
+    && git -C /app checkout -q "$TINYMIST_REF" \
+    && git -C /app rev-parse HEAD | grep -q "^${TINYMIST_REF}\$"
 WORKDIR /app
 
 RUN --mount=type=cache,target=/root/.cargo/git/db \
