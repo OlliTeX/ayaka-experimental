@@ -234,8 +234,11 @@ body {
         padding: 0 var(--spacing-08) var(--spacing-04);
 
         img {
+          // Explicit box, not height:auto: custom instance logos may lack an
+          // intrinsic aspect ratio, where height:auto collapses/distorts them.
           width: 130px;
-          height: auto;
+          height: 59px;
+          object-fit: contain;
         }
       }
 
@@ -757,6 +760,13 @@ body {
 // set the local: it uses the shell's 100dvh app layout instead (like /project).
 
 body.ds-nav-sidebar-page {
+  // The ds-nav shell provides its own content chrome; the legacy
+  // .content-alt vertical padding double-spaces inside it (review B).
+  .content-alt {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
   .navbar-default {
     position: sticky;
     top: 0;
