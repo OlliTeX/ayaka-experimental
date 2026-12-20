@@ -1,0 +1,53 @@
+// Review F (2026-12-19): dark-theme chrome coverage. The overall theme
+// 'default' (dark) only styled components; page chrome (admin panels, user
+// settings cards, instance-stats panes, shared content surfaces) hardcoded
+// LIGHT backgrounds, so dark-themed components sat on light page backgrounds
+// and produced failing WCAG pairs (light fg on light bg). These overrides
+// make the shared chrome surfaces theme-consistent under [data-theme='default']
+// only; the light theme is untouched.
+@include theme('default') {
+  body {
+    background-color: var(--bg-primary-themed);
+    color: var(--content-primary-themed);
+  }
+
+  .content,
+  .content-alt {
+    background-color: var(--bg-primary-themed);
+  }
+
+  .card,
+  .card-body {
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+  }
+
+  .table {
+    --table-bg: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+
+    > thead > tr > th,
+    > tbody > tr > td {
+      background-color: transparent;
+      color: inherit;
+    }
+  }
+
+  .text-secondary,
+  .text-muted,
+  small {
+    color: var(--content-secondary-themed);
+  }
+
+  .modal-content,
+  .dropdown-menu {
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+  }
+
+  .form-control,
+  .input-group .form-control {
+    background-color: var(--bg-primary-themed);
+    color: var(--content-primary-themed);
+  }
+}
