@@ -3,6 +3,7 @@ import addonA11y from '@storybook/addon-a11y'
 import addonDesigns from '@storybook/addon-designs'
 import addonDocs from '@storybook/addon-docs'
 import addonLinks from '@storybook/addon-links'
+import { SplitTestProvider } from '@/shared/context/split-test-context'
 
 // Storybook does not (currently) support async loading of "stories". Therefore
 // the strategy in frontend/js/i18n.ts does not work (because we cannot wait on
@@ -184,7 +185,11 @@ export default definePreview({
           }
         >
           {mainStyle && <style>{mainStyle.default}</style>}
-          <Story {...context} />
+          {/* Components consume split-test flags via context; provide it
+              globally so every story renders without per-story decorators. */}
+          <SplitTestProvider>
+            <Story {...context} />
+          </SplitTestProvider>
         </div>
       )
     },
