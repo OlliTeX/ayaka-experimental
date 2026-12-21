@@ -6,6 +6,26 @@ import addonLinks from '@storybook/addon-links'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
 import { debugConsole } from '@/utils/debugging'
 
+// Module scope: app fetches from any chunk are answered with an empty payload
+// (storybook has no session). Preview evaluates before story chunks, so this
+// also covers clients that capture window.fetch at their module eval.
+{
+  const origFetch = window.fetch
+  window.fetch = async (input: any, init?: any) => {
+    const url = typeof input === 'string' ? input : input?.url ?? ''
+    if (url.includes('webpack_hmr')) {
+      return origFetch(input as any, init)
+    }
+    // Consumers call .filter/.map on payloads and some read .history; yield an
+    // array carrying the common scalar props.
+    const body: any = Object.assign([], { history: [] })
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+}
+
 // The connection manager logs this at module eval when window.io is absent
 // (storybook has no real-time service); story chunks import it before any
 // story module can patch, so filter it here, at preview boot.
