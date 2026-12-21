@@ -277,23 +277,6 @@ services:
       third-party-datastore:
         condition: service_started
 
-  storybook:
-    build:
-      context: ..
-      dockerfile: services/web/Dockerfile
-      target: webpack
-    environment:
-      - NODE_ENV=development
-      - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs
-      - OVERLEAF_CONFIG=/overleaf/services/web/config/settings.webpack.js
-    command: ["yarn", "storybook", "--no-open", "--host", "0.0.0.0", "-p", "6006"]
-    volumes:
-      # Live source mounts so story edits show up without a rebuild
-      - ../services/web/frontend:/overleaf/services/web/frontend
-      - ../services/web/modules:/overleaf/services/web/modules
-      - ../services/web/types:/overleaf/services/web/types
-      - ../libraries:/overleaf/libraries
-      - ../services/web/.storybook:/overleaf/services/web/.storybook
 
   webpack:
     build:

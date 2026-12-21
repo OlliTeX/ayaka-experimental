@@ -27,7 +27,6 @@
       "overleaf-editor-core/*": ["../../libraries/overleaf-editor-core/*"],
 
       "@ol-types/*": ["./types/*"],
-      "@ol-storybook/*": ["./.storybook/*"],
       "@wf/*": ["./modules/writefull/frontend/js/integration/src/*"],
       "@wf-tests/*": ["./modules/writefull/frontend/js/integration/tests/*"]
     },
@@ -47,9 +46,7 @@
     "modules/*/shared/**/*.*",
     "test/frontend/**/*.*",
     "modules/**/test/frontend/**/*.*",
-    "frontend/stories/**/*.*",
     "modules/**/stories/**/*.*",
-    ".storybook/*.*",
     "cypress",
     "types"
   ],
