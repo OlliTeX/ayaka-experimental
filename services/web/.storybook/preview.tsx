@@ -4,6 +4,23 @@ import addonDesigns from '@storybook/addon-designs'
 import addonDocs from '@storybook/addon-docs'
 import addonLinks from '@storybook/addon-links'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { debugConsole } from '@/utils/debugging'
+
+// The connection manager logs this at module eval when window.io is absent
+// (storybook has no real-time service); story chunks import it before any
+// story module can patch, so filter it here, at preview boot.
+{
+  const origDebugError = debugConsole.error
+  debugConsole.error = (...args: any[]) => {
+    if (
+      typeof args[0] === 'string' &&
+      args[0].includes('Socket.io javascript not loaded')
+    ) {
+      return
+    }
+    origDebugError(...args)
+  }
+}
 
 // Storybook does not (currently) support async loading of "stories". Therefore
 // the strategy in frontend/js/i18n.ts does not work (because we cannot wait on
