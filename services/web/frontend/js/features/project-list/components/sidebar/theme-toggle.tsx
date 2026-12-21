@@ -17,6 +17,17 @@ const getIcon = (theme: OverallThemeMeta) => {
   }
 }
 
+// Mirror useThemedPage's body attribute write synchronously on click, so the
+// page theme switches immediately without waiting for a reload: context
+// propagation reaches hooks mounted under the user-settings provider, but the
+// body attribute is a document-level side effect this control owns.
+const applyBodyTheme = (val: OverallThemeMeta) => {
+  const isDark =
+    val === '' || (val === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+  document.body.dataset.theme = isDark ? 'default' : 'light'
+  delete document.body.dataset.initialTheme
+}
+
 export default function ThemeToggle() {
   const {
     userSettings: { overallTheme },
@@ -41,7 +52,10 @@ export default function ThemeToggle() {
                 type="radio"
                 value={theme.val}
                 checked={overallTheme === theme.val}
-                onChange={() => setOverallTheme(theme.val)}
+                onChange={() => {
+                  setOverallTheme(theme.val)
+                  applyBodyTheme(theme.val)
+                }}
               />
               <label
                 htmlFor={`theme-switch-${theme.name}`}
