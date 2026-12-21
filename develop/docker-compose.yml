@@ -292,11 +292,10 @@ services:
       - DISABLE_WEBPACK_OVERLAY=true
     command:
       ["yarn", "exec", "webpack", "serve", "--config", "webpack.config.dev-env.js"]
-    ports:
-      - "127.0.0.1:${OVERLEAF_PORT:-80}:3808"
     volumes:
       - ./webpack.config.dev-env.js:/overleaf/services/web/webpack.config.dev-env.js
       - ../services/web/webpack.config.dev.js:/overleaf/services/web/webpack.config.dev.js
+      - ../services/web/locales:/overleaf/services/web/locales
       - ../services/web/webpack.config.js:/overleaf/services/web/webpack.config.js
       # Live source mounts so the webpack watch sees host edits (fast loop)
       - ../services/web/frontend:/overleaf/services/web/frontend

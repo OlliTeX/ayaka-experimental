@@ -14,7 +14,7 @@ import withErrorBoundary from '../../../infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
 import getMeta from '@/utils/meta'
 import DefaultNavbar from '@/shared/components/navbar/default-navbar'
-import Footer from '@/shared/components/footer/footer'
+import { DsNavPageShell } from '@/shared/components/sidebar/ds-nav-page-shell'
 import WelcomePageContent from '@/features/project-list/components/welcome-page-content'
 import { ProjectListDsNav } from '@/features/project-list/components/project-list-ds-nav'
 import { DsNavStyleProvider } from '@/features/project-list/components/use-is-ds-nav'
@@ -49,30 +49,16 @@ export function ProjectListRootInner() {
   )
 }
 
-function DefaultNavbarAndFooter({ children }: { children: ReactNode }) {
-  const navbarProps = getMeta('ol-navbar')
-  const footerProps = getMeta('ol-footer')
-
-  return (
-    <>
-      <DefaultNavbar {...navbarProps} />
-      <main
-        className="content content-alt project-list-react"
-        aria-labelledby="main-content"
-      >
-        {children}
-      </main>
-      <Footer {...footerProps} />
-    </>
-  )
-}
-
 function DefaultPageContentWrapper({ children }: { children: ReactNode }) {
+  // The empty-project view gets the same ds-nav chrome as the populated
+  // dashboard (sidebar rail, theme-aware, no site footer).
+  useThemedPage()
+  const navbarProps = getMeta('ol-navbar')
   return (
-    <DefaultNavbarAndFooter>
+    <DsNavPageShell navbar={<DefaultNavbar {...navbarProps} />}>
       <SystemMessages />
-      <div className="project-list-wrapper">{children}</div>
-    </DefaultNavbarAndFooter>
+      {children}
+    </DsNavPageShell>
   )
 }
 
