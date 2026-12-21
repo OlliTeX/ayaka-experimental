@@ -41,7 +41,7 @@ window.fetch = async (input: any, init?: any) => {
   if (url.includes('/storybook') || url.includes('webpack_hmr')) {
     return origFetch(input as any, init)
   }
-  return new Response(JSON.stringify({}), {
+  return new Response(JSON.stringify([]), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   })
