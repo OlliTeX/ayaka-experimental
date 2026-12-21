@@ -223,7 +223,33 @@ services:
     environment:
       - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs
       - APP_NAME=Overleaf Community Edition
-      - ENABLED_LINKED_FILE_TYPES=project_file,project_output_file,url,mendeley,zotero
+      - ENABLED_LINKED_FILE_TYPES=${ENABLED_LINKED_FILE_TYPES:-project_file,project_output_file,url,mendeley,zotero}
+      # Feature toggles (placeholder defaults so menus show for inspection;
+      # override per-developer via develop/.env — see develop/.env.sample).
+      - LLM_ENABLED=${LLM_ENABLED:-true}
+      - LLM_ALLOW_USER_SETTINGS=${LLM_ALLOW_USER_SETTINGS:-true}
+      - GITHUB_SYNC_ENABLED=${GITHUB_SYNC_ENABLED:-true}
+      - GITLAB_SYNC_ENABLED=${GITLAB_SYNC_ENABLED:-true}
+      - GITEA_SYNC_ENABLED=${GITEA_SYNC_ENABLED:-true}
+      - DROPBOX_ENABLED=${DROPBOX_ENABLED:-true}
+      - GIT_BRIDGE_ENABLED=${GIT_BRIDGE_ENABLED:-true}
+      - SIBLING_CONTAINERS_ENABLED=${SIBLING_CONTAINERS_ENABLED:-true}
+      # Placeholder credentials — replace in develop/.env to test functionality
+      - ZOTERO_CLIENT_KEY=${ZOTERO_CLIENT_KEY:-placeholder}
+      - ZOTERO_CLIENT_SECRET=${ZOTERO_CLIENT_SECRET:-placeholder}
+      - MENDELEY_CLIENT_ID=${MENDELEY_CLIENT_ID:-placeholder}
+      - MENDELEY_CLIENT_SECRET=${MENDELEY_CLIENT_SECRET:-placeholder}
+      - GITHUB_SYNC_CLIENT_ID=${GITHUB_SYNC_CLIENT_ID:-placeholder}
+      - GITHUB_SYNC_CLIENT_SECRET=${GITHUB_SYNC_CLIENT_SECRET:-placeholder}
+      - GITLAB_SYNC_CLIENT_ID=${GITLAB_SYNC_CLIENT_ID:-placeholder}
+      - GITLAB_SYNC_CLIENT_SECRET=${GITLAB_SYNC_CLIENT_SECRET:-placeholder}
+      - GITEA_SYNC_CLIENT_ID=${GITEA_SYNC_CLIENT_ID:-placeholder}
+      - GITEA_SYNC_CLIENT_SECRET=${GITEA_SYNC_CLIENT_SECRET:-placeholder}
+      - DROPBOX_APP_KEY=${DROPBOX_APP_KEY:-placeholder}
+      - DROPBOX_APP_SECRET=${DROPBOX_APP_SECRET:-placeholder}
+      - DROPBOX_APP_NAME=${DROPBOX_APP_NAME:-placeholder}
+      - DROPBOX_TOKEN_CIPHER_PASSWORD=${DROPBOX_TOKEN_CIPHER_PASSWORD:-placeholder}
+      - OVERLEAF_ADMIN_EMAIL=${OVERLEAF_ADMIN_EMAIL:-}
       - EMAIL_CONFIRMATION_DISABLED=true
       - EXTERNAL_AUTH=${EXTERNAL_AUTH:-none}
       - NODE_ENV=development
