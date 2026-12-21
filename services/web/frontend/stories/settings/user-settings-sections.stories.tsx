@@ -5,7 +5,7 @@ import { Meta } from '@storybook/react-webpack5'
 const origFetch = window.fetch
 window.fetch = async (input: any, init?: any) => {
   const url = typeof input === 'string' ? input : input?.url ?? ''
-  if (url.includes('/storybook') || url.includes('webpack_hmr')) {
+  if (url.includes('webpack_hmr')) {
     return origFetch(input as any, init)
   }
   // List-shaped endpoints must yield arrays (consumers call payload.filter).

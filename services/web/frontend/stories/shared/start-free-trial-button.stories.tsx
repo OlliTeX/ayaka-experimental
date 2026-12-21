@@ -6,7 +6,7 @@ import type { ButtonProps } from '../../js/shared/components/types/button-props'
 const origFetch = window.fetch
 window.fetch = async (input: any, init?: any) => {
   const url = typeof input === 'string' ? input : input?.url ?? ''
-  if (url.includes('/storybook') || url.includes('webpack_hmr')) {
+  if (url.includes('webpack_hmr')) {
     return origFetch(input as any, init)
   }
   return new Response(JSON.stringify({}), {

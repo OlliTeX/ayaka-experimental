@@ -1,3 +1,4 @@
+import '../_early-fetch-mock'
 import * as React from 'react'
 import { Meta } from '@storybook/react-webpack5'
 import { AdminMenuItems } from '@/shared/components/navbar/admin-menu-items'
