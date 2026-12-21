@@ -68,6 +68,9 @@ export function ThemedPageSync() {
  */
 export function MaybeDsNavSidebar({ children }: { children: ReactNode }) {
   const { dsNavSidebarPage } = getMeta('ol-navbar')
+  // Apply the body theme on every React page (not just ds-nav pages), so the
+  // account-menu theme toggle takes effect site-wide without per-page wiring.
+  useThemedPage()
 
   if (!dsNavSidebarPage) {
     return <>{children}</>

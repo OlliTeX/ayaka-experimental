@@ -101,3 +101,4 @@ function ProjectListPageContent() {
 export default withErrorBoundary(ProjectListRoot, () => (
   <GenericErrorBoundaryFallback />
 ))
+
