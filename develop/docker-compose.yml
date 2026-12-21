@@ -248,8 +248,9 @@ services:
       - DROPBOX_APP_KEY=${DROPBOX_APP_KEY:-placeholder}
       - DROPBOX_APP_SECRET=${DROPBOX_APP_SECRET:-placeholder}
       - DROPBOX_APP_NAME=${DROPBOX_APP_NAME:-placeholder}
-      - DROPBOX_TOKEN_CIPHER_PASSWORD=${DROPBOX_TOKEN_CIPHER_PASSWORD:-placeholder}
+      - DROPBOX_TOKEN_CIPHER_PASSWORD=${DROPBOX_TOKEN_CIPHER_PASSWORD:-dev-environment-dropbox-token-cipher-password-32b}
       - OVERLEAF_ADMIN_EMAIL=${OVERLEAF_ADMIN_EMAIL:-}
+      - INSTANCE_STATS_ENABLED=${INSTANCE_STATS_ENABLED:-true}
       - EMAIL_CONFIRMATION_DISABLED=true
       - EXTERNAL_AUTH=${EXTERNAL_AUTH:-none}
       - NODE_ENV=development
@@ -260,6 +261,7 @@ services:
       - COMPILE_TYPEST_ENABLED=true
     command: ["node", "app.mjs"]
     volumes:
+      - ../develop/settings.instance-stats.cjs:/etc/overleaf/settings.d/instance-stats.cjs
       - sharelatex-data:/var/lib/overleaf
       - web-data:/overleaf/services/web/data
       - ./data/certs/:/var/lib/overleaf/certs/
