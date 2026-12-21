@@ -27,6 +27,8 @@ const formArgs = {
 
 export const EntryForm = () => <BibEntryForm {...formArgs} />
 
-export const EntryList = () => <BibEntryList />
+export const EntryList = () => (
+  <BibEntryList entries={[]} onSelect={() => {}} />
+)
 
 export default meta

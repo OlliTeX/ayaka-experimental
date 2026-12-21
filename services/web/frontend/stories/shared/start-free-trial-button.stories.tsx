@@ -1,6 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/react-webpack5'
 import StartFreeTrialButton from '../../js/shared/components/start-free-trial-button'
 import type { ButtonProps } from '../../js/shared/components/types/button-props'
+// Module scope: installed before any story render, so the component's
+// mount-time fetches are mocked too (a useEffect would run too late).
+const origFetch = window.fetch
+window.fetch = async (input: any, init?: any) => {
+  const url = typeof input === 'string' ? input : input?.url ?? ''
+  if (url.includes('/storybook') || url.includes('webpack_hmr')) {
+    return origFetch(input as any, init)
+  }
+  return new Response(JSON.stringify({}), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+const withMockAppFetch = (Story: React.FC) => <Story />
 
 type Args = React.ComponentProps<typeof StartFreeTrialButton> & {
   size?: ButtonProps['size']
