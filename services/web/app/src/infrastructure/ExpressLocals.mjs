@@ -428,6 +428,9 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       enableProjectInspection: !!Settings.projectInspection?.enable,
       typstEnabled: Settings.typst?.enabled === true,
       nextcloudSyncEnabled: Boolean(Settings.nextcloudSync),
+      // audit 2026-12-22 r4: the webdav module (and its linking widget) is
+      // env-gated; expose the flag so the widget list can gate too
+      webdavEnabled: Boolean(Settings.webdav?.enabled),
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
       llmAllowUserSettings: Settings.llm?.allowUserSettings ?? false,

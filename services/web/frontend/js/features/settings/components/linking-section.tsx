@@ -1,4 +1,5 @@
-import { ElementType } from 'react'
+import { useState, ElementType } from 'react'
+import { useRailSwitcherEntries } from '@/shared/components/sidebar/rail-switcher-entries'
 import { useTranslation } from 'react-i18next'
 import importOverleafModules from '../../../../macros/import-overleaf-module.macro'
 import { useSSOContext, SSOSubscription } from '../context/sso-context'
@@ -21,6 +22,41 @@ const availableLangFeedbackLinkingWidgets = importOverleafModules(
 ) as any[]
 
 const wakaTimeEnabled = getMeta('ol-ExposedSettings').wakaTimeEnabled
+
+/** owner review 2026-12-22 r4: the sync / reference-manager pages split their
+ *  widgets into rail switcher entries, one per provider. The label comes from
+ *  the module directory in the widget path, so new providers get a sensible
+ *  entry without touching this map. */
+const MODULE_LABELS: Record<string, string> = {
+  'github-sync': 'GitHub',
+  'gitlab-sync': 'GitLab',
+  'gitea-sync': 'Gitea',
+  dropbox: 'Dropbox',
+  wakatime: 'WakaTime',
+  'nextcloud-sync': 'Nextcloud',
+  webdav: 'WebDAV',
+  'git-bridge': 'Git integration',
+  // the oauth2-server module's linking card is titled "Git integration"
+  'oauth2-server': 'Git integration',
+  zotero: 'Zotero',
+  mendeley: 'Mendeley',
+}
+
+function widgetGroupLabel(path?: string): string {
+  const m = path?.match(/modules\/([^/]+)\//)
+  const name = m ? m[1] : ''
+  return MODULE_LABELS[name] || name || 'Other'
+}
+
+/** Unique group labels, in widget order. */
+function groupLabels(widgets: { path?: string }[]): string[] {
+  const labels: string[] = []
+  for (const w of widgets) {
+    const l = widgetGroupLabel(w.path)
+    if (!labels.includes(l)) labels.push(l)
+  }
+  return labels
+}
 
 type LinkingWidgetProps = {
   ModuleComponent: any
@@ -102,18 +138,21 @@ export function useVisibleSubscriptions() {
  *  (/user/project-synchronisation) and listed in the Account dropdown. */
 export function ProjectSynchronisationSection() {
   useBroadcastUser()
-  const { t } = useTranslation()
   const cannotUseAi = getMeta('ol-cannot-use-ai')
   const projectSyncSuccessMessage = getMeta('ol-projectSyncSuccessMessage')
   const projectSyncErrorMessage = getMeta('ol-projectSyncErrorMessage')
   const nextcloudSyncEnabled = getMeta('ol-ExposedSettings').nextcloudSyncEnabled
 
+  const webdavEnabled = getMeta('ol-ExposedSettings').webdavEnabled
   const integrationLinkingWidgets = getMeta('ol-hideLinkingWidgets')
     ? []
     : availableIntegrationLinkingWidgets.filter(
         ({ path }) =>
           (wakaTimeEnabled || !path.includes('wakatime')) &&
-          (nextcloudSyncEnabled || !path.includes('nextcloud-sync'))
+          (nextcloudSyncEnabled || !path.includes('nextcloud-sync')) &&
+          // audit 2026-12-22 r4: the webdav router is env-gated (WEBDAV_ENABLED);
+          // without it the widget would fetch /user/webdav/status and 404
+          (webdavEnabled || !path.includes('modules/webdav/'))
       )
   const oauth2ServerComponents = importOverleafModules('oauth2Server') as {
     import: { default: ElementType }
@@ -130,25 +169,41 @@ export function ProjectSynchronisationSection() {
   // cannotUseAi is not read here; kept out on purpose (see lang feedback gate)
   void cannotUseAi
 
+  // owner review 2026-12-22 r4: one rail switcher entry per provider group;
+  // the content column shows only the active group.
+  const groups = groupLabels(allIntegrationLinkingWidgets)
+  const [activeGroup, setActiveGroup] = useState('')
+  const active = groups.includes(activeGroup) ? activeGroup : groups[0] || ''
+  useRailSwitcherEntries(
+    groups.map(g => ({ id: g, label: g })),
+    active,
+    id => setActiveGroup(id)
+  )
+
   if (!renderSyncSection || !allIntegrationLinkingWidgets.length) return null
+
+  const visible = allIntegrationLinkingWidgets.filter(
+    w => widgetGroupLabel(w.path) === active
+  )
 
   return (
     <>
-      <h3 id="project-sync">{t('project_synchronisation')}</h3>
       {projectSyncSuccessMessage ? (
         <div className="notification-list">
           <Notification type="success" content={projectSyncSuccessMessage} />
         </div>
       ) : null}
       {projectSyncErrorMessage ? (
-        <Notification type="error" content={projectSyncErrorMessage} />
+        <div className="notification-list">
+          <Notification type="error" content={projectSyncErrorMessage} />
+        </div>
       ) : null}
       <div className="settings-widgets-container">
-        {allIntegrationLinkingWidgets.map(({ import: importObject }, widgetIndex) => (
+        {visible.map((widget, widgetIndex) => (
           <ModuleLinkingWidget
-            key={Object.keys(importObject)[0]}
-            ModuleComponent={Object.values(importObject)[0]}
-            isLast={widgetIndex === allIntegrationLinkingWidgets.length - 1}
+            key={widget.path || `widget-${widgetIndex}`}
+            ModuleComponent={Object.values(widget.import)[0]}
+            isLast={widgetIndex === visible.length - 1}
           />
         ))}
       </div>
@@ -160,30 +215,44 @@ export function ProjectSynchronisationSection() {
  *  widgets) are their own page (/user/reference-managers). */
 export function ReferenceManagersSection() {
   useBroadcastUser()
-  const { t } = useTranslation()
   const { zotero: zoteroEnabled, mendeley: mendeleyEnabled } =
     useInstanceFeatures()
   const referenceLinkingErrorMessage = getMeta('ol-referenceLinkingErrorMessage')
   const referenceLinkingWidgets = getMeta('ol-hideLinkingWidgets')
     ? []
     : availableReferenceLinkingWidgets
+
+  // owner review 2026-12-22 r4: rail switcher per reference manager
+  const groups = groupLabels(referenceLinkingWidgets)
+  const [activeGroup, setActiveGroup] = useState('')
+  const active = groups.includes(activeGroup) ? activeGroup : groups[0] || ''
+  useRailSwitcherEntries(
+    groups.map(g => ({ id: g, label: g })),
+    active,
+    id => setActiveGroup(id)
+  )
+
   if (!referenceLinkingWidgets.length || !(zoteroEnabled || mendeleyEnabled)) {
     return null
   }
+
+  const visible = referenceLinkingWidgets.filter(
+    w => widgetGroupLabel(w.path) === active
+  )
+
   return (
     <>
-      <h3 id="references">{t('reference_managers')}</h3>
       {referenceLinkingErrorMessage ? (
         <div className="notification-list">
           <Notification type="error" content={referenceLinkingErrorMessage} />
         </div>
       ) : null}
       <div className="settings-widgets-container">
-        {referenceLinkingWidgets.map(({ import: importObject }, widgetIndex) => (
+        {visible.map((widget, widgetIndex) => (
           <ModuleLinkingWidget
-            key={Object.keys(importObject)[0]}
-            ModuleComponent={Object.values(importObject)[0]}
-            isLast={widgetIndex === referenceLinkingWidgets.length - 1}
+            key={widget.path || `widget-${widgetIndex}`}
+            ModuleComponent={Object.values(widget.import)[0]}
+            isLast={widgetIndex === visible.length - 1}
           />
         ))}
       </div>
