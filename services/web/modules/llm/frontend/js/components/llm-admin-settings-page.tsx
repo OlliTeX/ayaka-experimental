@@ -381,7 +381,6 @@ export default function LLMAdminSettingsPage() {
               {/* overleaf-lab: master on/off switches per AI feature */}
               <div className="llm-settings-section" data-sec="features">
                   <div className="llm-settings-section-header">
-                      <span className="llm-settings-section-badge">1</span>
                       <MaterialIcon type="toggle_on" />
                       {t('llm_features', 'Features')}
                   </div>
@@ -416,7 +415,6 @@ export default function LLMAdminSettingsPage() {
               {/* ── Section 2: API Connection ── */}
               <div className="llm-settings-section" data-sec="connection">
                   <div className="llm-settings-section-header">
-                      <span className="llm-settings-section-badge">2</span>
                       <MaterialIcon type="link" />
                       {t('api_connection', 'API Connection')}
                       {testStatus === 'success' && (
@@ -569,7 +567,6 @@ export default function LLMAdminSettingsPage() {
               {/* ── Section 3: Model Selection ── */}
               <div className="llm-settings-section" data-sec="models">
                   <div className="llm-settings-section-header">
-                      <span className="llm-settings-section-badge">3</span>
                       <MaterialIcon type="model_training" />
                       {t('model_selection', 'Model Selection')}
                       {allModels.length > 0 && (
@@ -674,7 +671,6 @@ export default function LLMAdminSettingsPage() {
               {/* ── Section 4: System Prompt ── */}
               <div className="llm-settings-section" data-sec="prompt">
                   <div className="llm-settings-section-header">
-                      <span className="llm-settings-section-badge">4</span>
                       <MaterialIcon type="description" />
                       {t('system_prompt', 'System Prompt')}
                   </div>
@@ -732,7 +728,6 @@ export default function LLMAdminSettingsPage() {
               {/* overleaf-lab: editable prompts behind each AI feature; empty means built-in default */}
               <div className="llm-settings-section" data-sec="prompts">
                   <div className="llm-settings-section-header">
-                      <span className="llm-settings-section-badge">5</span>
                       <MaterialIcon type="edit_note" />
                       {t('ai_prompts', 'AI Prompts')}
                   </div>
@@ -929,7 +924,6 @@ export default function LLMAdminSettingsPage() {
               {/* overleaf-lab: Section 6 — availability (global force-off). */}
               <div className="llm-settings-section" data-sec="availability">
                   <div className="llm-settings-section-header">
-                      <span className="llm-settings-section-badge">6</span>
                       <MaterialIcon type="shield" />
                       {t('services_availability', 'Services (availability)')}
                   </div>
@@ -961,7 +955,6 @@ export default function LLMAdminSettingsPage() {
                   per-user overrides are managed on each admin account card). */}
               <div className="llm-settings-section" data-sec="mcp">
                   <div className="llm-settings-section-header">
-                      <span className="llm-settings-section-badge">7</span>
                       <MaterialIcon type="link" />
                       {t('mcp_service', 'MCP service')}
                   </div>
@@ -1074,7 +1067,6 @@ export default function LLMAdminSettingsPage() {
               {/* ── Section 7: Usage (usage meter) — read-only, placed above the save button ── */}
               <div className="llm-settings-section" data-sec="usage">
                   <div className="llm-settings-section-header">
-                      <span className="llm-settings-section-badge">7</span>
                       <MaterialIcon type="insights" />
                       {t('llm_usage', 'Usage')}
                   </div>
