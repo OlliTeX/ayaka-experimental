@@ -154,6 +154,10 @@ body {
 
     .project-list-sidebar-wrapper-react {
       position: relative;
+      // owner review 2026-12-22 r6 (A): the wrapper is a stacking context
+      // (sticky/relative); without an explicit z-index its dropdown menus lose
+      // to the content column painted later in DOM order
+      z-index: 30;
       display: flex;
       flex-direction: column;
       flex: 0 0 15%;
@@ -528,6 +532,21 @@ body {
   }
 
   .ds-nav-dropdown {
+    // owner review 2026-12-22 r6 (A): the rail wrapper is a scroll container
+    // (overflow-y: auto); a menu wider than the rail gets CLIPPED by it, which
+    // read as "the content window covers the Account dropdown". Keep the menu
+    // inside the rail column: the dropdown box itself is width-bound to its
+    // parent, so the menu's max-width:100% resolves to the rail width.
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+
+    > .dropdown-menu,
+    .dropdown-menu,
+    .dropdown-menu-popper {
+      max-width: 100%;
+    }
+
     .dropdown-toggle {
       width: 100%;
       border: none;
@@ -808,6 +827,9 @@ body.ds-nav-sidebar-page {
     position: sticky;
     top: 0;
     align-self: flex-start;
+    // owner review 2026-12-22 r6 (A): keep the rail above the content column
+    // so Account/dropdown menus opening over it are not covered
+    z-index: 30;
     // owner review 2026-12-22 (D): the wrapper also carries a 6px margin-top
     // (spacing-03); a 100dvh box plus that margin overflowed the viewport by
     // 6px at EVERY window size — a permanent page scrollbar plus a slightly
@@ -817,4 +839,28 @@ body.ds-nav-sidebar-page {
     overflow-y: auto;
     background-color: var(--ds-nav-bg-color);
   }
+}
+
+// owner review 2026-12-22 r6 (A): rail dropdown menus must never exceed the
+// rail column — the wrapper is a scroll container (overflow-y: auto) and clips
+// anything wider, which read as "the content window covers the Account
+// dropdown". Unscoped on purpose: not every ds-nav page carries .ds-nav-page.
+.ds-nav-dropdown {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+
+  > .dropdown-menu,
+  .dropdown-menu,
+  .dropdown-menu-popper {
+    max-width: 100%;
+  }
+}
+
+// owner review 2026-12-22 r6 (A): while a rail dropdown is open, release the
+// scroll-container clip so the menu is not cut off at the rail edge (it read as
+// "covered by the content window"). See use-dropdown-clip-release.ts.
+body.ol-dropdown-open .project-list-sidebar-wrapper-react {
+  // !important: the rail's own scroll rule carries more specificity
+  overflow: visible !important;
 }

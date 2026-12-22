@@ -4,6 +4,7 @@ import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import { SidebarHeader } from '@/shared/components/sidebar/sidebar-header'
 import { SidebarLowerSection, type SidebarLowerNavActive } from '@/shared/components/sidebar/sidebar-lower-section'
 import { useSidebarNavEntries } from '@/shared/components/sidebar/sidebar-nav-entries'
+import { useDropdownClipRelease } from '@/shared/hooks/use-dropdown-clip-release'
 
 /**
  * The ds-nav sidebar rail: brand header (logo + site title) above the unified
@@ -13,6 +14,7 @@ import { useSidebarNavEntries } from '@/shared/components/sidebar/sidebar-nav-en
  * server-rendered pages as well as inside DsNavPageShell.
  */
 export function DsNavRail() {
+  useDropdownClipRelease()
   const { dsNavActiveNav } = getMeta('ol-navbar')
   const entries = useSidebarNavEntries()
 

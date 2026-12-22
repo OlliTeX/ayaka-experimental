@@ -5,6 +5,7 @@ import SidebarFilters from './sidebar-filters'
 import AddAffiliation, { useAddAffiliation } from '../add-affiliation'
 import { usePersistedResize } from '@/shared/hooks/use-resize'
 import { useScrolled } from '@/features/project-list/components/sidebar/use-scroll'
+import { useDropdownClipRelease } from '@/shared/hooks/use-dropdown-clip-release'
 import { SurveyWidgetDsNav } from '@/features/project-list/components/survey-widget-ds-nav'
 import { SidebarLowerSection } from '@/shared/components/sidebar/sidebar-lower-section'
 import { SidebarHeader } from '@/shared/components/sidebar/sidebar-header'
@@ -23,6 +24,7 @@ function SidebarDsNav({
    */
   trashActive?: boolean
 }) {
+  useDropdownClipRelease()
   const { t } = useTranslation()
   const { show: showAddAffiliationWidget } = useAddAffiliation()
   const { filter, selectedTagId, selectFilter } = useProjectListContext()
