@@ -166,6 +166,7 @@ function SettingsPageContent({
 
   return (
     <div>
+      <h1 className="settings-page-title">{t('settings')}</h1>
       {entries.map((s) => (
         <div key={s.id} id={s.id} data-sec={s.id}>
           {s.node}

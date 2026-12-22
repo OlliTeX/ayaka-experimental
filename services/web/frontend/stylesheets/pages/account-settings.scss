@@ -280,3 +280,10 @@
     margin-top: var(--spacing-03);
   }
 }
+
+// owner review 2026-12-22 r6 (C): page-title h1 (docs/ui-admin-page-template.md)
+.settings-page-title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 0 0 1rem;
+}

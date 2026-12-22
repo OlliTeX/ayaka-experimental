@@ -72,13 +72,16 @@ function AdminUserPage() {
 
   return (
     <>
-      {/* core's back link, as on the template pages */}
-      <a className="previous-page-link admin-panel-back" href="/admin/user">
-        <i className="material-symbols material-symbols-rounded" aria-hidden="true">
-          arrow_left_alt
-        </i>
-        <span>{t('user_administration')}</span>
-      </a>
+      {/* page title as h1 (template: docs/ui-admin-page-template.md); the
+          back link lives inside it so the row keeps its look */}
+      <h1 className="admin-panel-back-h1">
+        <a className="previous-page-link admin-panel-back" href="/admin/user">
+          <i className="material-symbols material-symbols-rounded" aria-hidden="true">
+            arrow_left_alt
+          </i>
+          <span>{t('user_administration')}</span>
+        </a>
+      </h1>
       <header className="admin-panel-user-header">
         <div>
           <div className="admin-panel-user-header-name">

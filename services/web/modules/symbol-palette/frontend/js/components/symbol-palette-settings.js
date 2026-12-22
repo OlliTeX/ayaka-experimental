@@ -203,18 +203,23 @@ export default function SymbolPaletteSettings() {
     const railEntries = categories.map(cat => ({
       id: cat.id,
       label: cat.label || cat.id,
+      onDelete: categories.length > 1 ? () => handleRemoveCategoryFor(cat.id) : undefined,
+      deleteTitle: t('symbol_palette_remove_category'),
     }))
-    if (categories.length > 1) {
-      railEntries.push({
-        id: '__delete_category__',
-        label: t('symbol_palette_remove_category'),
-      })
-    }
+    // owner review 2026-12-22 r7: the settings actions (reset/export/import)
+    // live in the rail next to the categories now
+    railEntries.push(
+      { id: '__reset__', label: t('symbol_palette_reset_defaults') },
+      { id: '__export__', label: t('symbol_palette_export') },
+      { id: '__import__', label: t('symbol_palette_import') }
+    )
     useRailSwitcherEntries(
       railEntries,
       selectedCategoryId,
       id => {
-        if (id === '__delete_category__') handleRemoveCategory()
+        if (id === '__reset__') handleReset()
+        else if (id === '__export__') handleExport()
+        else if (id === '__import__') fileInputRef.current?.click()
         else setSelectedCategoryId(id)
       }
     )
@@ -240,12 +245,14 @@ export default function SymbolPaletteSettings() {
         setNewCategoryName('')
     }
 
-    const handleRemoveCategory = () => {
-        if (!selectedCategoryId) return
-        if (!window.confirm(t('symbol_palette_confirm_remove_category', { category: selectedCategoryId }))) return
-        removeCategory(selectedCategoryId)
-        if (categories.length > 1) {
-            const remaining = categories.filter(c => c.id !== selectedCategoryId)
+    // owner review 2026-12-22 r7: per-category delete lives in the rail, in
+    // front of every category, so it is unambiguous what gets removed
+    const handleRemoveCategoryFor = (id) => {
+        const cat = categories.find(c => c.id === id)
+        if (!window.confirm(t('symbol_palette_confirm_remove_category', { category: cat?.label || cat?.id || id }))) return
+        removeCategory(id)
+        if (selectedCategoryId === id) {
+            const remaining = categories.filter(c => c.id !== id)
             setSelectedCategoryId(remaining[0]?.id || '')
         }
     }
@@ -364,24 +371,15 @@ export default function SymbolPaletteSettings() {
                 </div>
             </div>
 
-            <div className="sp-settings-section sp-settings-buttons">
-                <button className="btn btn-danger" onClick={handleReset}>
-                    {t('symbol_palette_reset_defaults')}
-                </button>
-                <button className="btn btn-secondary" onClick={handleExport}>
-                    {t('symbol_palette_export')}
-                </button>
-                <button className="btn btn-secondary" onClick={() => fileInputRef.current?.click()}>
-                    {t('symbol_palette_import')}
-                </button>
-                <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".json"
-                    style={{ display: 'none' }}
-                    onChange={handleImport}
-                />
-            </div>
+            {/* owner review 2026-12-22 r7: reset/export/import moved to the
+                rail switcher; the hidden file input stays for Import */}
+            <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json"
+                style={{ display: 'none' }}
+                onChange={handleImport}
+            />
         </div>
     )
 }

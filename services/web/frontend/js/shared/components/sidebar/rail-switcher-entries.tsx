@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import { setSidebarNavEntries } from './sidebar-nav-entries'
 
-export type RailSwitcherEntry = { id: string; label: string }
+export type RailSwitcherEntry = {
+  id: string
+  label: string
+  /** optional per-entry delete control rendered in front of the entry (owner r7) */
+  onDelete?: () => void
+  deleteTitle?: string
+}
 
 function entriesNode(
   entries: RailSwitcherEntry[],
@@ -13,6 +19,16 @@ function entriesNode(
     <ul className="list-unstyled project-list-filters">
       {entries.map(e => (
         <li key={e.id} className={activeId === e.id ? 'active' : undefined}>
+          {e.onDelete && (
+            <button
+              type="button"
+              className="btn btn-sm btn-danger sidebar-filter-delete"
+              title={e.deleteTitle ?? 'Remove'}
+              onClick={e.onDelete}
+            >
+              ×
+            </button>
+          )}
           <button
             type="button"
             className="sidebar-filter-button"
