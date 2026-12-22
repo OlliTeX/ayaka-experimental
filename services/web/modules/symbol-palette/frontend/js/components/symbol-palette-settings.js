@@ -185,7 +185,6 @@ export default function SymbolPaletteSettings() {
     const {
         categories,
         symbols,
-        addCategory,
         removeCategory,
         addSymbol,
         removeSymbol,
@@ -194,6 +193,7 @@ export default function SymbolPaletteSettings() {
         resetToDefaults,
         exportConfig,
         importConfig,
+        addCategory,
     } = useSymbolPaletteConfig()
 
     const [selectedCategoryId, setSelectedCategoryId] = useState(categories[0]?.id || '')
@@ -314,8 +314,6 @@ export default function SymbolPaletteSettings() {
     return (
         <div className="sp-settings">
             <div className="sp-settings-section">
-                {/* owner review 2026-12-22 r6 (B): category switcher + category
-                    delete moved to the rail switcher (see useRailSwitcherEntries) */}
                 <div className="sp-settings-add-category">
                     <OLFormControl
                         type="text"
@@ -334,11 +332,7 @@ export default function SymbolPaletteSettings() {
                     </button>
                 </div>
             </div>
-
             <div className="sp-settings-section">
-                <h5 className="sp-settings-section-title">
-                    {t('symbol_palette_symbols_in_category', { category: selectedCategoryId })}
-                </h5>
                 <div className="sp-settings-table-container">
                     <table className="sp-settings-table">
                         <thead>

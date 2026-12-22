@@ -351,7 +351,6 @@ body {
 
       > li {
         > button {
-          width: 100%;
           text-align: left;
           color: var(--ds-nav-color);
           background: none;
@@ -359,6 +358,7 @@ body {
           border: none;
           padding: var(--spacing-04) var(--spacing-05);
         }
+
 
         &:hover button {
           background-color: var(--ds-nav-hover-bg);
@@ -867,16 +867,23 @@ body.ol-dropdown-open .project-list-sidebar-wrapper-react {
 
 // owner review 2026-12-22 r7: per-category delete button sits in front of each
 // rail entry on /user/symbol-palette (see rail-switcher-entries.tsx)
+// owner review 2026-12-22 r8: the per-category delete button in the rail stays
+// red in every state — active row, row hover and button hover alike
+.project-list-filters li > button.sidebar-filter-delete {
+  background-color: var(--btn-danger-background) !important;
+  color: var(--btn-danger-color) !important;
+  border: none !important;
+
+  &:hover {
+    background-color: var(--btn-danger-hover-background) !important;
+  }
+}
+
 .project-list-filters li:has(.sidebar-filter-delete) {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-}
-.project-list-filters li:has(.sidebar-filter-delete) > .sidebar-filter-button {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.project-list-filters .sidebar-filter-delete {
+}.project-list-filters .sidebar-filter-delete {
   flex: 0 0 auto;
   padding: 0.1rem 0.45rem;
   line-height: 1.2;
