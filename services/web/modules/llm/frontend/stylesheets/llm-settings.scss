@@ -899,14 +899,16 @@ body[data-theme='light'] fieldset:disabled button.btn {
 }
 
 body[data-theme='default'] .llm-settings-header-title {
-  /* h1 inherits a resolved light-theme color from an ancestor above the
-     page scope; re-state it here so it follows the dark override below */
+  /* h1 inherits a RESOLVED light-theme color from an ancestor above the page
+     scope; re-state it so it follows the canonical dark palette */
   color: var(--content-primary, #e7e9ee);
 }
 
+/* wf-* trio stays page-local: only this page's scss consumes them. Font
+   colors (#e7e9ee / #aab4c9) come from the canonical ds-nav scope declared
+   in ds-nav-dark-chrome.scss — single source of truth for every admin/user
+   settings page. */
 body[data-theme='default'] .llm-settings {
-  --content-primary: #e7e9ee;
-  --content-secondary: #aab4c9;
   --wf-accent: #8fb4e8;
   --wf-row-hi: #38445a;
   --wf-border-in: #46536b;

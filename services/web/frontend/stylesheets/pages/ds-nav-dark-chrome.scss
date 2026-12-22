@@ -68,8 +68,11 @@ body[data-theme='default'] .content-alt {
 // its dark counterparts for ds-nav pages so text/surface pairs stay balanced
 // (inputs included: their bg comes from the themed bg vars, not --bs-light).
 body[data-theme='default'].ds-nav-sidebar-page {
-  --content-primary: var(--content-primary-dark);
-  --content-secondary: var(--content-secondary-dark);
+  // Canonical dark settings palette = /admin/llm/settings as reviewed by the
+  // owner 2026-12-22: every admin/user settings page inherits these font
+  // colors (single source of truth; page-local blocks must not diverge).
+  --content-primary: #e7e9ee;
+  --content-secondary: #aab4c9;
   --content-disabled: var(--content-disabled-dark);
   --content-placeholder: var(--content-placeholder-dark);
   --link-web: var(--link-web-dark);
@@ -81,4 +84,9 @@ body[data-theme='default'].ds-nav-sidebar-page {
   --bs-body-color: var(--content-secondary-dark);
   --bs-secondary-color: var(--content-secondary-dark);
   --bs-tertiary-color: var(--content-placeholder-dark);
+  // Aliases declared on :root bake their var() at declaration scope (light),
+  // so they are re-stated here to follow the canonical palette.
+  --bs-heading-color: var(--content-primary);
+  --input-field-color: var(--content-primary);
+  --input-placeholder-content: var(--content-placeholder);
 }
