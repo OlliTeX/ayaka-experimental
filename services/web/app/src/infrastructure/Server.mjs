@@ -51,6 +51,12 @@ const STATIC_CACHE_AGE = Settings.cacheStaticAssets
 const sessionStore = new CustomSessionStore({ client: sessionsRedisClient })
 
 const app = express()
+// overleaf-lab (owner review 2026-12-22, topic B.2): this nginx is the edge
+// and overwrites X-Forwarded-For with $remote_addr, so trusting private-range
+// hops makes req.ip the real client IP instead of the proxy address (which is
+// what the admin sessions view shows).
+const PRIVATE_PROXY = /^(::ffff:)?((fc|fd)[0-9a-f]{2}:|::1|127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/i
+app.set('trust proxy', addr => PRIVATE_PROXY.test(addr || ''))
 
 const webRouter = express.Router()
 const privateApiRouter = express.Router()

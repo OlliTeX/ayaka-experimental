@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import '@/react'
 import { DsNavRail } from '@/shared/components/sidebar/ds-nav-rail'
 import { ThemedPageSync } from '@/shared/components/sidebar/ds-nav-page-shell'
+import { attachDomTabsetRail } from '@/shared/components/sidebar/rail-switcher-entries'
+import '@/features/bookmarkable-tab'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
 import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import { Tab } from 'bootstrap'
@@ -263,3 +265,8 @@ if (rail) {
     </SplitTestProvider>
   )
 }
+
+// owner review 2026-12-22 (G): main tabs + the active pane's sub-pills
+// become rail switcher entries; the server-rendered strips are hidden.
+document.body.classList.add('ol-rail-replaces-tabs')
+attachDomTabsetRail('#instance-stats-root .ol-tabs ul.nav-tabs', '#instance-stats-root .ol-tabs ul.nav-pills')

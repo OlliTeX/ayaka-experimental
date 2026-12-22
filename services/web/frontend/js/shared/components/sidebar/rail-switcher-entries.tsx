@@ -1,0 +1,129 @@
+import { useEffect, useState } from 'react'
+import { setSidebarNavEntries } from './sidebar-nav-entries'
+
+export type RailSwitcherEntry = { id: string; label: string }
+
+function entriesNode(
+  entries: RailSwitcherEntry[],
+  activeId: string | null,
+  onSelect: (id: string) => void,
+  sub?: { entries: RailSwitcherEntry[]; activeId: string | null }
+) {
+  return (
+    <ul className="project-list-filters">
+      {entries.map(e => (
+        <li key={e.id} className={activeId === e.id ? 'active' : undefined}>
+          <button
+            type="button"
+            className="sidebar-filter-button"
+            aria-current={activeId === e.id ? 'page' : undefined}
+            onClick={() => onSelect(e.id)}
+          >
+            {e.label}
+          </button>
+        </li>
+      ))}
+      {sub?.entries.map(e => (
+        <li key={e.id} className={sub.activeId === e.id ? 'active' : undefined}>
+          <button
+            type="button"
+            className="sidebar-filter-button sidebar-filter-button-sub"
+            aria-current={sub.activeId === e.id ? 'page' : undefined}
+            onClick={() => onSelect(e.id)}
+          >
+            {e.label}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * Publishes rail-switcher entries for pages whose sections used to be a
+ * horizontal tab strip (react-bootstrap TabContainer). The rail renders the
+ * same markup as /project's sidebar filters, so sections become the sticky
+ * rail column instead of top tabs.
+ *
+ * @param entries section list (id + label)
+ * @param activeId currently active section
+ * @param onSelect called with the section id when a rail entry is clicked
+ */
+export function useRailSwitcherEntries(
+  entries: RailSwitcherEntry[],
+  activeId: string,
+  onSelect: (id: string) => void
+) {
+  const idsKey = entries.map(e => e.id).join('|')
+  const [active, setActive] = useState(activeId)
+  useEffect(() => setActive(activeId), [activeId])
+  useEffect(() => {
+    setSidebarNavEntries({ label: 'Sections', node: entriesNode(entries, active, onSelect) })
+    return () => setSidebarNavEntries(null)
+    // entries identity changes every render; the id list is the real dep
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsKey, active, onSelect])
+}
+
+function activeOf(list: HTMLAnchorElement[]): HTMLAnchorElement | undefined {
+  return list.find(a => a.classList.contains('active') || a.getAttribute('aria-selected') === 'true')
+}
+
+function entriesOf(list: HTMLAnchorElement[]): RailSwitcherEntry[] {
+  return list.map(a => ({
+    id: a.getAttribute('href')?.slice(1) || a.dataset.olBookmarkableTab || '',
+    label: a.textContent?.trim() || '',
+  }))
+}
+
+/**
+ * Rail switcher driven by DOM tab strips that already exist in the markup
+ * (server-rendered bookmarkable tabsets, e.g. /admin or /admin/instance-stats).
+ * Entries and the active entry are derived from the strips; clicking a rail
+ * entry clicks the corresponding strip link so the existing tabset logic
+ * (hash, panes) keeps working untouched.
+ *
+ * @param navSelector CSS selector of the main tab strip's root
+ * @param subSelector optional CSS selector of sub-tab strips (nav-pills): the
+ *   strip of the currently visible main pane is appended as rail entries
+ * @returns dispose function
+ */
+export function attachDomTabsetRail(navSelector: string, subSelector?: string, label = 'Sections'): () => void {
+  const nav = document.querySelector(navSelector)
+  if (!nav) return () => {}
+  const links = [...nav.querySelectorAll<HTMLAnchorElement>('a[href^="#"], a[data-ol-bookmarkable-tab]')]
+  if (!links.length) return () => {}
+  const click = (id: string) => {
+    document.querySelector<HTMLAnchorElement>(`${navSelector} a[href="#${id}"]`)?.click()
+  }
+  const render = () => {
+    const active = activeOf(links)
+    const activeId = active?.getAttribute('href')?.slice(1) || null
+    let sub: { entries: RailSwitcherEntry[]; activeId: string | null } | undefined
+    if (subSelector) {
+      // only the pill strip of the VISIBLE main pane is offered
+      const subNav = [...document.querySelectorAll<HTMLElement>(subSelector)].find((n) => {
+        const pane = n.closest('.tab-pane')
+        return pane ? pane.classList.contains('active') : n.offsetParent !== null
+      })
+      if (subNav) {
+        const subLinks = [...subNav.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')]
+        sub = { entries: entriesOf(subLinks), activeId: activeOf(subLinks)?.getAttribute('href')?.slice(1) || null }
+      }
+    }
+    setSidebarNavEntries({ label, node: entriesNode(entriesOf(links), activeId, click, sub) })
+  }
+  render()
+  const observer = new MutationObserver(render)
+  const observed: HTMLElement[] = [nav]
+  if (subSelector) observed.push(...[...document.querySelectorAll<HTMLElement>(subSelector)])
+  for (const el of observed) {
+    observer.observe(el, { subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected'] })
+  }
+  return () => observer.disconnect()
+}
+
+/** React wrapper around attachDomTabsetRail for component pages. */
+export function useDomTabsetRail(navSelector: string, label = 'Sections', subSelector?: string) {
+  useEffect(() => attachDomTabsetRail(navSelector, subSelector, label), [navSelector, subSelector, label])
+}

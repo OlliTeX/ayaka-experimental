@@ -90,3 +90,11 @@ body[data-theme='default'].ds-nav-sidebar-page {
   --input-field-color: var(--content-primary);
   --input-placeholder-content: var(--content-placeholder);
 }
+
+// owner review 2026-12-22 (A/C/G/F): pages where the ds-nav rail switcher
+// replaces the top tab strip hide the server-rendered strips; the rail is the
+// only section nav there.
+body.ol-rail-replaces-tabs .nav-tabs-container,
+body.ol-rail-replaces-tabs ul.nav-pills {
+  display: none;
+}

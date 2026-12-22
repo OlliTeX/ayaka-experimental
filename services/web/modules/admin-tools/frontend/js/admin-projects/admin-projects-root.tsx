@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { Nav, TabContainer, TabContent, TabPane } from 'react-bootstrap'
+import { TabContainer, TabContent, TabPane } from 'react-bootstrap'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
 import useBookmarkableTabSet from '@/shared/hooks/use-bookmarkable-tabset'
+import { useRailSwitcherEntries } from '@/shared/components/sidebar/rail-switcher-entries'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
 import OLRow from '@/shared/components/ol/ol-row'
@@ -17,19 +18,15 @@ function AdminProjectsTabs() {
   const { t } = useTranslation()
   const [activeTab, setActiveTab] = useBookmarkableTabSet('projects')
   const { templatesEnabled } = getOptions()
+  const railEntries = [
+    { id: 'projects', label: t('projects') },
+    ...(templatesEnabled ? [{ id: 'templates', label: t('templates') }] : []),
+  ]
+  // owner review 2026-12-22 (H1): sections live in the ds-nav rail, not in a tab strip
+  useRailSwitcherEntries(railEntries, activeTab, setActiveTab)
 
   return (
     <TabContainer activeKey={activeTab} onSelect={setActiveTab}>
-      <Nav as="nav" className="admin-panel-tabs" aria-label={t('admin_panel')}>
-        <Nav.Link eventKey="projects" className="admin-panel-tab">
-          {t('projects')}
-        </Nav.Link>
-        {templatesEnabled && (
-          <Nav.Link eventKey="templates" className="admin-panel-tab">
-            {t('templates')}
-          </Nav.Link>
-        )}
-      </Nav>
       <TabContent>
         <TabPane eventKey="projects">
           <ProjectsList

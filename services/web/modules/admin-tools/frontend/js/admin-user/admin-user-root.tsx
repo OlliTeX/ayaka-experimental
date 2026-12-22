@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Nav, TabContainer, TabContent, TabPane } from 'react-bootstrap'
+import { TabContainer, TabContent, TabPane } from 'react-bootstrap'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
 import useBookmarkableTabSet from '@/shared/hooks/use-bookmarkable-tabset'
+import { useRailSwitcherEntries } from '@/shared/components/sidebar/rail-switcher-entries'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
 import OLRow from '@/shared/components/ol/ol-row'
@@ -65,6 +66,10 @@ function AdminUserPage() {
         { key: 'sessions', label: t('sessions'), content: <SessionsTab /> },
       ]
 
+  const activeKey = tabs.some(tab => tab.key === activeTab) ? activeTab : tabs[0].key
+  // owner review 2026-12-22 (B.1): sections live in the ds-nav rail, not in a tab strip
+  useRailSwitcherEntries(tabs.map(tab => ({ id: tab.key, label: tab.label })), activeKey, setActiveTab)
+
   return (
     <>
       {/* core's back link, as on the template pages */}
@@ -98,14 +103,7 @@ function AdminUserPage() {
             activeTab === 'features' && user.id === getAdminUser().sessionUserId
           } />
       </header>
-      <TabContainer activeKey={tabs.some(tab => tab.key === activeTab) ? activeTab : tabs[0].key} onSelect={setActiveTab}>
-        <Nav as="nav" className="admin-panel-tabs" aria-label={t('account')}>
-          {tabs.map(tab => (
-            <Nav.Link key={tab.key} eventKey={tab.key} className="admin-panel-tab">
-              {tab.label}
-            </Nav.Link>
-          ))}
-        </Nav>
+      <TabContainer activeKey={activeKey} onSelect={setActiveTab}>
         <TabContent>
           {tabs.map(tab => (
             <TabPane key={tab.key} eventKey={tab.key}>

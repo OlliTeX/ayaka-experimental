@@ -10,7 +10,6 @@ import PasswordSection from './password-section'
 import LinkingSection from './linking-section'
 import BetaProgramSection from './beta-program-section'
 import LabsProgramSection from './labs-program-section'
-import LLMUserSection from './llm-user-section'
 import SessionsSection from './sessions-section'
 import NewsletterSection from './newsletter-section'
 import LeaveSection from './leave-section'
@@ -89,7 +88,7 @@ function SettingsPageContent({
   onSelect: (id: SectionId) => void
 }) {
   const { t } = useTranslation()
-  const { isOverleaf, labsEnabled, llmAllowUserSettings } = getMeta('ol-ExposedSettings')
+  const { isOverleaf, labsEnabled } = getMeta('ol-ExposedSettings')
   const inNotificationsSplitTest = isSplitTestEnabled('email-notifications')
 
   // Rail entries mirror the visible sections, in the old stacking order.
@@ -106,9 +105,8 @@ function SettingsPageContent({
   if (labsEnabled) {
     entries.push({ id: 'labs', label: t('get_exclusive_access_to_labs'), node: <LabsProgramSection /> })
   }
-  if (llmAllowUserSettings) {
-    entries.push({ id: 'llm', label: t('llm_section_title'), node: <LLMUserSection /> })
-  }
+  // owner review 2026-12-22 (I2): user LLM settings live on their own page
+  // (/user/llm-settings), not as a section of /user/settings
   entries.push({ id: 'sessions', label: t('sessions'), node: <SessionsSection /> })
   if (isOverleaf) {
     entries.push(
