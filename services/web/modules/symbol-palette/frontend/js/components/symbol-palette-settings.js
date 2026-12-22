@@ -4,6 +4,7 @@ import { useSymbolPaletteConfig } from '../context/symbol-palette-context'
 import { getSymbolCharacter } from '../utils/symbol-character'
 import OLFormControl from '@/shared/components/ol/ol-form-control'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
+import { useRailSwitcherEntries } from '@/shared/components/sidebar/rail-switcher-entries'
 
 function generateCodepoint() {
     // Generate a unique custom codepoint for user-added symbols
@@ -196,6 +197,27 @@ export default function SymbolPaletteSettings() {
     } = useSymbolPaletteConfig()
 
     const [selectedCategoryId, setSelectedCategoryId] = useState(categories[0]?.id || '')
+    // owner review 2026-12-22 r6 (B): the categories (and the category
+    // delete) live in the rail switcher now — the in-page select box hid
+    // them away until someone clicked it.
+    const railEntries = categories.map(cat => ({
+      id: cat.id,
+      label: cat.label || cat.id,
+    }))
+    if (categories.length > 1) {
+      railEntries.push({
+        id: '__delete_category__',
+        label: t('symbol_palette_remove_category'),
+      })
+    }
+    useRailSwitcherEntries(
+      railEntries,
+      selectedCategoryId,
+      id => {
+        if (id === '__delete_category__') handleRemoveCategory()
+        else setSelectedCategoryId(id)
+      }
+    )
     const [newCategoryName, setNewCategoryName] = useState('')
     const fileInputRef = useRef(null)
 
@@ -285,26 +307,8 @@ export default function SymbolPaletteSettings() {
     return (
         <div className="sp-settings">
             <div className="sp-settings-section">
-                <h5 className="sp-settings-section-title">{t('symbol_palette_categories')}</h5>
-                <div className="sp-settings-category-controls">
-                    <select
-                        className="form-control sp-settings-category-select"
-                        value={selectedCategoryId}
-                        onChange={e => setSelectedCategoryId(e.target.value)}
-                    >
-                        {categories.map(cat => (
-                            <option key={cat.id} value={cat.id}>{cat.label || cat.id}</option>
-                        ))}
-                    </select>
-                    <button
-                        className="btn btn-sm btn-danger"
-                        onClick={handleRemoveCategory}
-                        disabled={categories.length <= 1}
-                        title={t('symbol_palette_remove_category')}
-                    >
-                        −
-                    </button>
-                </div>
+                {/* owner review 2026-12-22 r6 (B): category switcher + category
+                    delete moved to the rail switcher (see useRailSwitcherEntries) */}
                 <div className="sp-settings-add-category">
                     <OLFormControl
                         type="text"
