@@ -63,6 +63,11 @@ block append meta
 			rightItems: settings.nav.right_footer,
 		}
 	)
+	meta(
+		name='ol-overallThemes'
+		data-type='json'
+		content=overallThemes
+	)
 
 block body
 	if typeof suppressNavbar === 'undefined'

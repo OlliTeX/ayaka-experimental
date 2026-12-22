@@ -262,6 +262,7 @@ services:
     command: ["node", "app.mjs"]
     volumes:
       - ../develop/settings.instance-stats.cjs:/etc/overleaf/settings.d/instance-stats.cjs
+      - ../services/web/app/views:/overleaf/services/web/app/views
       - sharelatex-data:/var/lib/overleaf
       - web-data:/overleaf/services/web/data
       - ./data/certs/:/var/lib/overleaf/certs/

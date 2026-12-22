@@ -51,3 +51,14 @@
     color: var(--content-primary-themed);
   }
 }
+
+// Outrank website-redesign.scss's theme-independent
+// `.content-alt { background: var(--bg-light-primary) }`: same specificity
+// class-level count but the body[data-theme] attribute adds specificity, and
+// this file is imported before website-redesign in the bundle, so order alone
+// would lose. body[data-theme='default'] matches because the attribute lives
+// on body itself.
+body[data-theme='default'] .content,
+body[data-theme='default'] .content-alt {
+  background-color: var(--bg-primary-themed);
+}
