@@ -6,7 +6,6 @@ import {
 } from '../../context/project-list-context'
 import TagsList from './tags-list'
 import ProjectsFilterMenu from '../projects-filter-menu'
-import { Folder } from '@phosphor-icons/react'
 import { ActivePage } from '../../util/navigation-state'
 
 type SidebarFilterProps = {
@@ -46,18 +45,16 @@ export function SidebarFilter({
 
 export default function SidebarFilters({
   activePage,
+  trashNode,
 }: {
   activePage: ActivePage
+  /** owner review 2026-12-22 r9 (C): the trash entry sits in the filter list,
+   * directly below Archived projects, not in the lower page-switcher section */
+  trashNode?: React.ReactNode
 }) {
   const { t } = useTranslation()
   return (
     <ul className="list-unstyled project-list-filters">
-      <SidebarFilter
-        activePage={activePage}
-        filter="all"
-        text={t('projects')}
-        icon={<Folder size={20} />}
-      />
       <SidebarFilter
         activePage={activePage}
         filter="owned"
@@ -73,6 +70,7 @@ export default function SidebarFilters({
         filter="archived"
         text={t('archived_projects')}
       />
+      {trashNode}
       <li aria-hidden="true">
         <hr />
       </li>

@@ -791,3 +791,13 @@ form.project-search {
     inset: 0;
   }
 }
+
+// owner review 2026-12-22 r9 (C): the "Projects" header row is gone from the
+// /project rail, so the icon-width indent on the remaining rows is dead space
+body:not(.ds-nav-sidebar-page) .project-ds-nav-page .project-list-wrapper .project-list-sidebar-wrapper-react ul.project-list-filters {
+  > li > .sidebar-filter-button,
+  .dropdown-header,
+  li.tag > button.tag-name {
+    padding-left: var(--spacing-05);
+  }
+}

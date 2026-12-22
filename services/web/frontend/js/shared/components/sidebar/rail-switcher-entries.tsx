@@ -74,7 +74,11 @@ export function useRailSwitcherEntries(
   const [active, setActive] = useState(activeId)
   useEffect(() => setActive(activeId), [activeId])
   useEffect(() => {
-    setSidebarNavEntries({ label: 'Sections', node: entriesNode(entries, active, onSelect) })
+    // owner review 2026-12-22 r9 (B): a switcher with a single option is
+    // chrome, not navigation — suppress it (e.g. /admin/user)
+    setSidebarNavEntries(
+      entries.length > 1 ? { label: 'Sections', node: entriesNode(entries, active, onSelect) } : null
+    )
     return () => setSidebarNavEntries(null)
     // entries identity changes every render; the id list is the real dep
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -46,6 +46,33 @@ function SidebarDsNav({
       <span className="ds-nav-page-switcher-item-label">{t('trash')}</span>
     </>
   )
+  // owner review 2026-12-22 r9 (C): the trash view defaults to the location the
+  // user is navigating from: the library trash when on the library, the project
+  // trash everywhere else. It renders in the filter list (below Archived), not
+  // in the lower page-switcher section.
+  const trashItem =
+    activePage === 'library' ? (
+      <li>
+        <a
+          href="/library/trashed"
+          className={trashItemClassName}
+          aria-current={isTrashActive ? 'page' : undefined}
+        >
+          {trashItemContent}
+        </a>
+      </li>
+    ) : (
+      <li>
+        <button
+          type="button"
+          className={trashItemClassName}
+          aria-current={isTrashActive ? 'page' : undefined}
+          onClick={() => selectFilter('trashed')}
+        >
+          {trashItemContent}
+        </button>
+      </li>
+    )
 
   return (
     <div
@@ -66,7 +93,7 @@ function SidebarDsNav({
           ref={containerRef}
           data-testid="project-list-sidebar-scroll"
         >
-          <SidebarFilters activePage={activePage} />
+          <SidebarFilters activePage={activePage} trashNode={trashItem} />
           {showAddAffiliationWidget && <hr />}
           <AddAffiliation />
         </div>
@@ -83,26 +110,6 @@ function SidebarDsNav({
             activePage === 'library' && !trashActive ? 'library' : 'projects'
           }
         >
-          {/* The trash view defaults to the location the user is navigating from: the
-          library trash when on the library, the project trash everywhere else. */}
-          {activePage === 'library' ? (
-            <a
-              href="/library/trashed"
-              className={trashItemClassName}
-              aria-current={isTrashActive ? 'page' : undefined}
-            >
-              {trashItemContent}
-            </a>
-          ) : (
-            <button
-              type="button"
-              className={trashItemClassName}
-              aria-current={isTrashActive ? 'page' : undefined}
-              onClick={() => selectFilter('trashed')}
-            >
-              {trashItemContent}
-            </button>
-          )}
           <div className="project-list-sidebar-survey-wrapper">
             <SurveyWidgetDsNav />
           </div>
