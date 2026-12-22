@@ -1,8 +1,8 @@
 // admin/messages page chrome — same "settings page" look as the llm
 // admin settings page (container + numbered section cards).
 .sm-system-messages {
-  max-width: 800px;
-  margin: 0 auto;
+  // owner review 2026-12-22 r5: full content-column width like the
+  // template admin pages (no centered 800px box)
   padding-bottom: 4rem;
 }
 

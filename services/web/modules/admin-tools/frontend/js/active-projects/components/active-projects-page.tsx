@@ -94,7 +94,8 @@ function ActiveProjectsPage() {
       <div className="ap-settings-section">
         <div className="ap-settings-section-header ap-settings-section-header-actions">
           <span className="ap-settings-section-header-main">
-            <span className="ap-settings-section-badge">1</span>
+            {/* owner review 2026-12-22 r5 (A): numbered badges are not part of
+                the template; the rail/heading names the section */}
             Active projects
             {activeCount > 0 ? (
               <span className="ap-section-count">{activeCount}</span>

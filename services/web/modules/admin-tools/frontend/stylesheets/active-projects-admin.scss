@@ -1,8 +1,8 @@
 // admin/active-projects page chrome — same "settings page" look as the
 // admin settings pages (container + numbered section cards).
 .ap-active-projects {
-  max-width: 800px;
-  margin: 0 auto;
+  // owner review 2026-12-22 r5: full content-column width like the
+  // template admin pages (no centered 800px box)
   padding-bottom: 4rem;
 }
 
@@ -44,8 +44,8 @@
 .ap-settings-section {
   padding: 1.5rem;
   border-radius: 8px;
-  border: 1px solid var(--border-secondary, #dfe5ec);
-  background-color: var(--bg-body-01, #fff);
+  border: 1px solid var(--border-divider-themed, #dfe5ec);
+  background-color: var(--bg-secondary-themed, #fff);
   margin-bottom: 1.25rem;
 
   &-header {
@@ -77,7 +77,7 @@
     width: 1.5rem;
     height: 1.5rem;
     border-radius: 50%;
-    background-color: var(--bg-accent-01, #28518f);
+    background-color: var(--bg-primary-themed, #28518f);
     color: #fff;
     font-size: 0.75rem;
     font-weight: 700;
@@ -91,7 +91,7 @@
   }
 
   &-body {
-    border: 1px solid var(--border-secondary, #dfe5ec);
+    border: 1px solid var(--border-divider-themed, #dfe5ec);
     border-radius: 6px;
     padding: 1rem;
   }
@@ -113,10 +113,10 @@
   grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
   align-items: start;
   gap: 0.5rem 1rem;
-  border: 1px solid var(--border-secondary, #dfe5ec);
+  border: 1px solid var(--border-divider-themed, #dfe5ec);
   border-radius: 8px;
   padding: 0.75rem 1rem;
-  background-color: var(--bg-body-01, #fff);
+  background-color: var(--bg-secondary-themed, #fff);
 
   @media (max-width: 767.98px) {
     grid-template-columns: 1fr;
@@ -136,7 +136,7 @@
     text-decoration: underline;
 
     &:hover {
-      color: var(--bg-accent-01, #28518f);
+      color: var(--bg-primary-themed, #28518f);
     }
   }
 }
@@ -156,7 +156,7 @@
     text-decoration: underline;
 
     &:hover {
-      color: var(--bg-accent-01, #28518f);
+      color: var(--bg-primary-themed, #28518f);
     }
   }
 

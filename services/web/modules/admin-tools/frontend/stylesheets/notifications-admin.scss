@@ -46,8 +46,8 @@
 .na-section {
   padding: 1.5rem;
   border-radius: 8px;
-  border: 1px solid var(--border-secondary, #dfe5ec);
-  background-color: var(--bg-body-01, #fff);
+  border: 1px solid var(--border-divider-themed, #dfe5ec);
+  background-color: var(--bg-secondary-themed, #fff);
   margin-bottom: 1.25rem;
 
   &-header {
@@ -82,7 +82,7 @@
   }
 
   &-body {
-    border: 1px solid var(--border-secondary, #dfe5ec);
+    border: 1px solid var(--border-divider-themed, #dfe5ec);
     border-radius: 6px;
     padding: 1rem;
     display: grid;
@@ -97,7 +97,7 @@
   width: 1.5rem;
   height: 1.5rem;
   border-radius: 50%;
-  background-color: var(--bg-accent-01, #28518f);
+  background-color: var(--bg-primary-themed, #28518f);
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
@@ -159,7 +159,7 @@
 
 .na-toggle-checked {
   .na-toggle-track {
-    background-color: var(--bg-accent-01, #28518f);
+    background-color: var(--bg-primary-themed, #28518f);
   }
 
   .na-toggle-thumb {
