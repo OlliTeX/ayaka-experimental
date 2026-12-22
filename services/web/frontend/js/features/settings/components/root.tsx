@@ -92,6 +92,8 @@ function SettingsPageContent({
   const inNotificationsSplitTest = isSplitTestEnabled('email-notifications')
 
   // Rail entries mirror the visible sections, in the old stacking order.
+  // The array is rebuilt every render by design; identity is not the contract.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const entries: { id: SectionId; label: string; node: ReactNode }[] = [
     { id: 'emails', label: t('emails_and_affiliations_title'), node: <EmailsSection /> },
     { id: 'account', label: t('update_account_info'), node: <AccountInfoSection /> },
@@ -120,6 +122,7 @@ function SettingsPageContent({
     entries.push({ id: path as SectionId, label: path, node: <Component /> })
   }
 
+  // entries is rebuilt every render; the id list is the real dependency
   useEffect(() => {
     setSidebarNavEntries({
       node: (
