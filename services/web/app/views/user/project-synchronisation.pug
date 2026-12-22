@@ -1,0 +1,17 @@
+extends ../layout-react
+
+block vars
+	- const suppressFooter = true
+	- const suppressNavbarRight = true
+	- const dsNavSidebar = true
+	- const dsNavMobileMenu = true
+
+block entrypointVar
+	- entrypoint = 'pages/user/project-synchronisation'
+
+block append meta
+	meta(name='ol-user' data-type='json' content=user)
+
+block content
+	main#main-content.content.content-alt
+		#project-synchronisation-page-root

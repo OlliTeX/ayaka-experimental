@@ -35,6 +35,12 @@ export function AccountMenuItems({
       <NavDropdownLinkItem href="/user/settings">
         {t('account_settings')}
       </NavDropdownLinkItem>
+      <NavDropdownLinkItem href="/user/project-synchronisation">
+        {t('project_synchronisation')}
+      </NavDropdownLinkItem>
+      <NavDropdownLinkItem href="/user/reference-managers">
+        {t('reference_managers')}
+      </NavDropdownLinkItem>
       <NavDropdownLinkItem href="/user/highlight">
         {t('highlight')}
       </NavDropdownLinkItem>

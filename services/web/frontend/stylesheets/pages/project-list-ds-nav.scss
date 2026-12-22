@@ -202,6 +202,12 @@ body {
           padding-left: calc(var(--spacing-05) + 20px + var(--spacing-05));
         }
 
+        // owner review 2026-12-22 r2 (D): sub-topics nest visibly under their
+        // main entry (extra 24px indent, like the tag section's header offset)
+        .sidebar-filter-button-sub {
+          padding-left: calc(var(--spacing-05) + 20px + var(--spacing-05) + 24px);
+        }
+
         .sidebar-filter-button-with-icon {
           // Only the items with an icon are 44px tall: 20px of content between
           // 12px paddings. The rest of the filters stay at 40px.

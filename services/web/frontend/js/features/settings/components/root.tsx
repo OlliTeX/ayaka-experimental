@@ -7,7 +7,7 @@ import EmailsSection from './emails-section'
 import AccountInfoSection from './account-info-section'
 import ManagedAccountAlert from './managed-account-alert'
 import PasswordSection from './password-section'
-import LinkingSection from './linking-section'
+import LinkingSection, { useVisibleSubscriptions, hasSettingsLinkingContent } from './linking-section'
 import BetaProgramSection from './beta-program-section'
 import LabsProgramSection from './labs-program-section'
 import SessionsSection from './sessions-section'
@@ -51,7 +51,7 @@ type SectionId =
  * the ds-nav rail as filter-style entries; the content column shows only the
  * active section. Previously a single stacked card separated by <hr>.
  */
-function SettingsPageRoot() {
+function SettingsPageRootInner() {
   const { isReady } = useWaitForI18n()
   const [active, setActive] = useState<SectionId>('emails')
 
@@ -94,13 +94,27 @@ function SettingsPageContent({
   // Rail entries mirror the visible sections, in the old stacking order.
   // The array is rebuilt every render by design; identity is not the contract.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const entries: { id: SectionId; label: string; node: ReactNode }[] = [
-    { id: 'emails', label: t('emails_and_affiliations_title'), node: <EmailsSection /> },
+  const entries: { id: SectionId; label: string; node: ReactNode }[] = []
+  // owner review 2026-12-22 r2 (F): entries whose section renders nothing for
+  // this user are not offered at all (no dead rail buttons)
+  const exposed = getMeta('ol-ExposedSettings')
+  if (exposed.hasAffiliationsFeature) {
+    entries.push({ id: 'emails', label: t('emails_and_affiliations_title'), node: <EmailsSection /> })
+  }
+  entries.push(
     { id: 'account', label: t('update_account_info'), node: <AccountInfoSection /> },
     { id: 'password', label: t('change_password'), node: <PasswordSection /> },
-    { id: 'security', label: t('security'), node: <SecuritySection /> },
-    { id: 'linking', label: t('project_synchronisation'), node: <SSOProvider><LinkingSection /></SSOProvider> },
-  ]
+  )
+  if ((getMeta('ol-memberOfSSOEnabledGroups') || []).length > 0) {
+    entries.push({ id: 'security', label: t('security'), node: <SecuritySection /> })
+  }
+  // owner review 2026-12-22 r2 (G): project-sync + reference managers moved
+  // to their own routes; what is left (SSO linked accounts / AI feedback)
+  // only gets an entry when it actually renders something
+  const subs = useVisibleSubscriptions()
+  if (hasSettingsLinkingContent(Object.keys(subs).length)) {
+    entries.push({ id: 'linking', label: t('linked_accounts'), node: <LinkingSection /> })
+  }
   if (isOverleaf) {
     entries.push({ id: 'beta', label: t('sharelatex_beta_program'), node: <BetaProgramSection /> })
   }
@@ -155,6 +169,14 @@ function SettingsPageContent({
         </div>
       ))}
     </div>
+  )
+}
+
+function SettingsPageRoot() {
+  return (
+    <SSOProvider>
+      <SettingsPageRootInner />
+    </SSOProvider>
   )
 }
 

@@ -408,3 +408,20 @@ a.btn:visited {
     color: inherit !important;
   }
 }
+
+// owner review 2026-12-22 (round 1 B, round 2 I): disabled buttons had
+// neutral-40 text on a neutral-20 surface (~1.7:1) in BOTH themes plus
+// Bootstrap's opacity: 0.65 fading fg/bg toward the page colour. Theme-correct
+// surfaces and readable text for disabled buttons, instance-wide.
+body[data-theme='default'] button.btn:disabled,
+body[data-theme='default'] fieldset:disabled button.btn {
+  opacity: 1;
+  color: var(--neutral-30);
+  background-color: var(--bg-dark-disabled);
+}
+
+body[data-theme='light'] button.btn:disabled,
+body[data-theme='light'] fieldset:disabled button.btn {
+  opacity: 1;
+  color: var(--neutral-70);
+}

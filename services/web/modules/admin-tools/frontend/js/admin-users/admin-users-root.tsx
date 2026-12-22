@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { Nav, TabContainer, TabContent, TabPane } from 'react-bootstrap'
+import { TabContainer, TabContent, TabPane } from 'react-bootstrap'
+import { useRailSwitcherEntries } from '@/shared/components/sidebar/rail-switcher-entries'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
 import useBookmarkableTabSet from '@/shared/hooks/use-bookmarkable-tabset'
 import withErrorBoundary from '@/infrastructure/error-boundary'
@@ -13,14 +14,11 @@ import UsersPage from './components/users-page'
 function AdminUsersTabs() {
   const { t } = useTranslation()
   const [activeTab, setActiveTab] = useBookmarkableTabSet('users')
+  // owner review 2026-12-22 r2 (B): the strip becomes the rail switcher
+  useRailSwitcherEntries([{ id: 'users', label: t('user_administration') }], 'users', () => undefined)
 
   return (
     <TabContainer activeKey={activeTab} onSelect={setActiveTab}>
-      <Nav as="nav" className="admin-panel-tabs" aria-label={t('admin_panel')}>
-        <Nav.Link eventKey="users" className="admin-panel-tab">
-          {t('user_administration')}
-        </Nav.Link>
-      </Nav>
       <TabContent>
         <TabPane eventKey="users">
           <UsersPage />

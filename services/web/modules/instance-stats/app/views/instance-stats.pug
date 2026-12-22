@@ -2,10 +2,12 @@ extends ../../../../app/views/layout-react
 
 include ../../../../app/views/_mixins/bookmarkable_tabset.pug
 
+
 block entrypointVar
 	- entrypoint = 'modules/instance-stats/pages/instance-stats'
 block vars
 	- const dsNavSidebar = true
+	- isWebsiteRedesign = true
 	- const dsNavMobileMenu = true
 	- const dsNavActiveNav = 'admin'
 	- const suppressNavbarRight = true
@@ -13,6 +15,8 @@ block vars
 
 
 block content
+	style
+		| .ol-tabs[data-ol-bookmarkable-tabset] > .nav-tabs-container, .ol-tabs[data-ol-bookmarkable-tabset] ul.nav-pills { display: none; }
 	.project-ds-nav-page.website-redesign.ds-nav-hides-top-navbar
 		.project-list-wrapper
 			#ds-nav-rail-mount

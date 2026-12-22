@@ -238,6 +238,65 @@ export default function CustomKeybindingsModal({
         <OLModalTitle>{t('kb_customize_title', 'Customize key bindings')}</OLModalTitle>
       </OLModalHeader>
       <OLModalBody>
+        <div className="my-3">
+          <strong>{t('kb_reset_default', 'Reset to default')}</strong>
+          <div className="form-check form-check-inline">
+            <input
+              className="form-check-input"
+              type="radio"
+              id="kb-preset-overleaf"
+              name="kb-preset"
+              checked={modeDraft === 'default'}
+              onChange={() => setModeDraft('default')}
+            />
+            <label className="form-check-label" htmlFor="kb-preset-overleaf">
+              {t('kb_preset_overleaf', 'Overleaf (default)')}
+            </label>
+          </div>
+          <div className="form-check form-check-inline">
+            <input
+              className="form-check-input"
+              type="radio"
+              id="kb-preset-vim"
+              name="kb-preset"
+              checked={modeDraft === 'vim'}
+              onChange={() => setModeDraft('vim')}
+            />
+            <label className="form-check-label" htmlFor="kb-preset-vim">
+              {t('kb_preset_vim', 'Vim')}
+            </label>
+          </div>
+          <div className="form-check form-check-inline">
+            <input
+              className="form-check-input"
+              type="radio"
+              id="kb-preset-emacs"
+              name="kb-preset"
+              checked={modeDraft === 'emacs'}
+              onChange={() => setModeDraft('emacs')}
+            />
+            <label className="form-check-label" htmlFor="kb-preset-emacs">
+              {t('kb_preset_emacs', 'Emacs')}
+            </label>
+          </div>{' '}
+          <OLButton
+            variant="secondary"
+            size="sm"
+            onClick={() => void doResetNow()}
+          >
+            {t('kb_reset_apply', 'Reset now')}
+          </OLButton>
+          {resetApplied ? (
+            <span className="form-text ms-2 d-inline-block">
+              ✓{' '}
+              {t(
+                'kb_reset_applied',
+                'Applied as your account default — the editor uses it on the next project load.'
+              )}
+            </span>
+          ) : null}
+        </div>
+
         <p className="form-text mb-3">
           {t(
             'kb_customize_desc',
@@ -302,65 +361,6 @@ export default function CustomKeybindingsModal({
               })}
             </tbody>
           </table>
-        </div>
-
-        <div className="my-3">
-          <strong>{t('kb_reset_default', 'Reset to default')}</strong>
-          <div className="form-check form-check-inline">
-            <input
-              className="form-check-input"
-              type="radio"
-              id="kb-preset-overleaf"
-              name="kb-preset"
-              checked={modeDraft === 'default'}
-              onChange={() => setModeDraft('default')}
-            />
-            <label className="form-check-label" htmlFor="kb-preset-overleaf">
-              {t('kb_preset_overleaf', 'Overleaf (default)')}
-            </label>
-          </div>
-          <div className="form-check form-check-inline">
-            <input
-              className="form-check-input"
-              type="radio"
-              id="kb-preset-vim"
-              name="kb-preset"
-              checked={modeDraft === 'vim'}
-              onChange={() => setModeDraft('vim')}
-            />
-            <label className="form-check-label" htmlFor="kb-preset-vim">
-              {t('kb_preset_vim', 'Vim')}
-            </label>
-          </div>
-          <div className="form-check form-check-inline">
-            <input
-              className="form-check-input"
-              type="radio"
-              id="kb-preset-emacs"
-              name="kb-preset"
-              checked={modeDraft === 'emacs'}
-              onChange={() => setModeDraft('emacs')}
-            />
-            <label className="form-check-label" htmlFor="kb-preset-emacs">
-              {t('kb_preset_emacs', 'Emacs')}
-            </label>
-          </div>{' '}
-          <OLButton
-            variant="secondary"
-            size="sm"
-            onClick={() => void doResetNow()}
-          >
-            {t('kb_reset_apply', 'Reset now')}
-          </OLButton>
-          {resetApplied ? (
-            <span className="form-text ms-2 d-inline-block">
-              ✓{' '}
-              {t(
-                'kb_reset_applied',
-                'Applied as your account default — the editor uses it on the next project load.'
-              )}
-            </span>
-          ) : null}
         </div>
 
         <div className="d-flex flex-wrap align-items-center gap-2">

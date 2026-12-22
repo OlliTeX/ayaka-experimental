@@ -10,7 +10,7 @@ function entriesNode(
   sub?: { entries: RailSwitcherEntry[]; activeId: string | null }
 ) {
   return (
-    <ul className="project-list-filters">
+    <ul className="list-unstyled project-list-filters">
       {entries.map(e => (
         <li key={e.id} className={activeId === e.id ? 'active' : undefined}>
           <button
@@ -94,7 +94,11 @@ export function attachDomTabsetRail(navSelector: string, subSelector?: string, l
   const links = [...nav.querySelectorAll<HTMLAnchorElement>('a[href^="#"], a[data-ol-bookmarkable-tab]')]
   if (!links.length) return () => {}
   const click = (id: string) => {
-    document.querySelector<HTMLAnchorElement>(`${navSelector} a[href="#${id}"]`)?.click()
+    // sub entries live in the pill strips, not in the main strip
+    const link =
+      document.querySelector<HTMLAnchorElement>(`${navSelector} a[href="#${id}"]`) ||
+      (subSelector ? document.querySelector<HTMLAnchorElement>(`${subSelector} a[href="#${id}"]`) : null)
+    link?.click()
   }
   const render = () => {
     const active = activeOf(links)

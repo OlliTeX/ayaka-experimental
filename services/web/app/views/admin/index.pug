@@ -1,6 +1,7 @@
 extends ../layout-react
 include ../_mixins/bookmarkable_tabset
 
+
 block entrypointVar
 	- entrypoint = 'modules/admin-tools/pages/admin-index'
 block vars
@@ -12,6 +13,8 @@ block vars
 
 
 block content
+	style
+		| .ol-tabs[data-ol-bookmarkable-tabset] > .nav-tabs-container { display: none; }
 	.project-ds-nav-page.website-redesign.ds-nav-hides-top-navbar
 		.project-list-wrapper
 			#ds-nav-rail-mount

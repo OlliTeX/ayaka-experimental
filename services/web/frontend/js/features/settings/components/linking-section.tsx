@@ -22,195 +22,6 @@ const availableLangFeedbackLinkingWidgets = importOverleafModules(
 
 const wakaTimeEnabled = getMeta('ol-ExposedSettings').wakaTimeEnabled
 
-function LinkingSection() {
-  useBroadcastUser()
-  const { t } = useTranslation()
-  const { subscriptions } = useSSOContext()
-  // Reference managers (zotero/mendeley widgets + settings section) are only
-  // offered when actually configured on this instance — hidden otherwise.
-  const { zotero: zoteroEnabled, mendeley: mendeleyEnabled } =
-    useInstanceFeatures()
-  const ssoErrorMessage = getMeta('ol-ssoErrorMessage')
-  const cannotUseAi = getMeta('ol-cannot-use-ai')
-  const projectSyncSuccessMessage = getMeta('ol-projectSyncSuccessMessage')
-  const projectSyncErrorMessage = getMeta('ol-projectSyncErrorMessage')
-  const referenceLinkingErrorMessage = getMeta(
-    'ol-referenceLinkingErrorMessage'
-  )
-
-  // hide linking widgets in CI
-  const nextcloudSyncEnabled = getMeta('ol-ExposedSettings').nextcloudSyncEnabled
-  const integrationLinkingWidgets = getMeta('ol-hideLinkingWidgets')
-    ? []
-    : availableIntegrationLinkingWidgets.filter(
-        ({ path }) =>
-          (wakaTimeEnabled || !path.includes('wakatime')) &&
-          (nextcloudSyncEnabled || !path.includes('nextcloud-sync'))
-      )
-  const referenceLinkingWidgets = getMeta('ol-hideLinkingWidgets')
-    ? []
-    : availableReferenceLinkingWidgets
-  const langFeedbackLinkingWidgets = getMeta('ol-hideLinkingWidgets')
-    ? []
-    : availableLangFeedbackLinkingWidgets
-
-  const oauth2ServerComponents = importOverleafModules('oauth2Server') as {
-    import: { default: ElementType }
-    path: string
-  }[]
-
-  const renderSyncSection =
-    getMeta('ol-isSaas') ||
-    getMeta('ol-gitBridgeEnabled') ||
-    wakaTimeEnabled ||
-    nextcloudSyncEnabled
-
-  const allIntegrationLinkingWidgets = integrationLinkingWidgets.concat(
-    oauth2ServerComponents
-  )
-
-  // since we only have Writefull here currently, we should hide the whole section if they cant use ai
-  const haslangFeedbackLinkingWidgets =
-    langFeedbackLinkingWidgets.length && !cannotUseAi
-  const hasIntegrationLinkingSection =
-    renderSyncSection && allIntegrationLinkingWidgets.length
-  const hasReferencesLinkingSection =
-    referenceLinkingWidgets.length && (zoteroEnabled || mendeleyEnabled)
-
-  // Filter out SSO providers that are not allowed to be linked by
-  // managed users. Allow unlinking them if they are already linked.
-  const hideGoogleSSO = getMeta('ol-cannot-link-google-sso')
-  const hideOtherThirdPartySSO = getMeta('ol-cannot-link-other-third-party-sso')
-
-  for (const providerId in subscriptions) {
-    const isLinked = subscriptions[providerId].linked
-    if (providerId === 'google') {
-      if (hideGoogleSSO && !isLinked) {
-        delete subscriptions[providerId]
-      }
-    } else {
-      if (hideOtherThirdPartySSO && !isLinked) {
-        delete subscriptions[providerId]
-      }
-    }
-  }
-
-  const hasSSOLinkingSection = Object.keys(subscriptions).length > 0
-
-  if (
-    !haslangFeedbackLinkingWidgets &&
-    !hasIntegrationLinkingSection &&
-    !hasReferencesLinkingSection &&
-    !hasSSOLinkingSection
-  ) {
-    return null
-  }
-
-  return (
-    <>
-      {haslangFeedbackLinkingWidgets ? (
-        <>
-          <h3 id="language-feedback">{t('ai_features')}</h3>
-          {langFeedbackLinkingWidgets.map(
-            ({ import: { default: widget }, path }, widgetIndex) => (
-              <ModuleLinkingWidget
-                key={path}
-                ModuleComponent={widget}
-                isLast={widgetIndex === langFeedbackLinkingWidgets.length - 1}
-              />
-            )
-          )}
-        </>
-      ) : null}
-      {hasIntegrationLinkingSection ? (
-        <>
-          <h3 id="project-sync">{t('project_synchronisation')}</h3>
-          {projectSyncSuccessMessage ? (
-            <div className="notification-list">
-              <Notification
-                type="success"
-                content={projectSyncSuccessMessage}
-              />
-            </div>
-          ) : null}
-          {projectSyncErrorMessage ? (
-            <Notification type="error" content={projectSyncErrorMessage} />
-          ) : null}
-          <div className="settings-widgets-container">
-            {allIntegrationLinkingWidgets.map(
-              ({ import: importObject }, widgetIndex) => (
-                <ModuleLinkingWidget
-                  key={Object.keys(importObject)[0]}
-                  ModuleComponent={Object.values(importObject)[0]}
-                  isLast={
-                    widgetIndex === allIntegrationLinkingWidgets.length - 1
-                  }
-                />
-              )
-            )}
-          </div>
-        </>
-      ) : null}
-      {hasReferencesLinkingSection ? (
-        <>
-          <h3 id="references">{t('reference_managers')}</h3>
-          {referenceLinkingErrorMessage ? (
-            <div className="notification-list">
-              <Notification
-                type="error"
-                content={referenceLinkingErrorMessage}
-              />
-            </div>
-          ) : null}
-          <div className="settings-widgets-container">
-            {referenceLinkingWidgets.map(
-              ({ import: importObject }, widgetIndex) => (
-                <ModuleLinkingWidget
-                  key={Object.keys(importObject)[0]}
-                  ModuleComponent={Object.values(importObject)[0]}
-                  isLast={widgetIndex === referenceLinkingWidgets.length - 1}
-                />
-              )
-            )}
-          </div>
-        </>
-      ) : null}
-      {hasSSOLinkingSection ? (
-        <>
-          <h3 id="linked-accounts">{t('linked_accounts')}</h3>
-          {ssoErrorMessage ? (
-            <div className="notification-list">
-              <Notification
-                type="error"
-                content={`${t('sso_link_error')}: ${ssoErrorMessage}`}
-              />
-            </div>
-          ) : null}
-          <div className="settings-widgets-container">
-            {Object.values(subscriptions).map(
-              (subscription, subscriptionIndex) => (
-                <SSOLinkingWidgetContainer
-                  key={subscription.providerId}
-                  subscription={subscription}
-                  isLast={
-                    subscriptionIndex === Object.keys(subscriptions).length - 1
-                  }
-                />
-              )
-            )}
-          </div>
-        </>
-      ) : null}
-      {haslangFeedbackLinkingWidgets ||
-      hasIntegrationLinkingSection ||
-      hasReferencesLinkingSection ||
-      hasSSOLinkingSection ? (
-        <hr />
-      ) : null}
-    </>
-  )
-}
-
 type LinkingWidgetProps = {
   ModuleComponent: any
   isLast: boolean
@@ -264,6 +75,189 @@ function SSOLinkingWidgetContainer({
         onUnlink={() => unlink(subscription.providerId)}
       />
       {isLast ? null : <hr />}
+    </>
+  )
+}
+
+// Filter out SSO providers that are not allowed to be linked by managed
+// users; allow unlinking them when they are already linked.
+export function useVisibleSubscriptions() {
+  const { subscriptions } = useSSOContext()
+  const hideGoogleSSO = getMeta('ol-cannot-link-google-sso')
+  const hideOtherThirdPartySSO = getMeta('ol-cannot-link-other-third-party-sso')
+  for (const providerId in subscriptions) {
+    const isLinked = subscriptions[providerId].linked
+    if (providerId === 'google') {
+      if (hideGoogleSSO && !isLinked) {
+        delete subscriptions[providerId]
+      }
+    } else if (hideOtherThirdPartySSO && !isLinked) {
+      delete subscriptions[providerId]
+    }
+  }
+  return subscriptions
+}
+
+/** owner review 2026-12-22 r2 (G): the project-sync block is its own page
+ *  (/user/project-synchronisation) and listed in the Account dropdown. */
+export function ProjectSynchronisationSection() {
+  useBroadcastUser()
+  const { t } = useTranslation()
+  const cannotUseAi = getMeta('ol-cannot-use-ai')
+  const projectSyncSuccessMessage = getMeta('ol-projectSyncSuccessMessage')
+  const projectSyncErrorMessage = getMeta('ol-projectSyncErrorMessage')
+  const nextcloudSyncEnabled = getMeta('ol-ExposedSettings').nextcloudSyncEnabled
+
+  const integrationLinkingWidgets = getMeta('ol-hideLinkingWidgets')
+    ? []
+    : availableIntegrationLinkingWidgets.filter(
+        ({ path }) =>
+          (wakaTimeEnabled || !path.includes('wakatime')) &&
+          (nextcloudSyncEnabled || !path.includes('nextcloud-sync'))
+      )
+  const oauth2ServerComponents = importOverleafModules('oauth2Server') as {
+    import: { default: ElementType }
+    path: string
+  }[]
+  const renderSyncSection =
+    getMeta('ol-isSaas') ||
+    getMeta('ol-gitBridgeEnabled') ||
+    wakaTimeEnabled ||
+    nextcloudSyncEnabled
+  const allIntegrationLinkingWidgets = integrationLinkingWidgets.concat(
+    oauth2ServerComponents
+  )
+  // cannotUseAi is not read here; kept out on purpose (see lang feedback gate)
+  void cannotUseAi
+
+  if (!renderSyncSection || !allIntegrationLinkingWidgets.length) return null
+
+  return (
+    <>
+      <h3 id="project-sync">{t('project_synchronisation')}</h3>
+      {projectSyncSuccessMessage ? (
+        <div className="notification-list">
+          <Notification type="success" content={projectSyncSuccessMessage} />
+        </div>
+      ) : null}
+      {projectSyncErrorMessage ? (
+        <Notification type="error" content={projectSyncErrorMessage} />
+      ) : null}
+      <div className="settings-widgets-container">
+        {allIntegrationLinkingWidgets.map(({ import: importObject }, widgetIndex) => (
+          <ModuleLinkingWidget
+            key={Object.keys(importObject)[0]}
+            ModuleComponent={Object.values(importObject)[0]}
+            isLast={widgetIndex === allIntegrationLinkingWidgets.length - 1}
+          />
+        ))}
+      </div>
+    </>
+  )
+}
+
+/** owner review 2026-12-22 r2 (G): reference managers (zotero/mendeley
+ *  widgets) are their own page (/user/reference-managers). */
+export function ReferenceManagersSection() {
+  useBroadcastUser()
+  const { t } = useTranslation()
+  const { zotero: zoteroEnabled, mendeley: mendeleyEnabled } =
+    useInstanceFeatures()
+  const referenceLinkingErrorMessage = getMeta('ol-referenceLinkingErrorMessage')
+  const referenceLinkingWidgets = getMeta('ol-hideLinkingWidgets')
+    ? []
+    : availableReferenceLinkingWidgets
+  if (!referenceLinkingWidgets.length || !(zoteroEnabled || mendeleyEnabled)) {
+    return null
+  }
+  return (
+    <>
+      <h3 id="references">{t('reference_managers')}</h3>
+      {referenceLinkingErrorMessage ? (
+        <div className="notification-list">
+          <Notification type="error" content={referenceLinkingErrorMessage} />
+        </div>
+      ) : null}
+      <div className="settings-widgets-container">
+        {referenceLinkingWidgets.map(({ import: importObject }, widgetIndex) => (
+          <ModuleLinkingWidget
+            key={Object.keys(importObject)[0]}
+            ModuleComponent={Object.values(importObject)[0]}
+            isLast={widgetIndex === referenceLinkingWidgets.length - 1}
+          />
+        ))}
+      </div>
+    </>
+  )
+}
+
+/** True when the settings switcher still has linking content left to show
+ *  (SSO linked accounts or AI language-feedback widgets); used to gate the
+ *  rail entry so no empty section is offered (owner topic F). */
+export function hasSettingsLinkingContent(subscriptionCount: number) {
+  const langFeedbackVisible =
+    availableLangFeedbackLinkingWidgets.length > 0 &&
+    !getMeta('ol-cannot-use-ai') &&
+    !getMeta('ol-hideLinkingWidgets')
+  return langFeedbackVisible || subscriptionCount > 0
+}
+
+/** What remains of the old linking section inside /user/settings: SSO linked
+ *  accounts and AI language-feedback widgets. Project sync and reference
+ *  managers moved to their own routes (owner topic G). */
+function LinkingSection() {
+  useBroadcastUser()
+  const { t } = useTranslation()
+  const subscriptions = useVisibleSubscriptions()
+  const ssoErrorMessage = getMeta('ol-ssoErrorMessage')
+  const cannotUseAi = getMeta('ol-cannot-use-ai')
+
+  const langFeedbackLinkingWidgets = getMeta('ol-hideLinkingWidgets')
+    ? []
+    : availableLangFeedbackLinkingWidgets
+  const haslangFeedbackLinkingWidgets =
+    langFeedbackLinkingWidgets.length && !cannotUseAi
+  const hasSSOLinkingSection = Object.keys(subscriptions).length > 0
+
+  if (!haslangFeedbackLinkingWidgets && !hasSSOLinkingSection) return null
+
+  return (
+    <>
+      {haslangFeedbackLinkingWidgets ? (
+        <>
+          <h3 id="language-feedback">{t('ai_features')}</h3>
+          {langFeedbackLinkingWidgets.map(({ import: { default: widget } }, widgetIndex) => (
+            <ModuleLinkingWidget
+              key={widgetIndex}
+              ModuleComponent={widget}
+              isLast={widgetIndex === langFeedbackLinkingWidgets.length - 1}
+            />
+          ))}
+        </>
+      ) : null}
+      {hasSSOLinkingSection ? (
+        <>
+          <h3 id="linked-accounts">{t('linked_accounts')}</h3>
+          {ssoErrorMessage ? (
+            <div className="notification-list">
+              <Notification
+                type="error"
+                content={`${t('sso_link_error')}: ${ssoErrorMessage}`}
+              />
+            </div>
+          ) : null}
+          <div className="settings-widgets-container">
+            {Object.values(subscriptions).map((subscription, subscriptionIndex) => (
+              <SSOLinkingWidgetContainer
+                key={subscription.providerId}
+                subscription={subscription}
+                isLast={subscriptionIndex === Object.keys(subscriptions).length - 1}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
+      {haslangFeedbackLinkingWidgets || hasSSOLinkingSection ? <hr /> : null}
     </>
   )
 }

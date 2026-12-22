@@ -374,6 +374,26 @@ const UserPagesController = {
 
   // /user/keybind — standalone key-bindings settings page (keymap mode +
   // custom "rebind your own keys" manager).
+  // owner review 2026-12-22 r2 (G): project sync + reference managers as
+  // standalone pages (Account dropdown items)
+  projectSynchronisationPage: expressify(async (req, res) => {
+    const userId = SessionManager.getLoggedInUserId(req.session)
+    const user = await UserGetter.promises.getUser(userId)
+    res.render('user/project-synchronisation', {
+      title: 'project synchronisation',
+      user,
+    })
+  }),
+
+  referenceManagersPage: expressify(async (req, res) => {
+    const userId = SessionManager.getLoggedInUserId(req.session)
+    const user = await UserGetter.promises.getUser(userId)
+    res.render('user/reference-managers', {
+      title: 'reference managers',
+      user,
+    })
+  }),
+
   keybindPage: expressify(async (req, res) => {
     const userId = SessionManager.getLoggedInUserId(req.session)
     const user = await UserGetter.promises.getUser(userId)

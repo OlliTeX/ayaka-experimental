@@ -341,6 +341,16 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     PermissionsController.useCapabilities(),
     UserPagesController.keybindPage
   )
+  webRouter.get(
+    '/user/project-synchronisation',
+    AuthenticationController.requireLogin(),
+    UserPagesController.projectSynchronisationPage
+  )
+  webRouter.get(
+    '/user/reference-managers',
+    AuthenticationController.requireLogin(),
+    UserPagesController.referenceManagersPage
+  )
   webRouter.post(
     '/user/password/update',
     AuthenticationController.requireLogin(),
