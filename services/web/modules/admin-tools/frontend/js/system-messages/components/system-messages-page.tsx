@@ -5,6 +5,7 @@ import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import OLFormText from '@/shared/components/ol/ol-form-text'
 import OLCloseButton from '@/shared/components/ol/ol-close-button'
 import MaterialIcon from '@/shared/components/material-icon'
+import { useRailSwitcherEntries } from '@/shared/components/sidebar/rail-switcher-entries'
 import getMeta from '@/utils/meta'
 import {
   postJSON,
@@ -134,6 +135,17 @@ function errorMessageFor(err: unknown, fallback: string) {
 }
 
 function SystemMessagesPage() {
+  // owner review 2026-12-22 r3 (B): the two panels are rail switcher
+  // entries now, not stacked numbered cards
+  const [pane, setPane] = useState<'add' | 'list'>('add')
+  useRailSwitcherEntries(
+    [
+      { id: 'add', label: 'Add a message' },
+      { id: 'list', label: 'Current messages' },
+    ],
+    pane,
+    id => setPane(id as 'add' | 'list')
+  )
   const [messages, setMessages] = useState<SystemMessage[]>(initialMessages)
   const [content, setContent] = useState('')
   const [newChecked, setNewChecked] = useState<CheckedMap>(() =>
@@ -283,15 +295,15 @@ function SystemMessagesPage() {
         </Alert>
       ) : null}
 
-      <div className="sm-settings-section">
-        <div className="sm-settings-section-header">
-          <span className="sm-settings-section-badge">1</span>
-          Add a message
-        </div>
-        <div className="sm-settings-section-desc">
-          The message appears immediately for users on the selected surfaces.
-        </div>
-        <div className="sm-settings-section-body">
+      {pane === 'add' ? (
+        <div className="sm-settings-section">
+          <div className="sm-settings-section-header">
+            Add a message
+          </div>
+          <div className="sm-settings-section-desc">
+            The message appears immediately for users on the selected surfaces.
+          </div>
+          <div className="sm-settings-section-body">
           <OLFormLabel htmlFor="sm-new-message" className="mb-2">
             Message
           </OLFormLabel>
@@ -359,12 +371,13 @@ function SystemMessagesPage() {
             removes them — users cannot dismiss them with the X button.
           </OLFormText>
         </div>
-      </div>
+        </div>
+      ) : null}
 
+      {pane === 'list' ? (
       <div className="sm-settings-section">
         <div className="sm-settings-section-header sm-settings-section-header-actions">
           <span className="sm-settings-section-header-main">
-            <span className="sm-settings-section-badge">2</span>
             Current messages
             {messages.length > 0 ? (
               <span className="sm-section-count">{messages.length}</span>
@@ -415,6 +428,7 @@ function SystemMessagesPage() {
           )}
         </div>
       </div>
+      ) : null}
     </div>
   )
 }

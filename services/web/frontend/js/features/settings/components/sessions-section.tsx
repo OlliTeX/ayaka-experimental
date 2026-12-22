@@ -29,7 +29,7 @@ function SessionsSection() {
       const doc = new DOMParser().parseFromString(html, 'text/html')
       const rows = (table: Element | null): SessionRow[] =>
         table
-          ? [...table.querySelectorAll('tbody tr')].map(tr => {
+          ? [...table.querySelectorAll('tr')].filter(tr => tr.querySelector('td')).map(tr => {
               const cells = [...tr.querySelectorAll('td')]
               return { ip: cells[0]?.textContent?.trim() || '', created: cells[1]?.textContent?.trim() || '' }
             })

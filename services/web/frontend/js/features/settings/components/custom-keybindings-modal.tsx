@@ -8,7 +8,6 @@ import {
   OLModalTitle,
 } from '@/shared/components/ol/ol-modal'
 import OLButton from '@/shared/components/ol/ol-button'
-import OLButtonGroup from '@/shared/components/ol/ol-button-group'
 import { useUserSettingsContext } from '@/shared/context/user-settings-context'
 import { saveUserSettings } from '@/features/ide-settings/utils/api'
 import {
@@ -239,7 +238,9 @@ export default function CustomKeybindingsModal({
       </OLModalHeader>
       <OLModalBody>
         <div className="my-3">
-          <strong>{t('kb_reset_default', 'Reset to default')}</strong>
+          {/* owner review 2026-12-22 r3 (A2): the reset block label gets its
+              own line with breathing room before the preset radios */}
+          <strong className="d-block mb-3">{t('kb_reset_default', 'Reset to default')}</strong>
           <div className="form-check form-check-inline">
             <input
               className="form-check-input"
@@ -396,18 +397,18 @@ export default function CustomKeybindingsModal({
         </div>
       </OLModalBody>
       <OLModalFooter>
-        <OLButtonGroup>
-          <OLButton variant="secondary" onClick={onClose}>
-            {t('cancel', 'Cancel')}
-          </OLButton>
-          <OLButton
-            variant="primary"
-            disabled={!changed && !saved}
-            onClick={() => void doApply()}
-          >
-            {t('apply', 'Apply')}
-          </OLButton>
-        </OLButtonGroup>
+        {/* owner review 2026-12-22 r3 (A3): the standard modal footer holds the
+            buttons directly (no btn-group wrapper), like every other modal */}
+        <OLButton variant="secondary" onClick={onClose}>
+          {t('cancel', 'Cancel')}
+        </OLButton>
+        <OLButton
+          variant="primary"
+          disabled={!changed && !saved}
+          onClick={() => void doApply()}
+        >
+          {t('apply', 'Apply')}
+        </OLButton>
       </OLModalFooter>
     </>
   )

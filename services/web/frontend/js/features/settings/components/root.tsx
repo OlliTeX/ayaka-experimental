@@ -53,7 +53,10 @@ type SectionId =
  */
 function SettingsPageRootInner() {
   const { isReady } = useWaitForI18n()
-  const [active, setActive] = useState<SectionId>('emails')
+  // owner review 2026-12-22 r3 (C1): opening /user/settings defaults to the
+  // first visible section (Update account info when there are no affiliations);
+  // the child re-points the selection if the default is not offered.
+  const [active, setActive] = useState<SectionId>('account')
 
   useEffect(() => {
     eventTracking.sendMB('settings-view')

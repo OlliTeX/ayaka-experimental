@@ -11,10 +11,8 @@ function KeyBindingsInner() {
 
   return (
     <div className="kb-card">
-      {/* 2026-09-09 (owner #12): section carries its OWN heading — the
-          duplicated card-header <strong> was removed from mysettings. */}
-      <h3 id="keybindings-heading" style={{ marginTop: 0 }}>{t('keybindings')}</h3>
-      <p className="form-text mb-3">{t('keybindings_help')}</p>
+      {/* owner review 2026-12-22 r3 (A1): the card heading and intro paragraph
+          are removed — the rail switcher entry already names the page. */}
       {/* 2026-09-09 (owner R9 #4): custom key bindings manager — table of all
           available bindings with default + current values, per-action
           rebinding, JSON import/export, reset to Overleaf/Vim/Emacs defaults,
