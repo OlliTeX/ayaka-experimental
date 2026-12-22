@@ -5,8 +5,6 @@ import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
 import useBookmarkableTabSet from '@/shared/hooks/use-bookmarkable-tabset'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
-import OLRow from '@/shared/components/ol/ol-row'
-import OLCol from '@/shared/components/ol/ol-col'
 import UsersPage from './components/users-page'
 
 // Laid out like account settings: the site navbar, then the content in the
@@ -29,16 +27,16 @@ function AdminUsersTabs() {
 }
 
 function AdminUsersRoot() {
+  const { t } = useTranslation()
   const { isReady } = useWaitForI18n()
   if (!isReady) return null
 
   return (
     <div className="container-fluid admin-panel-container">
-      <OLRow>
-        <OLCol xl={{ span: 10, offset: 1 }}>
-          <AdminUsersTabs />
-        </OLCol>
-      </OLRow>
+      <div className="page-header">
+        <h1>{t('user_administration')}</h1>
+      </div>
+      <AdminUsersTabs />
     </div>
   )
 }

@@ -1,7 +1,5 @@
 import { useTranslation } from 'react-i18next'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
-import OLRow from '@/shared/components/ol/ol-row'
-import OLCol from '@/shared/components/ol/ol-col'
 import OLPageContentCard from '@/shared/components/ol/ol-page-content-card'
 import KeyBindingsCard from './key-bindings-card'
 
@@ -18,8 +16,6 @@ function KeybindingsPageRoot() {
   const { t } = useTranslation()
   return (
     <div className="container">
-      <OLRow>
-        <OLCol xl={{ span: 10, offset: 1 }}>
           {isReady ? (
             <OLPageContentCard>
               <div className="page-header">
@@ -28,8 +24,6 @@ function KeybindingsPageRoot() {
               <KeyBindingsCard />
             </OLPageContentCard>
           ) : null}
-        </OLCol>
-      </OLRow>
     </div>
   )
 }

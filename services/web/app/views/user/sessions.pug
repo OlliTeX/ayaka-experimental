@@ -7,13 +7,17 @@ extends ../layout-react
 //- — without it the view 500s (webpackManifest.entrypoints[undefined]).
 //- Restore the old default until a dedicated pages/user/sessions entry exists.
 block entrypointVar
-	- entrypoint = 'marketing'
+	- entrypoint = 'pages/user/sessions'
+
+block vars
+	- const dsNavSidebar = true
 
 block content
 	main#main-content.content
+		#sessions-chrome-root
 		.container
 			.row
-				.col-lg-10.offset-lg-1.col-xl-8.offset-xl-2
+				.col-12
 					.page-header
 						h1 #{translate("your_sessions")}
 

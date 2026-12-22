@@ -888,3 +888,24 @@ body.ol-dropdown-open .project-list-sidebar-wrapper-react {
   padding: 0.1rem 0.45rem;
   line-height: 1.2;
 }
+
+// Owner review r9 (template conformance): /user/sessions renders its table
+// server-side in pug, so its rail lives inside main#main-content via
+// #sessions-chrome-root. Put that rail in flow beside the server-rendered
+// column instead of stacked above it (the shell's flex row only wraps the
+// React children, which are null on this page).
+body.ds-nav-sidebar-page:has(> #main-content > #sessions-chrome-root) {
+  main#main-content {
+    display: flex;
+    align-items: flex-start;
+  }
+
+  #sessions-chrome-root {
+    flex: 0 0 auto;
+  }
+
+  main#main-content > .container {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}

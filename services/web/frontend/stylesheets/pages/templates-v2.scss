@@ -67,9 +67,8 @@
     margin-bottom: var(--spacing-09);
 
     @include media-breakpoint-up(lg) {
-      max-width: $templates-search-max-width;
-      display: flex;
-      flex-direction: column;
+      // owner review r9: template geometry — content spans the full column
+      // (no flex wrapper: it shrank the bootstrap row to content width)
       align-items: center;
       margin-left: auto;
       margin-right: auto;

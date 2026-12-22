@@ -5,8 +5,6 @@ import useBookmarkableTabSet from '@/shared/hooks/use-bookmarkable-tabset'
 import { useRailSwitcherEntries } from '@/shared/components/sidebar/rail-switcher-entries'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
-import OLRow from '@/shared/components/ol/ol-row'
-import OLCol from '@/shared/components/ol/ol-col'
 import { getOptions } from '../admin-users/meta'
 import ProjectsList from '../shared/projects-list'
 import TemplatesList from './templates-list'
@@ -53,11 +51,7 @@ function AdminProjectsRoot() {
 
   return (
     <div className="container-fluid admin-panel-container">
-      <OLRow>
-        <OLCol xl={{ span: 10, offset: 1 }}>
           <AdminProjectsTabs />
-        </OLCol>
-      </OLRow>
     </div>
   )
 }

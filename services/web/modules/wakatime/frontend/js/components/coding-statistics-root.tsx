@@ -1,6 +1,4 @@
 import { useTranslation } from 'react-i18next'
-import OLRow from '@/shared/components/ol/ol-row'
-import OLCol from '@/shared/components/ol/ol-col'
 import OLPageContentCard from '@/shared/components/ol/ol-page-content-card'
 import { WakaTimeWidget } from './wakatime-widget'
 import WakaTimeStatsSection from './wakatime-stats-section'
@@ -44,8 +42,6 @@ export default function CodingStatisticsRoot() {
 
   return (
     <div className="container coding-statistics-page">
-      <OLRow>
-        <OLCol xl={{ span: 10, offset: 1 }}>
           <OLPageContentCard>
             <div className="page-header">
               <h1>
@@ -72,8 +68,6 @@ export default function CodingStatisticsRoot() {
               <WakaTimeStatsSection />
             </div>
           </OLPageContentCard>
-        </OLCol>
-      </OLRow>
     </div>
   )
 }

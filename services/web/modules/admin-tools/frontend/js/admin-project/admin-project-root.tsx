@@ -8,8 +8,6 @@ import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
 import OLIconButton from '@/shared/components/ol/ol-icon-button'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
-import OLRow from '@/shared/components/ol/ol-row'
-import OLCol from '@/shared/components/ol/ol-col'
 import { ConfirmModal, type Action } from '../admin-users/components/user-actions'
 import {
   ProjectStatusBadge,
@@ -209,11 +207,7 @@ function AdminProjectRoot() {
 
   return (
     <div className="container-fluid admin-panel-container">
-      <OLRow>
-        <OLCol xl={{ span: 10, offset: 1 }}>
           <AdminProjectPage />
-        </OLCol>
-      </OLRow>
     </div>
   )
 }

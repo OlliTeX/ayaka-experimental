@@ -1,7 +1,5 @@
 import { useTranslation } from 'react-i18next'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
-import OLRow from '@/shared/components/ol/ol-row'
-import OLCol from '@/shared/components/ol/ol-col'
 import OLPageContentCard from '@/shared/components/ol/ol-page-content-card'
 import getMeta from '@/utils/meta'
 import { defaultSettings } from '@/shared/context/user-settings-context'
@@ -27,11 +25,7 @@ function HighlightRoot() {
 
   return (
     <div className="container highlight-page">
-      <OLRow>
-        <OLCol xl={{ span: 10, offset: 1 }}>
           {isReady ? <HighlightContent /> : null}
-        </OLCol>
-      </OLRow>
     </div>
   )
 }
