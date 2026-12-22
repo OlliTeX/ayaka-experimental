@@ -36,9 +36,13 @@ type CustomMap = Record<string, string>
 export default function CustomKeybindingsModal({
   show,
   onClose,
+  inline,
 }: {
   show: boolean
   onClose: () => void
+  /** owner review 2026-12-22 (L): render the body inline on the page
+   *  instead of in a modal shell (used by /user/keybind) */
+  inline?: boolean
 }) {
   const { t } = useTranslation()
   const { userSettings, setUserSettings } = useUserSettingsContext()
@@ -228,8 +232,8 @@ export default function CustomKeybindingsModal({
     }
   }
 
-  return (
-    <OLModal show={show} onHide={onClose} data-testid="custom-keybindings-modal">
+  const body = (
+    <>
       <OLModalHeader>
         <OLModalTitle>{t('kb_customize_title', 'Customize key bindings')}</OLModalTitle>
       </OLModalHeader>
@@ -405,6 +409,19 @@ export default function CustomKeybindingsModal({
           </OLButton>
         </OLButtonGroup>
       </OLModalFooter>
+    </>
+  )
+
+  if (inline) {
+    return (
+      <div className="kb-custom-inline" data-testid="custom-keybindings-inline">
+        {body}
+      </div>
+    )
+  }
+  return (
+    <OLModal show={show} onHide={onClose} data-testid="custom-keybindings-modal">
+      {body}
     </OLModal>
   )
 }

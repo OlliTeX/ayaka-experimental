@@ -222,6 +222,11 @@ services:
       - dev.env
     environment:
       - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs
+      # overleaf-lab (owner review 2026-12-22, topic B.2): the edge nginx is
+      # this compose's own nginx on a private docker network; trusting private
+      # hops makes req.ip the real client IP (admin sessions view) instead of
+      # the proxy address. nginx overwrites X-Forwarded-For with $remote_addr.
+      - TRUSTED_PROXY_IPS=uniquelocal
       - APP_NAME=Overleaf Community Edition
       # Real secrets come from the gitignored develop/.env (compose
       # interpolation); the placeholders below are only fallbacks.

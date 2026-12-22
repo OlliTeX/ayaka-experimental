@@ -18,6 +18,13 @@
       flex: 1 1 auto;
       max-width: 260px;
     }
+
+    // owner review 2026-12-22 (J): the preview span's width varies per tag,
+    // which shifted the Remove button to a different x in every row; pinning
+    // it to the right edge keeps the trashcan column aligned across rows
+    .btn-ghost {
+      margin-left: auto;
+    }
   }
 
   .highlight-color-input {

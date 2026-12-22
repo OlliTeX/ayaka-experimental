@@ -1,12 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import { useState } from 'react'
 import {
   UserSettingsProvider,
   useUserSettingsContext,
 } from '@/shared/context/user-settings-context'
 import { saveUserSettings } from '@/features/ide-settings/utils/api'
 import CustomKeybindingsModal from './custom-keybindings-modal'
-import OLButton from '@/shared/components/ol/ol-button'
 import { UserSettings } from '../../../../../types/user-settings'
 
 const OPTIONS: {
@@ -41,7 +39,6 @@ function KeyBindingsInner() {
   const { userSettings, setUserSettings } = useUserSettingsContext()
   const { t } = useTranslation()
   const mode = userSettings.mode || 'default'
-  const [showCustomModal, setShowCustomModal] = useState(false)
 
   const change = (value: UserSettings['mode']) => {
     setUserSettings({ ...userSettings, mode: value })
@@ -81,24 +78,17 @@ function KeyBindingsInner() {
           available bindings with default + current values, per-action
           rebinding, JSON import/export, reset to Overleaf/Vim/Emacs defaults,
           Cancel/Apply. */}
-      <div className="mt-3 pt-3" style={{ borderTop: '1px solid rgba(27,34,44,0.12)' }}>
-        <OLButton
-          variant="secondary"
-          size="sm"
-          onClick={() => setShowCustomModal(s => !s)}
-        >
-          {t('kb_customize_title', 'Customize key bindings…')}
-        </OLButton>
-        <span className="form-text ms-2 d-inline-block">
+      {/* owner review 2026-12-22 (L): the custom-bindings manager is part of
+          the page now, not a modal behind a button */}
+      <div className="mt-3 pt-3 kb-custom-section">
+        <span className="form-text d-block mb-2">
           {t(
             'kb_customize_card_hint',
             'Rebind individual actions to your own keys (import / export as JSON).'
           )}
         </span>
+        <CustomKeybindingsModal inline show={false} onClose={() => undefined} />
       </div>
-      {showCustomModal ? (
-        <CustomKeybindingsModal show onClose={() => setShowCustomModal(false)} />
-      ) : null}
     </div>
   )
 }

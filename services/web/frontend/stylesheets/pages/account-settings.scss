@@ -261,3 +261,22 @@
 .settings-switcher[data-active='leave'] [data-sec='leave'] {
   display: block;
 }
+
+// owner review 2026-12-22 (L): the custom key bindings manager is embedded
+// in the /user/keybind page (inline mode of the former modal)
+.kb-custom-inline {
+  border: 1px solid var(--border-divider-themed, rgba(27, 34, 44, 0.12));
+  border-radius: var(--border-radius-base);
+  padding: var(--spacing-04);
+
+  .modal-header {
+    padding: 0 0 var(--spacing-03);
+    border-bottom: 1px solid var(--border-divider-themed, rgba(27, 34, 44, 0.12));
+  }
+
+  .modal-footer {
+    padding: var(--spacing-03) 0 0;
+    border-top: 1px solid var(--border-divider-themed, rgba(27, 34, 44, 0.12));
+    margin-top: var(--spacing-03);
+  }
+}
