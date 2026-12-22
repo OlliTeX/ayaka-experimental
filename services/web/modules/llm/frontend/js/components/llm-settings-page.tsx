@@ -37,8 +37,7 @@ function SettingsBlock({
     return (
         <div className="llm-settings-section">
             <div className="llm-settings-section-header">
-                <span className="llm-settings-section-badge">{icon ? <MaterialIcon type={icon} style={{ fontSize: 14 }} /> : num}</span>
-                {title}
+                                {title}
             </div>
             <p className="llm-settings-section-desc">{desc}</p>
             <div className="llm-settings-section-body">

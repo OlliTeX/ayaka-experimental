@@ -802,8 +802,12 @@ body.ds-nav-sidebar-page {
     position: sticky;
     top: 0;
     align-self: flex-start;
-    height: 100vh;
-    height: 100dvh;
+    // owner review 2026-12-22 (D): the wrapper also carries a 6px margin-top
+    // (spacing-03); a 100dvh box plus that margin overflowed the viewport by
+    // 6px at EVERY window size — a permanent page scrollbar plus a slightly
+    // scrolling rail. Compensate so box+margin equals the viewport.
+    height: calc(100vh - var(--spacing-03));
+    height: calc(100dvh - var(--spacing-03));
     overflow-y: auto;
     background-color: var(--ds-nav-bg-color);
   }

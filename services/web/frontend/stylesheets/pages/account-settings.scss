@@ -239,3 +239,25 @@
     }
   }
 }
+
+/* overleaf-lab (owner review 2026-12-22): settings console switcher —
+   only the active section renders in the content column; the section list
+   lives in the ds-nav rail (sidebar-filter-button entries). */
+.settings-switcher [data-sec] {
+  display: none;
+}
+
+.settings-switcher[data-active='emails'] [data-sec='emails'],
+.settings-switcher[data-active='account'] [data-sec='account'],
+.settings-switcher[data-active='password'] [data-sec='password'],
+.settings-switcher[data-active='security'] [data-sec='security'],
+.settings-switcher[data-active='linking'] [data-sec='linking'],
+.settings-switcher[data-active='beta'] [data-sec='beta'],
+.settings-switcher[data-active='labs'] [data-sec='labs'],
+.settings-switcher[data-active='llm'] [data-sec='llm'],
+.settings-switcher[data-active='sessions'] [data-sec='sessions'],
+.settings-switcher[data-active='notifications'] [data-sec='notifications'],
+.settings-switcher[data-active='newsletter'] [data-sec='newsletter'],
+.settings-switcher[data-active='leave'] [data-sec='leave'] {
+  display: block;
+}

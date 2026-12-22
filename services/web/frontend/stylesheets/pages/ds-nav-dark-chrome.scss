@@ -62,3 +62,23 @@ body[data-theme='default'] .content,
 body[data-theme='default'] .content-alt {
   background-color: var(--bg-primary-themed);
 }
+
+// owner review 2026-12-22: settings console pages consumed light-only base
+// variables (--content-primary etc.) under dark theme; flip the base family to
+// its dark counterparts for ds-nav pages so text/surface pairs stay balanced
+// (inputs included: their bg comes from the themed bg vars, not --bs-light).
+body[data-theme='default'].ds-nav-sidebar-page {
+  --content-primary: var(--content-primary-dark);
+  --content-secondary: var(--content-secondary-dark);
+  --content-disabled: var(--content-disabled-dark);
+  --content-placeholder: var(--content-placeholder-dark);
+  --link-web: var(--link-web-dark);
+  --link-web-hover: var(--link-web-hover-dark);
+  --link-web-visited: var(--link-web-visited-dark);
+  --link-ui: var(--link-ui-dark);
+  --link-ui-hover: var(--link-ui-hover-dark);
+  --bs-light: var(--neutral-80);
+  --bs-body-color: var(--content-secondary-dark);
+  --bs-secondary-color: var(--content-secondary-dark);
+  --bs-tertiary-color: var(--content-placeholder-dark);
+}
