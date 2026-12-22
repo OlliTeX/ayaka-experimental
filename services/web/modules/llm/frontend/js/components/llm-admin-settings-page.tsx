@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { setSidebarNavEntries } from '@/shared/components/sidebar/sidebar-nav-entries'
 import { useTranslation } from 'react-i18next'
 import getMeta from '@/utils/meta'
 import { postJSON, getJSON } from '@/infrastructure/fetch-json'
@@ -332,6 +333,50 @@ export default function LLMAdminSettingsPage() {
     // shows the active one (CSS hides the rest via data-active/data-sec).
     const [activeSection, setActiveSection] = useState('features')
 
+    const sections = useMemo(
+        () => [
+            { id: 'features', icon: 'toggle_on', label: t('llm_features', 'Features') },
+            { id: 'connection', icon: 'link', label: t('api_connection', 'API Connection') },
+            { id: 'models', icon: 'model_training', label: t('model_selection', 'Model Selection') },
+            { id: 'prompt', icon: 'description', label: t('system_prompt', 'System Prompt') },
+            { id: 'prompts', icon: 'edit_note', label: t('ai_prompts', 'AI Prompts') },
+            { id: 'availability', icon: 'shield', label: t('services_availability', 'Services (availability)') },
+            { id: 'mcp', icon: 'link', label: t('mcp_service', 'MCP service') },
+            { id: 'usage', icon: 'insights', label: t('llm_usage', 'Usage') },
+        ],
+        [t]
+    )
+
+    // Publish the section list into the ds-nav rail's nav slot (owner review
+    // 2026-12-22: rail entries like /project's filter sidebar); clear on unmount.
+    useEffect(() => {
+        setSidebarNavEntries({
+            node: (
+                <ul className="list-unstyled project-list-filters">
+                    {sections.map((s) => (
+                        <li key={s.id} className={activeSection === s.id ? 'active' : ''}>
+                            <button
+                                type="button"
+                                className="sidebar-filter-button sidebar-filter-button-with-icon"
+                                aria-current={activeSection === s.id ? 'page' : undefined}
+                                onClick={() => setActiveSection(s.id)}
+                            >
+                                <span className="icon">
+                                    <MaterialIcon type={s.icon} />
+                                </span>
+                                {s.label}
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            ),
+            label: t('llm_admin_sections', 'LLM settings sections'),
+        })
+    }, [sections, activeSection, t])
+
+    useEffect(() => () => setSidebarNavEntries(null), [])
+
+
     return (
         <div className="container llm-settings ol-llm-admin-settings" data-active={activeSection}>
           {/* Page header */}
@@ -347,34 +392,6 @@ export default function LLMAdminSettingsPage() {
                   )}
               </p>
           </div>
-
-          {/* overleaf-lab: sidebar navigation (admin/user-style layout) */}
-          <nav className="llm-admin-sidebar" aria-label={t('llm_admin_sections', 'LLM settings sections')}>
-              {[
-                  { id: 'features', icon: 'toggle_on', label: t('llm_features', 'Features') },
-                  { id: 'connection', icon: 'link', label: t('api_connection', 'API Connection') },
-                  { id: 'models', icon: 'model_training', label: t('model_selection', 'Model Selection') },
-                  { id: 'prompt', icon: 'description', label: t('system_prompt', 'System Prompt') },
-                  { id: 'prompts', icon: 'edit_note', label: t('ai_prompts', 'AI Prompts') },
-                  { id: 'availability', icon: 'shield', label: t('services_availability', 'Services (availability)') }, // overleaf-lab (grammar port)
-                  { id: 'mcp', icon: 'link', label: t('mcp_service', 'MCP service') }, // overleaf-lab (2026-11-05)
-                  { id: 'usage', icon: 'insights', label: t('llm_usage', 'Usage') }, // overleaf-lab (usage meter)
-              ].map(s => (
-                  <button
-                      key={s.id}
-                      type="button"
-                      role="tab"
-                      className={`llm-admin-nav-item${activeSection === s.id ? ' active' : ''}`}
-                      aria-current={activeSection === s.id ? 'page' : undefined}
-                      onClick={() => setActiveSection(s.id)}
-                  >
-                      <span aria-hidden="true">
-                          <MaterialIcon type={s.icon} className="llm-admin-nav-icon" />
-                      </span>
-                      {s.label}
-                  </button>
-              ))}
-          </nav>
 
           <form onSubmit={handleSave} className="llm-admin-content">
               {/* ── Section 1: Features ── */}

@@ -256,7 +256,9 @@
   // full-width grid: sticky left sidebar + content column. (Overrides the
   // centered 800px column of the .llm-settings base used by the user pages.)
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  // overleaf-lab (owner review 2026-12-22): single column — the section nav
+  // lives in the ds-nav rail now, not an in-page sidebar column.
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
   align-items: start;
   max-width: none;
@@ -291,7 +293,7 @@
   // read-only meter) — pin it to the content column so it renders below the
   // form instead of auto-flowing under the sidebar.
   .llm-settings-section[data-sec='usage'] {
-    grid-column: 2;
+    grid-column: 1;
   }
 
   // overleaf-lab: sidebar navigation — console-style list, active highlight.
