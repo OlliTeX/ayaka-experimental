@@ -497,6 +497,12 @@
     border-top: 1px solid var(--wf-border-in, #dfe5ec);
   }
 
+  // owner review 2026-12-22 (C): checkbox rows carry input+label and must read
+  // left-aligned; space-between above is for label+switch rows only.
+  .ol-llm-admin-settings__feature-row:has(> input[type='checkbox']) {
+    justify-content: flex-start;
+  }
+
   /* overleaf-lab (owner request 2026-11-05): per-service MCP on/off rows
      with an info (i) affordance that expands the "what it does" detail. */
   .ol-llm-admin-settings__mcp-service {
@@ -875,6 +881,23 @@
    LLM settings pages. The page styles consume light-only fallbacks
    (--content-primary / --content-secondary / --wf-*); re-declaring them
    under [data-theme='default'] fixes every descendant in one place. */
+/* owner review 2026-12-22 (B): disabled buttons had neutral-40 text on a
+   neutral-20 surface (~1.7:1) in BOTH themes, plus Bootstrap's opacity: 0.65
+   fading fg and bg toward the page colour. Give disabled buttons theme-correct
+   surfaces and readable text. */
+body[data-theme='default'] button.btn:disabled,
+body[data-theme='default'] fieldset:disabled button.btn {
+  opacity: 1;
+  color: var(--neutral-30);
+  background-color: var(--bg-dark-disabled);
+}
+
+body[data-theme='light'] button.btn:disabled,
+body[data-theme='light'] fieldset:disabled button.btn {
+  opacity: 1;
+  color: var(--neutral-70);
+}
+
 body[data-theme='default'] .llm-settings-header-title {
   /* h1 inherits a resolved light-theme color from an ancestor above the
      page scope; re-state it here so it follows the dark override below */

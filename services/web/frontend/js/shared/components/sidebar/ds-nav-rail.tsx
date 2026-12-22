@@ -22,7 +22,7 @@ export function DsNavRail() {
         <div className="project-list-sidebar-wrapper-react d-none d-md-flex">
           <SidebarHeader />
           <nav
-            className="flex-grow flex-shrink"
+            className="flex-grow flex-shrink project-list-sidebar-scroll"
             aria-hidden={entries ? undefined : true}
             aria-label={entries?.label}
           >
