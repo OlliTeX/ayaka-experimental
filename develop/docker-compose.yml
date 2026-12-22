@@ -223,6 +223,11 @@ services:
     environment:
       - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs
       - APP_NAME=Overleaf Community Edition
+      # Real secrets come from the gitignored develop/.env (compose
+      # interpolation); the placeholders below are only fallbacks.
+      - SESSION_SECRET=${SESSION_SECRET:-foo}
+      - WEB_API_PASSWORD=${WEB_API_PASSWORD:-overleaf}
+      - OT_JWT_AUTH_KEY=${OT_JWT_AUTH_KEY:-very secret key}
       - ENABLED_LINKED_FILE_TYPES=${ENABLED_LINKED_FILE_TYPES:-project_file,project_output_file,url,mendeley,zotero}
       # Feature toggles (placeholder defaults so menus show for inspection;
       # override per-developer via develop/.env — see develop/.env.sample).
