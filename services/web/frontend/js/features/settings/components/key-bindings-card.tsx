@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import {
   UserSettingsProvider,
-  useUserSettingsContext,
 } from '@/shared/context/user-settings-context'
 import CustomKeybindingsModal from './custom-keybindings-modal'
 
