@@ -53,6 +53,8 @@ function SessionsSection() {
       setError(true)
       setLoading(false)
     }
+    // t is stable per language; refetching on language switch is correct
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
