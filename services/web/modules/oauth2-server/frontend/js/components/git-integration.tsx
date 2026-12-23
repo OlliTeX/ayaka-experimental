@@ -200,6 +200,7 @@ function GitIntegrationSetting() {
                     <Trans
                         i18nKey="git_integration_info"
                         components={[
+                            // eslint-disable-next-line jsx-a11y/anchor-has-content -- label injected by i18next Trans at runtime
                             <a
                                 key="git-integration-link"
                                 href="/learn/how-to/Using_Git_and_GitHub"

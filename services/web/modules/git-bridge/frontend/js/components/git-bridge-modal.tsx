@@ -55,6 +55,7 @@ function ModalGitBridgeSync({ handleHide, projectId }: Props) {
                     <Trans
                         i18nKey="git_bridge_modal_use_previous_token"
                         components={[
+                            // eslint-disable-next-line jsx-a11y/anchor-has-content -- label injected by i18next Trans at runtime
                             <a
                                 href="/learn/how-to/Git_integration_authentication_tokens"
                                 target="_blank"

@@ -52,6 +52,7 @@ const GitSyncUnlinkUnavailableModal = ({
                     i18nKey="ask_proj_owner_to_unlink_from_current_x"
                     values={{ provider: 'GitLab', projectOwnerEmail: error?.data?.ownerEmail ?? '?' }}
                     components={[
+                      // eslint-disable-next-line jsx-a11y/anchor-has-content -- label injected by i18next Trans at runtime
                       error?.data?.ownerEmail ? <a href={`mailto:${error.data.ownerEmail}`} /> : <></>
                     ]}
                   />

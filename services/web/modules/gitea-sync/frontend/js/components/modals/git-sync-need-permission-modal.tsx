@@ -32,6 +32,7 @@ const GitSyncNeedPermissionModal = ({ projectSyncState, handleHide }: GitSyncNee
                 }}
                 components={[
                   projectSyncState.repoFullName ? (
+                    // eslint-disable-next-line jsx-a11y/anchor-has-content -- label injected by i18next Trans at runtime
                     <a
                       href={`${projectSyncState.serverUrl || giteaUrl}/${projectSyncState.repoFullName}`}
                       target="_blank"
@@ -40,6 +41,7 @@ const GitSyncNeedPermissionModal = ({ projectSyncState, handleHide }: GitSyncNee
                   ) : (
                     <></>
                   ),
+                  // eslint-disable-next-line jsx-a11y/anchor-has-content -- label injected by i18next Trans at runtime
                   projectSyncState.ownerEmail ? <a href={`mailto:${projectSyncState.ownerEmail}`} /> : <></>
                 ]}
               />

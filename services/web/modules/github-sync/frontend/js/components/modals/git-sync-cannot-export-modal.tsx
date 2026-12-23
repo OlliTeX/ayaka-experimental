@@ -27,6 +27,7 @@ const GitSyncCannotExportModal = ({ projectSyncState, handleHide }: GitSyncCanno
                   projectOwnerEmail: projectSyncState.ownerEmail ?? '?',
                 }}
                 components={[
+                  // eslint-disable-next-line jsx-a11y/anchor-has-content -- label injected by i18next Trans at runtime
                   projectSyncState.ownerEmail ? <a href={`mailto:${projectSyncState.ownerEmail}`} /> : <></>
                 ]}
               />

@@ -37,6 +37,9 @@ export default [
       // embedded eslint-disable comments change with each resolution).
       '.pnp.cjs',
       '.pnp.loader.mjs',
+      // Vendored ShareJS bundle: Babel-transpiled iterator helpers throw
+      // inside finally by design; we do not hand-maintain that shape.
+      'services/web/frontend/js/vendor/libs/sharejs.js',
       // Generated vendor artifacts: hunspell wasm glue (emscripten) and the
       // lezer grammar outputs — machine-generated, not app code (the lezer
       // .mjs files are git-ignored; ignoring them here keeps local/CI counts
