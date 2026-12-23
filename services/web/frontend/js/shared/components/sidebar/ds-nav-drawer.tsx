@@ -67,22 +67,25 @@ export function DsNavDrawer({
         className="ds-nav-drawer-panel"
         onClick={event => event.stopPropagation()}
       >
-        <div className="ds-nav-drawer-header">
-          <DsNavOverleafLogo />
-          <button
-            type="button"
-            className="ds-nav-drawer-close"
-            aria-label={t('close', 'Close')}
-            onClick={() => setOpen(false)}
-          >
-            <X size={20} />
-          </button>
-        </div>
-        {/* Self-contained: the drawer mounts inside the top navbar's React
-            root, whose providers may differ from the page's; provide the two
-            contexts the lower-section components consume. */}
         <SplitTestProvider>
           <UserSettingsProvider>
+            <div className="ds-nav-drawer-header">
+              <DsNavOverleafLogo />
+              <button
+                type="button"
+                className="ds-nav-drawer-close"
+                aria-label={t('close', 'Close')}
+                onClick={() => setOpen(false)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+            {/* Self-contained: the drawer mounts inside the top navbar's React
+                root, whose providers may differ from the page's; provide the two
+                contexts the lower-section components consume. The header logo is
+                inside the providers too — it reads the overall theme, and pages
+                like /user/settings or /admin do not wrap the navbar in a
+                UserSettingsProvider of their own. */}
             <SidebarLowerSection
               showThemeToggle
               activeNav={
