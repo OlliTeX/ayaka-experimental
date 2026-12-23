@@ -45,5 +45,12 @@ texpreview cycle stack 2026-12-23 (peer agent report) and on the develop stack.
 ## Feedback delivery
 
 - The feedback form (settings rail entry + section) delivers **email only** to
-  `Settings.adminEmail` (`ADMIN_EMAIL`) with attachments; there is no Mongo
-  collection or admin page by design (owner item D).
+  `Settings.adminEmail` with attachments; there is no Mongo collection or admin
+  page by design (owner item D).
+- The admin address reads `ADMIN_EMAIL` **or** `OVERLEAF_ADMIN_EMAIL` (the
+  fallback was added 2026-12-23 after the cycle stack's `OVERLEAF_ADMIN_EMAIL`
+  silently no-oped against a build that read only `ADMIN_EMAIL`).
+- Actual delivery also needs a working SMTP transport; with no transport the
+  mailer logs `Would send email if enabled.` and every mail (not just feedback)
+  is a no-op. `mail options log to: placeholder@example.com` in web.log is the
+  same symptom: the address env key was not mapped.

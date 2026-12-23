@@ -816,7 +816,10 @@ module.exports = {
 
   appName: process.env.APP_NAME || 'Overleaf (Community Edition)',
 
-  adminEmail: process.env.ADMIN_EMAIL || 'placeholder@example.com',
+  // Accept both env spellings: develop/.env.sample documents OVERLEAF_ADMIN_EMAIL
+  // while upstream-style deployments set ADMIN_EMAIL; the peer cycle stack hit
+  // the mismatch on 2026-12-23 (feedback mail silently no-oped).
+  adminEmail: process.env.ADMIN_EMAIL || process.env.OVERLEAF_ADMIN_EMAIL || 'placeholder@example.com',
   adminDomains: process.env.ADMIN_DOMAINS
     ? JSON.parse(process.env.ADMIN_DOMAINS)
     : undefined,
