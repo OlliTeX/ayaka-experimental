@@ -257,6 +257,10 @@ cp's it over the monorepo root on every make run, wiping local fixes), and
   `NODE_ENV=test` + database name exactly `test-overleaf`. Run them with
   `NODE_ENV=test MONGO_CONNECTION_STRING=mongodb://127.0.0.1:27017/test-overleaf`
   (new `yarn test:sequential` script; local helper container `test-mongo-27017`).
+  When pointing at the develop stack's mongo (127.0.0.1:27018, which runs as a
+  replica set advertising the in-compose hostname `mongo`), the host-side client
+  cannot resolve the replica-set members, so append `?directConnection=true`
+  (2026-12-23, mongo 9 bump round).
   CI: the unit-tests job now has a mongo:6 service container + those envs and the
   five files are IN the job scope — combined run verified 89 files / 1273 tests.
 - **RESOLVED — SubscriptionController.test.mjs dead import**: it imported
