@@ -34,6 +34,17 @@ texpreview cycle stack 2026-12-23 (peer agent report) and on the develop stack.
 
 ## Image build contract
 
+- **Topology**: the `ayaka-experimental-main` image is web-only by contract
+  (`CMD node app.mjs`); its Yarn PnP map is focused on `@overleaf/web`, so
+  companion services (chat, clsi, clsi-typst, docstore, document-updater,
+  filestore, history-v1, linked-url-proxy, notifications, project-history,
+  real-time, third-party-datastore) must run from their OWN per-service
+  images (`services/<name>/Dockerfile`), exactly as
+  `develop/docker-compose.yml` does. Running companions from the web image
+  fails PnP declaration checks ("@overleaf/metrics isn't declared in your
+  dependencies", peer-observed 2026-12-23). The supported single-container
+  topology is the `server-ce` lineage image (runit `my_init` tree).
+
 - The final web image stage ships **all** `libraries/` and `services/` sources
   (`COPY libraries/`, `COPY services/`). The deps stage copies only workspace
   manifests for yarn resolution; any workspace package the web runtime imports
