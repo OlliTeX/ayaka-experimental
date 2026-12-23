@@ -14,7 +14,8 @@ function ReferenceManagersPage() {
   return (
     <div>
       <div className="page-header">
-        <h1>{t('reference_managers')}</h1>
+        <h1 className="ds-page-header-title"><span className="material-symbols" aria-hidden="true">book</span>{t('reference_managers')}</h1>
+        <p className="ds-page-header-desc">{t('reference_managers_page_desc')}</p>
       </div>
   <UserProvider>
     <ReferenceManagersSection />

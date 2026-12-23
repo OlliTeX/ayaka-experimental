@@ -62,6 +62,7 @@ function AdminProjectPage() {
 
   const auditLogTab = {
     key: 'audit-logs',
+    icon: 'history',
     label: t('audit_logs'),
     content: (
       <AuditLogTab
@@ -71,13 +72,14 @@ function AdminProjectPage() {
     ),
   }
   const tabs = deleted
-    ? [{ key: 'overview', label: t('overview'), content: overview }, auditLogTab]
+    ? [{ key: 'overview', icon: 'info', label: t('overview'), content: overview }, auditLogTab]
     : [
         { key: 'overview', label: t('overview'), content: overview },
-        { key: 'files', label: t('file_tree'), content: <FilesTab /> },
-        { key: 'members', label: t('members'), content: <MembersTab {...editProps('members')} /> },
+        { key: 'files', icon: 'folder', label: t('file_tree'), content: <FilesTab /> },
+        { key: 'members', icon: 'group', label: t('members'), content: <MembersTab {...editProps('members')} /> },
         {
           key: 'deleted-files',
+          icon: 'delete',
           label: t('deleted_files'),
           content: <DeletedFilesTab />,
         },
@@ -126,10 +128,12 @@ function AdminProjectPage() {
         <span>{ownerName}</span>
       </a>
       <header className="admin-panel-user-header">
-        <div className="admin-panel-user-header-name">
+        <h1 className="admin-panel-user-header-name ds-page-header-title">
+          <span className="material-symbols" aria-hidden="true">folder</span>
           {project.name}
           <ProjectStatusBadge status={project.status} />
-        </div>
+        </h1>
+        <p className="ds-page-header-desc">{t('admin_project_page_desc')}</p>
         <div className="admin-panel-actions">
           {!deleted && editableTabs.includes(activeTab) && (
             <OLTooltip

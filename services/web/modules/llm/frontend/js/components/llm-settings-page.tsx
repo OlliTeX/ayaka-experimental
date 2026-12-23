@@ -56,6 +56,7 @@ export default function LLMSettingsPage() {
     const sections = [
         {
             id: 'editor',
+            icon: 'edit_note',
             title: t('editor', 'Editor'),
             desc: t(
                 'user_settings_editor_desc',
@@ -65,6 +66,7 @@ export default function LLMSettingsPage() {
         },
         {
             id: 'connections',
+            icon: 'link',
             title: t('ai_connections', 'Connections & models'),
             desc: t(
                 'user_settings_connections_desc',
@@ -74,6 +76,7 @@ export default function LLMSettingsPage() {
         },
         {
             id: 'compliance',
+            icon: 'shield',
             title: t('compliance_review', 'Compliance Review'),
             desc: t(
                 'user_settings_review_desc',
@@ -83,6 +86,7 @@ export default function LLMSettingsPage() {
         },
         {
             id: 'usage',
+            icon: 'insights',
             title: t('llm_usage', 'Usage'),
             desc: t(
                 'user_settings_usage_desc',
@@ -93,7 +97,7 @@ export default function LLMSettingsPage() {
     ]
     const [active, setActive] = useState(sections[0].id)
     useRailSwitcherEntries(
-        sections.map(sec => ({ id: sec.id, label: sec.title })),
+        sections.map(sec => ({ id: sec.id, label: sec.title, icon: sec.icon })),
         active,
         setActive
     )
@@ -102,7 +106,8 @@ export default function LLMSettingsPage() {
     return (
         <div className="llm-settings-page">
             <div className="page-header">
-                <h1>{t('llm_settings', 'LLM Settings')}</h1>
+                <h1 className="ds-page-header-title"><span className="material-symbols" aria-hidden="true">smart_toy</span>{t('llm_settings', 'LLM Settings')}</h1>
+        <p className="ds-page-header-desc">{t('llm_settings_page_desc')}</p>
             </div>
             {isReady ? (
                 <UserProvider>

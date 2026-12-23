@@ -98,3 +98,67 @@ body.ol-rail-replaces-tabs .nav-tabs-container,
 body.ol-rail-replaces-tabs ul.nav-pills {
   display: none;
 }
+
+// Owner review 2026-12-23 r10: the template grammar (round boxes, symbol
+// beside the title, explanation below it, tight rail gap) becomes family-wide
+// chrome so every /admin/* and /user/* settings page renders identically to
+// /admin/llm/settings.
+body.ds-nav-sidebar-page {
+  // wf-* trio, page-local to the llm module until now — promoted here so any
+  // ds-nav page can skin boxes with the canonical palette in both themes.
+  --wf-accent: #28518f;
+  --wf-row-hi: #ffffff;
+  --wf-border-in: #dfe5ec;
+
+  // tight rail→content gap (owner r10: "tight, like /user/llm-settings")
+  main#main-content.content {
+    padding-left: 0;
+  }
+
+  main#main-content.content .container {
+    padding-left: 0;
+  }
+
+  // template header: symbol beside the title + explanation below it
+  .ds-page-header-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    .material-symbols {
+      font-size: 1.25em;
+      line-height: 1;
+    }
+  }
+
+  .ds-page-header-desc {
+    color: var(--content-secondary, #475569);
+    margin: 0 0 1.25rem;
+  }
+
+  // round boxes with the content embedded (template section-box skin)
+  .page-content-card,
+  .llm-settings-section {
+    border-radius: 8px;
+    border: 1px solid var(--wf-border-in);
+    background-color: var(--wf-row-hi);
+  }
+}
+
+body[data-theme='default'].ds-nav-sidebar-page {
+  --wf-accent: #8fb4e8;
+  --wf-row-hi: #38445a;
+  --wf-border-in: #46536b;
+}
+
+// owner review 2026-12-23 r10: the two server-rendered admin pages keep their
+// page-header inside .card-body; cancel the card's left padding there so the
+// rail→content gap is as tight as on /user/llm-settings.
+body.ds-nav-sidebar-page #main-content.content .card-body:has(> .page-header) {
+  padding-left: 0;
+}
+
+// same for the bootstrap column wrapping those server-rendered cards
+body.ds-nav-sidebar-page #main-content.content .col-sm-12:has(> .card .page-header) {
+  padding-left: 0;
+}

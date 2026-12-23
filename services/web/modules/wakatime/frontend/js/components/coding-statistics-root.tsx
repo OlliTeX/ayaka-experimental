@@ -42,12 +42,13 @@ export default function CodingStatisticsRoot() {
 
   return (
     <div className="container coding-statistics-page">
-          <OLPageContentCard>
             <div className="page-header">
-              <h1>
+              <h1 className="ds-page-header-title"><span className="material-symbols" aria-hidden="true">monitoring</span>
                 {t('coding_statistics', { defaultValue: 'Coding statistics' })}
               </h1>
+              <p className="ds-page-header-desc">{t('coding_stats_page_desc')}</p>
             </div>
+            <OLPageContentCard>
             <div>
               {linkedFlag ? (
                 <div className="coding-statistics-notice notice-success">

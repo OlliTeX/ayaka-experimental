@@ -14,7 +14,8 @@ function ProjectSynchronisationPage() {
   return (
     <div>
       <div className="page-header">
-        <h1>{t('project_synchronisation')}</h1>
+        <h1 className="ds-page-header-title"><span className="material-symbols" aria-hidden="true">sync</span>{t('project_synchronisation')}</h1>
+        <p className="ds-page-header-desc">{t('project_synchronisation_page_desc')}</p>
       </div>
       <ProjectSynchronisationSection />
     </div>

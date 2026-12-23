@@ -12,7 +12,8 @@ function SymbolPaletteSettingsPage() {
   const { t } = useTranslation()
   return (
     <div className="sp-page">
-      <h1 className="sp-page-title">{t('symbol_palette')}</h1>
+      <h1 className="ds-page-header-title sp-page-title"><span className="material-symbols" aria-hidden="true">palette</span>{t('symbol_palette')}</h1>
+        <p className="ds-page-header-desc">{t('symbol_palette_page_desc')}</p>
       <SymbolPaletteConfigProvider>
         <SymbolPaletteSettings />
       </SymbolPaletteConfigProvider>

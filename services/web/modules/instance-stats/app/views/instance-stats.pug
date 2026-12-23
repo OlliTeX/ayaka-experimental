@@ -39,7 +39,10 @@ block content
 									.card#instance-stats-root(data-file-stats=typeof fileStatsAvailable !== 'undefined' && fileStatsAvailable ? 'true' : 'false')
 										.card-body
 											.page-header
-												h1 Instance statistics
+												h1
+													span.material-symbols(aria-hidden='true') insights
+													| Instance statistics
+												p.ds-page-header-desc #{translate('instance_stats_page_desc')}
 
 											.row.justify-content-end
 												.col-2

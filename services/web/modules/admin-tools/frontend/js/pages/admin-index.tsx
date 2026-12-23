@@ -17,7 +17,18 @@ import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 // server-rendered main content.
 // owner review 2026-12-22 (A/C): the rail switcher replaces the top tab strip
 document.body.classList.add('ol-rail-replaces-tabs')
-attachDomTabsetRail('.ol-tabs[data-ol-bookmarkable-tabset] ul.nav-tabs')
+attachDomTabsetRail(
+  '.ol-tabs[data-ol-bookmarkable-tabset] ul.nav-tabs',
+  undefined,
+  'Sections',
+  {
+    'open-sockets': 'hub',
+    'open-close-editor': 'edit_note',
+    'privileges-matrix': 'grid_on',
+    tpds: 'cloud_sync',
+    'debug-projects': 'bug_report',
+  }
+)
 
 const rail = document.getElementById('ds-nav-rail-mount')
 if (rail) {

@@ -166,7 +166,8 @@ function SettingsPageContent({
 
   return (
     <div>
-      <h1 className="settings-page-title">{t('settings')}</h1>
+      <h1 className="ds-page-header-title settings-page-title"><span className="material-symbols" aria-hidden="true">manage_accounts</span>{t('settings')}</h1>
+        <p className="ds-page-header-desc">{t('settings_page_desc')}</p>
       {entries.map((s) => (
         <div key={s.id} id={s.id} data-sec={s.id}>
           {s.node}

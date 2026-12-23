@@ -4306,5 +4306,19 @@
   "x_successfully_linked_description": "Thanks, we’ve successfully linked your __provider__ account to __appName__. You can now export your __appName__ projects to __provider__, or import projects from your __provider__ repositories.",
   "x_sync_description": "With __provider__ Sync you can link your __appName__ projects to __provider__ repositories, create new commits from __appName__, and merge commits from __provider__.",
   "x_sync_error": "Sorry, there was a problem checking our __provider__ service. Please try again in a few moments.",
-  "x_sync_repository_not_found_description": "The linked repository has either been removed, or you no longer have access to it. You can unlink the repository from this project and set up sync with a new repository."
+  "x_sync_repository_not_found_description": "The linked repository has either been removed, or you no longer have access to it. You can unlink the repository from this project and set up sync with a new repository.",
+  "keybind_page_desc": "Rebind individual actions to your own keys; import or export the set as JSON.",
+  "coding_stats_page_desc": "Coding time statistics for your account, as recorded by WakaTime.",
+  "symbol_palette_page_desc": "Your custom symbol categories and the symbols they contain.",
+  "llm_settings_page_desc": "Editor, connection, compliance review and usage settings for LLM features.",
+  "reference_managers_page_desc": "Connect external reference managers and import citations.",
+  "project_synchronisation_page_desc": "Keep a local folder in sync with a project.",
+  "settings_page_desc": "Account information, password and interface preferences.",
+  "admin_project_page_desc": "Inspect and administer a single project.",
+  "instance_stats_page_desc": "Instance-wide usage statistics over time.",
+  "user_administration_page_desc": "Create, edit and remove user accounts.",
+  "admin_panel_page_desc": "Instance administration overview.",
+  "instance_statistics_title": "Instance statistics",
+  "admin_projects_title": "Project administration",
+  "admin_projects_page_desc": "All projects on this instance, with administrative actions."
 }

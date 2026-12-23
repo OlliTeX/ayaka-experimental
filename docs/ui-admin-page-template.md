@@ -66,6 +66,39 @@ Both themes are dumped in `docs/ui-admin-page-template.md` history and live in
 - Spacing from the `--spacing-*` scale, radii from `--border-radius-*`,
   content colours from `--content-*-themed`.
 
+## Owner review 2026-12-23 (r10)
+
+The owner's per-page audit lines are **mismatch reports against the template**,
+not instructions to remove anything. Every `/admin/*` and `/user/*` page now
+carries the template grammar mechanically:
+
+- **Header**: material-symbols glyph beside the `h1` (`.ds-page-header-title`)
+  plus a one-line explanation below it (`.ds-page-header-desc`).
+- **Round boxes**: content sits in 8px-radius boxes skinned with the `--wf-*`
+  trio, which is now defined family-wide on `body.ds-nav-sidebar-page`
+  (dark and light values in `ds-nav-dark-chrome.scss`), not page-local.
+- **Tight rail gap**: the content column starts at the rail edge; the two
+  server-rendered admin pages (`/admin`, `/admin/instance-stats`) cancel the
+  card/column left padding via `:has(> .page-header)` rules.
+- **Rail switcher entries** carry a glyph (`RailSwitcherEntry.icon`); pages
+  whose entries are dynamic (Symbol Palette categories, Templates categories)
+  deliberately have none (owner note).
+- `RailSwitcherEntry.title` renders a hover tooltip (Templates category
+  descriptions moved out of the content zone into the rail tooltips).
+
+Gotchas hit while enforcing this, recorded so they are not re-hit:
+
+- `useRailSwitcherEntries` must not use the `onSelect` callback as an effect
+  dep: when the rail consumer is an *ancestor* of the publisher (e.g.
+  /library's `LibraryChrome`) that loops ("Maximum update depth exceeded").
+  The callback is held in a ref.
+- The web container does **not** bind-mount `locales/en.json`; after editing
+  it, `docker compose cp` the file into the web container and restart it.
+- `frontend/extracted-translations.json` must contain every key, including
+  pug-only ones (`translate('key')`), or the server renders the raw key.
+- Pug indentation is lexer-strict ("Inconsistent indentation") — moving a
+  block between nesting levels by script is a trap; prefer CSS for geometry.
+
 ## Behaviour rules
 
 - Disabled ghost icon buttons keep readable text (transparent background is

@@ -10,13 +10,15 @@ function HighlightContent() {
   const initialTags = getMeta('ol-highlightTags') ?? defaultSettings.highlight
 
   return (
+    <>
+    <div className="page-header">
+      <h1 className="ds-page-header-title"><span className="material-symbols" aria-hidden="true">brush</span>{t('highlight')}</h1>
+      <p className="ds-page-header-desc">{t('highlight_page_description')}</p>
+    </div>
     <OLPageContentCard>
-      <div className="page-header">
-        <h1>{t('highlight')}</h1>
-      </div>
-      <p className="page-description">{t('highlight_page_description')}</p>
       <HighlightForm initialTags={initialTags} />
     </OLPageContentCard>
+    </>
   )
 }
 

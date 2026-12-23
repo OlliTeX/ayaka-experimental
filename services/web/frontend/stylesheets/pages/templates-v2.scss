@@ -1,5 +1,6 @@
 .gallery-page {
-  padding-top: calc($header-height + var(--spacing-10)) !important;
+  // owner review 2026-12-23 r10 (P): main-content padding-top 0
+  padding-top: 0 !important;
 }
 
 .gallery.gallery-tagged {

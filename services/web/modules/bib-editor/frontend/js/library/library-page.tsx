@@ -52,6 +52,7 @@ import { useBibServices } from '../utils/provider-status'
 import LibraryManualModal from './library-manual-modal'
 import * as api from './library-api'
 import { useLibrary } from './library-context'
+import { useRailSwitcherEntries } from '@/shared/components/sidebar/rail-switcher-entries'
 import { normaliseOrcidEntryKeys, splitImportText } from '../utils/bib-import'
 
 type Report = {
@@ -64,6 +65,16 @@ export default function LibraryPage() {
 
   const lib = useLibrary()
   const isTrash = lib.view === 'trash'
+  // owner review 2026-12-23 r10 (Q): the Library/Trash tab strip moved into
+  // the rail switcher (context-sensitive section)
+  useRailSwitcherEntries(
+    [
+      { id: 'library', label: t('Library'), icon: 'book' },
+      { id: 'trash', label: t('Trash'), icon: 'delete' },
+    ],
+    isTrash ? 'trash' : 'library',
+    id => lib.setView(id as 'library' | 'trash')
+  )
 
   const [importShow, setImportShow] = useState(false)
   const [uploadText, setUploadText] = useState('')
@@ -253,30 +264,8 @@ export default function LibraryPage() {
           <h1 className="library-heading" id="library-heading">
             {isTrash ? t('Trash') : t('Library')}
           </h1>
-          <nav className="trash-page-tabs" aria-label={t('Library')}>
-            <a
-              className="trash-page-tabs-link btn"
-              onClick={e => {
-                e.preventDefault()
-                lib.setView('library')
-              }}
-              href="/library"
-              aria-current={!isTrash ? 'page' : undefined}
-            >
-              {t('Library')}
-            </a>
-            <a
-              className="trash-page-tabs-link btn"
-              onClick={e => {
-                e.preventDefault()
-                lib.setView('trash')
-              }}
-              href="/library/trashed"
-              aria-current={isTrash ? 'page' : undefined}
-            >
-              {t('Trash')}
-            </a>
-          </nav>
+          {/* owner review 2026-12-23 r10 (Q): the Library/Trash tab strip
+              became the rail switcher (context-sensitive section) */}
         </div>
         <div className="library-toolbar-actions d-flex align-items-center">
           <div
@@ -308,7 +297,7 @@ export default function LibraryPage() {
                 <div className="bibtex-add-button dropdown">
               <OLDropdown align="end">
                 <OLDropdownToggle
-                  className="d-inline-grid custom-toggle dropdown-toggle btn btn-secondary btn-sm"
+                  className="d-inline-grid custom-toggle dropdown-toggle btn btn-primary btn-sm"
                   aria-label={t('Add')}
                   aria-expanded={false}
                 >
@@ -440,13 +429,6 @@ export default function LibraryPage() {
                     'Add references to Library once and insert them into any project.'
                   )}
                 </div>
-                <button
-                  type="button"
-                  className="library-empty-state-add-btn btn btn-primary btn-sm"
-                  onClick={openPaste}
-                >
-                  {t('Add reference')}
-                </button>
               </div>
             </div>
           ) : totalRows === 0 && isTrash ? (

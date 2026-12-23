@@ -17,14 +17,19 @@ function AdminProjectsTabs() {
   const [activeTab, setActiveTab] = useBookmarkableTabSet('projects')
   const { templatesEnabled } = getOptions()
   const railEntries = [
-    { id: 'projects', label: t('projects') },
-    ...(templatesEnabled ? [{ id: 'templates', label: t('templates') }] : []),
+    { id: 'projects', label: t('projects'), icon: 'folder' },
+    ...(templatesEnabled ? [{ id: 'templates', label: t('templates'), icon: 'library_books' }] : []),
   ]
   // owner review 2026-12-22 (H1): sections live in the ds-nav rail, not in a tab strip
   useRailSwitcherEntries(railEntries, activeTab, setActiveTab)
 
   return (
-    <TabContainer activeKey={activeTab} onSelect={setActiveTab}>
+    <>
+      <div className="page-header">
+        <h1 className="ds-page-header-title"><span className="material-symbols" aria-hidden="true">folder</span>{t('admin_projects_title')}</h1>
+        <p className="ds-page-header-desc">{t('admin_projects_page_desc')}</p>
+      </div>
+      <TabContainer activeKey={activeTab} onSelect={setActiveTab}>
       <TabContent>
         <TabPane eventKey="projects">
           <ProjectsList
@@ -41,7 +46,8 @@ function AdminProjectsTabs() {
           </TabPane>
         )}
       </TabContent>
-    </TabContainer>
+      </TabContainer>
+    </>
   )
 }
 

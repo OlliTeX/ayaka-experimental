@@ -20,6 +20,7 @@ import React from 'react'
 import CookieBanner from '@/shared/components/cookie-banner'
 import DefaultNavbar from '@/shared/components/navbar/default-navbar'
 import { SidebarHeader } from '@/shared/components/sidebar/sidebar-header'
+import { useSidebarNavEntries } from '@/shared/components/sidebar/sidebar-nav-entries'
 import { SidebarLowerSection } from '@/shared/components/sidebar/sidebar-lower-section'
 import SystemMessages from '@/shared/components/system-messages'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
@@ -40,6 +41,7 @@ function initialView(): LibraryView {
 }
 
 function LibraryChrome({ initialView }: { initialView: LibraryView }) {
+  const sidebarEntries = useSidebarNavEntries()
   const activeOverallTheme = useActiveOverallTheme()
   // Apply THE user's overall theme to the page (project list & IDE do the
   // same; without this the page falls back to the server default instead
@@ -61,9 +63,13 @@ function LibraryChrome({ initialView }: { initialView: LibraryView }) {
         <div className="project-list-sidebar-wrapper-react d-none d-md-flex">
           <SidebarHeader />
           <hr className="ds-nav-page-switcher-divider" />
-          {/* Spacer pushes the lower section (account + brand) to the
-              bottom, exactly like the /project sidebar (SidebarDsNav). */}
-          <nav className="flex-grow flex-shrink" aria-hidden="true" />
+          {/* owner review 2026-12-23 r10 (Q): page rail entries (Library/Trash
+              switcher) render here, like /project's filters column */}
+          {sidebarEntries ? (
+            <nav aria-label={sidebarEntries.label} className="flex-grow flex-shrink">{sidebarEntries.node}</nav>
+          ) : (
+            <nav className="flex-grow flex-shrink" aria-hidden="true" />
+          )}
           <div className="ds-nav-sidebar-lower">
             <SidebarLowerSection showThemeToggle activeNav="library" />
           </div>

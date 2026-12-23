@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import MaterialIcon from '@/shared/components/material-icon'
 import { setSidebarNavEntries } from './sidebar-nav-entries'
 
 export type RailSwitcherEntry = {
@@ -7,6 +8,14 @@ export type RailSwitcherEntry = {
   /** optional per-entry delete control rendered in front of the entry (owner r7) */
   onDelete?: () => void
   deleteTitle?: string
+  /** optional hover tooltip (owner r10 P: category descriptions live here) */
+  title?: string
+  /** optional material-symbols glyph in front of the label (owner r10 S) */
+  icon?: string
+}
+
+function classNamesBtn(e: RailSwitcherEntry) {
+  return e.icon ? 'sidebar-filter-button sidebar-filter-button-with-icon' : 'sidebar-filter-button'
 }
 
 function entriesNode(
@@ -31,10 +40,16 @@ function entriesNode(
           )}
           <button
             type="button"
-            className="sidebar-filter-button"
+            className={classNamesBtn(e)}
+            title={e.title}
             aria-current={activeId === e.id ? 'page' : undefined}
             onClick={() => onSelect(e.id)}
           >
+            {e.icon && (
+              <span className="icon">
+                <MaterialIcon type={e.icon} />
+              </span>
+            )}
             {e.label}
           </button>
         </li>
@@ -72,28 +87,37 @@ export function useRailSwitcherEntries(
 ) {
   const idsKey = entries.map(e => e.id).join('|')
   const [active, setActive] = useState(activeId)
+  // owner review 2026-12-23 r10: the callback is NOT an effect dep — inline
+  // arrows would re-run the publish effect on every render and, when the rail
+  // consumer is an ancestor of the publisher (e.g. /library), loop forever.
+  const onSelectRef = useRef(onSelect)
+  onSelectRef.current = onSelect
   useEffect(() => setActive(activeId), [activeId])
   useEffect(() => {
     // owner review 2026-12-22 r9 (B): a switcher with a single option is
     // chrome, not navigation — suppress it (e.g. /admin/user)
     setSidebarNavEntries(
-      entries.length > 1 ? { label: 'Sections', node: entriesNode(entries, active, onSelect) } : null
+      entries.length > 1 ? { label: 'Sections', node: entriesNode(entries, active, id => onSelectRef.current(id)) } : null
     )
     return () => setSidebarNavEntries(null)
     // entries identity changes every render; the id list is the real dep
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idsKey, active, onSelect])
+  }, [idsKey, active])
 }
 
 function activeOf(list: HTMLAnchorElement[]): HTMLAnchorElement | undefined {
   return list.find(a => a.classList.contains('active') || a.getAttribute('aria-selected') === 'true')
 }
 
-function entriesOf(list: HTMLAnchorElement[]): RailSwitcherEntry[] {
-  return list.map(a => ({
-    id: a.getAttribute('href')?.slice(1) || a.dataset.olBookmarkableTab || '',
-    label: a.textContent?.trim() || '',
-  }))
+function entriesOf(list: HTMLAnchorElement[], iconMap?: Record<string, string>): RailSwitcherEntry[] {
+  return list.map(a => {
+    const id = a.getAttribute('href')?.slice(1) || a.dataset.olBookmarkableTab || ''
+    return {
+      id,
+      label: a.textContent?.trim() || '',
+      icon: iconMap?.[id],
+    }
+  })
 }
 
 /**
@@ -108,7 +132,12 @@ function entriesOf(list: HTMLAnchorElement[]): RailSwitcherEntry[] {
  *   strip of the currently visible main pane is appended as rail entries
  * @returns dispose function
  */
-export function attachDomTabsetRail(navSelector: string, subSelector?: string, label = 'Sections'): () => void {
+export function attachDomTabsetRail(
+  navSelector: string,
+  subSelector?: string,
+  label = 'Sections',
+  iconMap?: Record<string, string>
+): () => void {
   const nav = document.querySelector(navSelector)
   if (!nav) return () => {}
   const links = [...nav.querySelectorAll<HTMLAnchorElement>('a[href^="#"], a[data-ol-bookmarkable-tab]')]
@@ -132,10 +161,10 @@ export function attachDomTabsetRail(navSelector: string, subSelector?: string, l
       })
       if (subNav) {
         const subLinks = [...subNav.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')]
-        sub = { entries: entriesOf(subLinks), activeId: activeOf(subLinks)?.getAttribute('href')?.slice(1) || null }
+        sub = { entries: entriesOf(subLinks, iconMap), activeId: activeOf(subLinks)?.getAttribute('href')?.slice(1) || null }
       }
     }
-    setSidebarNavEntries({ label, node: entriesNode(entriesOf(links), activeId, click, sub) })
+    setSidebarNavEntries({ label, node: entriesNode(entriesOf(links, iconMap), activeId, click, sub) })
   }
   render()
   const observer = new MutationObserver(render)
@@ -148,6 +177,11 @@ export function attachDomTabsetRail(navSelector: string, subSelector?: string, l
 }
 
 /** React wrapper around attachDomTabsetRail for component pages. */
-export function useDomTabsetRail(navSelector: string, label = 'Sections', subSelector?: string) {
-  useEffect(() => attachDomTabsetRail(navSelector, subSelector, label), [navSelector, subSelector, label])
+export function useDomTabsetRail(
+  navSelector: string,
+  label = 'Sections',
+  subSelector?: string,
+  iconMap?: Record<string, string>
+) {
+  useEffect(() => attachDomTabsetRail(navSelector, subSelector, label, iconMap), [navSelector, subSelector, label, iconMap])
 }

@@ -8,6 +8,7 @@ import {
   OLModalTitle,
 } from '@/shared/components/ol/ol-modal'
 import OLButton from '@/shared/components/ol/ol-button'
+import { useRailSwitcherEntries } from '@/shared/components/sidebar/rail-switcher-entries'
 import { useUserSettingsContext } from '@/shared/context/user-settings-context'
 import { saveUserSettings } from '@/features/ide-settings/utils/api'
 import {
@@ -138,6 +139,19 @@ export default function CustomKeybindingsModal({
     a.click()
     URL.revokeObjectURL(url)
   }
+  // owner review 2026-12-23 r10 (A): Import/Export JSON live in the rail
+  // switcher; the saved-account-wide note stays in the content zone
+  useRailSwitcherEntries(
+    [
+      { id: '__import_json__', label: t('kb_import_json', 'Import JSON'), icon: 'upload' },
+      { id: '__export_json__', label: t('kb_export_json', 'Export JSON'), icon: 'download' },
+    ],
+    '',
+    id => {
+      if (id === '__import_json__') fileRef.current?.click()
+      else if (id === '__export_json__') doExport()
+    }
+  )
 
   const doImportFile = async (file: File) => {
     try {
@@ -365,16 +379,8 @@ export default function CustomKeybindingsModal({
         </div>
 
         <div className="d-flex flex-wrap align-items-center gap-2">
-          <OLButton
-            variant="secondary"
-            size="sm"
-            onClick={() => fileRef.current && fileRef.current.click()}
-          >
-            {t('kb_import_json', 'Import JSON')}
-          </OLButton>
-          <OLButton variant="secondary" size="sm" onClick={doExport}>
-            {t('kb_export_json', 'Export JSON')}
-          </OLButton>
+          {/* owner review 2026-12-23 r10 (A): Import/Export JSON moved into
+              the rail switcher; the saved-account-wide note stays here */}
           <input
             ref={fileRef}
             type="file"

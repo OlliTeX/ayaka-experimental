@@ -140,8 +140,8 @@ function SystemMessagesPage() {
   const [pane, setPane] = useState<'add' | 'list'>('add')
   useRailSwitcherEntries(
     [
-      { id: 'add', label: 'Add a message' },
-      { id: 'list', label: 'Current messages' },
+      { id: 'add', label: 'Add a message', icon: 'post_add' },
+      { id: 'list', label: 'Current messages', icon: 'format_list_bulleted' },
     ],
     pane,
     id => setPane(id as 'add' | 'list')

@@ -175,7 +175,7 @@ export function ProjectSynchronisationSection() {
   const [activeGroup, setActiveGroup] = useState('')
   const active = groups.includes(activeGroup) ? activeGroup : groups[0] || ''
   useRailSwitcherEntries(
-    groups.map(g => ({ id: g, label: g })),
+    groups.map(g => ({ id: g, label: g, icon: 'sync' })),
     active,
     id => setActiveGroup(id)
   )
@@ -227,7 +227,7 @@ export function ReferenceManagersSection() {
   const [activeGroup, setActiveGroup] = useState('')
   const active = groups.includes(activeGroup) ? activeGroup : groups[0] || ''
   useRailSwitcherEntries(
-    groups.map(g => ({ id: g, label: g })),
+    groups.map(g => ({ id: g, label: g, icon: 'book' })),
     active,
     id => setActiveGroup(id)
   )

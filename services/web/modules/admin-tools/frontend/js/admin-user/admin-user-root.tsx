@@ -37,6 +37,7 @@ function AdminUserPage() {
 
   const auditLogTab = {
     key: 'audit-logs',
+    icon: 'history',
     label: t('audit_logs'),
     content: (
       <AuditLogTab
@@ -48,13 +49,13 @@ function AdminUserPage() {
   }
   const tabs = user.deleted
     ? [
-        { key: 'account', label: t('account'), content: <AccountTab {...formProps('account')} /> },
+        { key: 'account', icon: 'person', label: t('account'), content: <AccountTab {...formProps('account')} /> },
         auditLogTab,
       ]
     : [
         { key: 'account', label: t('account'), content: <AccountTab {...formProps('account')} /> },
-        { key: 'projects', label: t('projects'), content: <ProjectsTab active={activeTab === 'projects'} /> },
-        { key: 'features', label: t('features'), content: <FeaturesTab {...formProps('features')} /> },
+        { key: 'projects', icon: 'folder', label: t('projects'), content: <ProjectsTab active={activeTab === 'projects'} /> },
+        { key: 'features', icon: 'toggle_on', label: t('features'), content: <FeaturesTab {...formProps('features')} /> },
         {
           key: 'integrations',
           label: t('integrations'),

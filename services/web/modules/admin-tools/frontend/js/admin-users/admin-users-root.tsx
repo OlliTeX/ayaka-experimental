@@ -13,7 +13,7 @@ function AdminUsersTabs() {
   const { t } = useTranslation()
   const [activeTab, setActiveTab] = useBookmarkableTabSet('users')
   // owner review 2026-12-22 r2 (B): the strip becomes the rail switcher
-  useRailSwitcherEntries([{ id: 'users', label: t('user_administration') }], 'users', () => undefined)
+  useRailSwitcherEntries([{ id: 'users', label: t('user_administration'), icon: 'group' }], 'users', () => undefined)
 
   return (
     <TabContainer activeKey={activeTab} onSelect={setActiveTab}>
@@ -34,7 +34,8 @@ function AdminUsersRoot() {
   return (
     <div className="container-fluid admin-panel-container">
       <div className="page-header">
-        <h1>{t('user_administration')}</h1>
+        <h1 className="ds-page-header-title"><span className="material-symbols" aria-hidden="true">group</span>{t('user_administration')}</h1>
+        <p className="ds-page-header-desc">{t('user_administration_page_desc')}</p>
       </div>
       <AdminUsersTabs />
     </div>

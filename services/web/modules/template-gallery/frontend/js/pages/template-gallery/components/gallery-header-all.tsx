@@ -15,11 +15,7 @@ export default function GalleryHeaderAll() {
       <OLRow>
         <OLCol md={12}>
           <h1 className="gallery-title">
-            <span className="eyebrow-text">
-              <span aria-hidden="true">&#123;</span>
-              <span>{t('overleaf_template_gallery')}</span>
-              <span aria-hidden="true">&#125;</span>
-            </span>
+            {/* owner review 2026-12-23 r10 (P): eyebrow decoration removed */}
             {t('latex_templates')}
           </h1>
         </OLCol>

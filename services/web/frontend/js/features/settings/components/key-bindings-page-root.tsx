@@ -17,12 +17,15 @@ function KeybindingsPageRoot() {
   return (
     <div className="container">
           {isReady ? (
+            <>
+            <div className="page-header">
+              <h1 className="ds-page-header-title"><span className="material-symbols" aria-hidden="true">keyboard</span>{t('keybindings')}</h1>
+              <p className="ds-page-header-desc">{t('keybind_page_desc')}</p>
+            </div>
             <OLPageContentCard>
-              <div className="page-header">
-                <h1>{t('keybindings')}</h1>
-              </div>
               <KeyBindingsCard />
             </OLPageContentCard>
+            </>
           ) : null}
     </div>
   )
