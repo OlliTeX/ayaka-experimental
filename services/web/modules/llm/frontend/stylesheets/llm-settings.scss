@@ -1,5 +1,6 @@
 .llm-settings {
-  max-width: 800px;
+  // owner r14 (G1): the 800px measure made the sections float in a wide
+  // column; the ds-nav grammar lets content fill the column
   margin: 0 auto;
 }
 
@@ -490,6 +491,20 @@
     justify-content: flex-end;
     // owner r11 (P): spacing between the action buttons
     gap: 0.75rem;
+  }
+
+  // owner r14 (C): the Ask AI action templates block is a permanent
+  // sub-section title now, not a collapse toggle
+  .ol-llm-admin-settings__subsection-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0 0 0.5rem;
+  }
+
+  // owner r14 (G3): symbol beside the section title
+  .ol-llm-settings-section-icon {
+    margin-right: 0.5rem;
+    vertical-align: -4px;
   }
 
   .ol-llm-admin-settings__feature-row {

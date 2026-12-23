@@ -196,8 +196,6 @@ export default function LLMAdminSettingsPage() {
     const [workbenchSystemPrompt, setWorkbenchSystemPrompt] = useState<string>((getMeta('ol-workbenchSystemPrompt') as string) || '')
     const initialActions = (getMeta('ol-askAiActionPrompts') as Record<string, string>) || {}
     const [askAiActionPrompts, setAskAiActionPrompts] = useState<Record<string, string>>(initialActions && typeof initialActions === 'object' ? initialActions : {})
-    // overleaf-lab: keep the Ask AI action templates block collapsed by default
-    const [showActions, setShowActions] = useState(false)
     const [scanStatus, setScanStatus] = useState<string | null>(null)
     const [testStatus, setTestStatus] = useState<string | null>(null)
 
@@ -877,18 +875,10 @@ export default function LLMAdminSettingsPage() {
 
                   {/* overleaf-lab: (b) collapsible Ask AI action templates, one textarea per action */}
                   <div className="ol-llm-admin-settings__mt-sm">
-                      <OLButton
-                          variant="link"
-                          size="sm"
-                          type="button"
-                          onClick={() => setShowActions(v => !v)}
-                          className="ol-llm-admin-settings__small-md"
-                      >
-                          <MaterialIcon type={showActions ? 'expand_less' : 'expand_more'} className="me-1 ol-llm-admin-settings__icon-lg"  />
+                      <h3 className="ol-llm-admin-settings__subsection-title">
                           {t('ask_ai_action_templates', 'Ask AI action templates')}
-                      </OLButton>
+                      </h3>
 
-                      {showActions && (
                           <div className="ol-llm-admin-settings__mt-md">
                               <OLFormText className="ol-llm-admin-settings__help-before">
                                   {t(
@@ -934,7 +924,6 @@ export default function LLMAdminSettingsPage() {
                                   </div>
                               ))}
                           </div>
-                      )}
                   </div>
               </div>
 

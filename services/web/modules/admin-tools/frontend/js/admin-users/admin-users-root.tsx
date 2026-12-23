@@ -16,13 +16,17 @@ function AdminUsersTabs() {
   useRailSwitcherEntries([{ id: 'users', label: t('user_administration'), icon: 'group' }], 'users', () => undefined)
 
   return (
-    <TabContainer activeKey={activeTab} onSelect={setActiveTab}>
+    <div className="page-content-card card">
+        <div className="card-body">
+      <TabContainer activeKey={activeTab} onSelect={setActiveTab}>
       <TabContent>
         <TabPane eventKey="users">
           <UsersPage />
         </TabPane>
       </TabContent>
     </TabContainer>
+        </div>
+      </div>
   )
 }
 

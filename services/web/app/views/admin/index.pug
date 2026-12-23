@@ -44,6 +44,10 @@ block content
 
 												.tab-content
 													.tab-pane.active(role='tabpanel' id='open-sockets')
+														h2.ds-page-header-title
+															span.material-symbols(aria-hidden='true') hub
+															| Open Sockets
+														p.ds-page-header-desc Collaborative editor socket connections currently open on this instance.
 														.row-spaced
 															if openSockets && Object.keys(openSockets).length
 																ul
@@ -56,6 +60,10 @@ block content
 																	p.text-secondary No open socket connections at the moment.
 
 													.tab-pane(role='tabpanel' id='open-close-editor')
+														h2.ds-page-header-title
+															span.material-symbols(aria-hidden='true') edit_note
+															| Open/Close Editor
+														p.ds-page-header-desc Open and closed collaborative editor sessions, per project.
 														if hasFeature('saas')
 															| The "Open/Close Editor" feature is not available in SAAS.
 														else

@@ -15,22 +15,28 @@ export type RailSwitcherEntry = {
   icon?: string
   /** optional custom node in front of the label (owner r11 J/K: provider logos) */
   iconNode?: ReactNode
+  /** owner r14 (D2): sub-entry rendered indented, interleaved after its parent */
+  sub?: boolean
+  /** owner r14 (D2): explicit active marker for interleaved lists */
+  active?: boolean
 }
 
 function classNamesBtn(e: RailSwitcherEntry) {
+  if (e.sub) return 'sidebar-filter-button sidebar-filter-button-sub'
   return e.icon || e.iconNode ? 'sidebar-filter-button sidebar-filter-button-with-icon' : 'sidebar-filter-button'
 }
 
 function entriesNode(
   entries: RailSwitcherEntry[],
   activeId: string | null,
-  onSelect: (id: string) => void,
-  sub?: { entries: RailSwitcherEntry[]; activeId: string | null }
+  onSelect: (id: string) => void
 ) {
+  // owner r14 (D2): sub-entries interleave with their parents in array order
+  const isActive = (e: RailSwitcherEntry) => e.active ?? (activeId === e.id)
   return (
     <ul className="list-unstyled project-list-filters">
       {entries.map(e => (
-        <li key={e.id} className={activeId === e.id ? 'active' : undefined}>
+        <li key={e.id} className={isActive(e) ? 'active' : undefined}>
           {e.onDelete && (
             <button
               type="button"
@@ -45,7 +51,7 @@ function entriesNode(
             type="button"
             className={classNamesBtn(e)}
             title={e.title}
-            aria-current={activeId === e.id ? 'page' : undefined}
+            aria-current={isActive(e) ? 'page' : undefined}
             onClick={() => onSelect(e.id)}
           >
             {(e.iconNode ?? (e.icon && <MaterialIcon type={e.icon} />)) && (
@@ -53,18 +59,6 @@ function entriesNode(
                 {e.iconNode ?? <MaterialIcon type={e.icon!} />}
               </span>
             )}
-            {e.label}
-          </button>
-        </li>
-      ))}
-      {sub?.entries.map(e => (
-        <li key={e.id} className={sub.activeId === e.id ? 'active' : undefined}>
-          <button
-            type="button"
-            className="sidebar-filter-button sidebar-filter-button-sub"
-            aria-current={sub.activeId === e.id ? 'page' : undefined}
-            onClick={() => onSelect(e.id)}
-          >
             {e.label}
           </button>
         </li>
@@ -155,7 +149,13 @@ export function attachDomTabsetRail(
   const render = () => {
     const active = activeOf(links)
     const activeId = active?.getAttribute('href')?.slice(1) || null
-    let sub: { entries: RailSwitcherEntry[]; activeId: string | null } | undefined
+    // owner r14 (D2): sub entries interleave directly after their parent main
+    // entry (User, [its subs], Project, [its subs], ...) instead of being
+    // collected in a trailing block
+    const list: RailSwitcherEntry[] = entriesOf(links, iconMap).map(m => ({
+      ...m,
+      active: activeId === m.id,
+    }))
     if (subSelector) {
       // only the pill strip of the VISIBLE main pane is offered
       const subNav = [...document.querySelectorAll<HTMLElement>(subSelector)].find((n) => {
@@ -164,10 +164,18 @@ export function attachDomTabsetRail(
       })
       if (subNav) {
         const subLinks = [...subNav.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')]
-        sub = { entries: entriesOf(subLinks, iconMap), activeId: activeOf(subLinks)?.getAttribute('href')?.slice(1) || null }
+        const subActiveId = activeOf(subLinks)?.getAttribute('href')?.slice(1) || null
+        const subs: RailSwitcherEntry[] = entriesOf(subLinks, iconMap).map(s => ({
+          ...s,
+          sub: true,
+          active: subActiveId === s.id,
+        }))
+        const idx = list.findIndex(m => m.active)
+        if (idx >= 0) list.splice(idx + 1, 0, ...subs)
+        else list.push(...subs)
       }
     }
-    setSidebarNavEntries({ label, node: entriesNode(entriesOf(links, iconMap), activeId, click, sub) })
+    setSidebarNavEntries({ label, node: entriesNode(list, null, click) })
   }
   render()
   const observer = new MutationObserver(render)

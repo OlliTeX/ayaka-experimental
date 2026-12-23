@@ -15,7 +15,11 @@ function SymbolPaletteSettingsPage() {
       <h1 className="ds-page-header-title sp-page-title"><span className="material-symbols" aria-hidden="true">palette</span>{t('symbol_palette')}</h1>
         <p className="ds-page-header-desc">{t('symbol_palette_page_desc')}</p>
       <SymbolPaletteConfigProvider>
-        <SymbolPaletteSettings />
+        <div className="page-content-card card">
+          <div className="card-body">
+            <SymbolPaletteSettings />
+          </div>
+        </div>
       </SymbolPaletteConfigProvider>
     </div>
   )

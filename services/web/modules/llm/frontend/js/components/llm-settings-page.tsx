@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import getMeta from '@/utils/meta'
 import LLMSettingsSection from './llm-settings-section'
+import MaterialIcon from '@/shared/components/material-icon' // overleaf r14 (G3): symbol beside card titles
 import LLMEditorSettings from './llm-editor-settings' // overleaf-lab: per-user editor prefs
 import LLMComplianceSettings from './llm-compliance-settings' // overleaf-lab: user-scoped review rubrics
 import LLMUsageMeter from './llm-usage-meter' // overleaf-lab (usage meter)
@@ -34,6 +35,7 @@ function SettingsBlock({
     return (
         <div className="llm-settings-section">
             <div className="llm-settings-section-header">
+                                {icon && <MaterialIcon type={icon} className="ol-llm-settings-section-icon" />}
                                 {title}
             </div>
             <p className="llm-settings-section-desc">{desc}</p>
@@ -111,7 +113,7 @@ export default function LLMSettingsPage() {
             </div>
             {isReady ? (
                 <UserProvider>
-                    <SettingsBlock num={current.id} title={current.title} desc={current.desc}>
+                    <SettingsBlock num={current.id} icon={current.icon} title={current.title} desc={current.desc}>
                         {current.node}
                     </SettingsBlock>
                 </UserProvider>

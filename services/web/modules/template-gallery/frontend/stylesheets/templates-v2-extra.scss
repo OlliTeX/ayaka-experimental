@@ -91,3 +91,19 @@
     margin-bottom: var(--spacing-09);
   }
 }
+
+// owner r14 (A1): the back link and the sort button kept light-theme text
+// colours in the dark theme (link-black-text / --neutral-90 are both near
+// black), i.e. unreadable on the dark content background. Re-tint them for
+// data-theme='default' only; light theme is untouched.
+body[data-theme='default'] {
+	.gallery-header-sort-btn,
+	.previous-page-link {
+		color: var(--content-primary, #e7e9ee);
+	}
+
+	.gallery-header-sort-btn:hover,
+	.previous-page-link:hover {
+		color: var(--content-primary, #e7e9ee);
+	}
+}

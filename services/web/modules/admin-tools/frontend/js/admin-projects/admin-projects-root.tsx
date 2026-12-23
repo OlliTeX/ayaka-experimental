@@ -29,6 +29,8 @@ function AdminProjectsTabs() {
         <h1 className="ds-page-header-title"><span className="material-symbols" aria-hidden="true">folder</span>{t('admin_projects_title')}</h1>
         <p className="ds-page-header-desc">{t('admin_projects_page_desc')}</p>
       </div>
+      <div className="page-content-card card">
+        <div className="card-body">
       <TabContainer activeKey={activeTab} onSelect={setActiveTab}>
       <TabContent>
         <TabPane eventKey="projects">
@@ -47,6 +49,8 @@ function AdminProjectsTabs() {
         )}
       </TabContent>
       </TabContainer>
+        </div>
+      </div>
     </>
   )
 }
