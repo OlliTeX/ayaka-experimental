@@ -108,11 +108,10 @@ LABEL org.opencontainers.image.description="Overleaf Community Edition (with Typ
 COPY --parents libraries/*/package.json .yarn/patches/ services/*/package.json tools/migrations/ package.json yarn.lock .yarnrc.yml .pnp.register.mjs /overleaf/
 COPY server-ce/genScript.js server-ce/services.js server-ce/prepare-locales.mjs /overleaf/
 
-# Pre-install yarn via corepack so it is available at runtime for all users
+# Pre-install yarn so it is available at runtime for all users
 # -------------------------------------------------------------------------
 # Corepack setup, shared between all the images.
-ENV COREPACK_HOME=/opt/corepack
-RUN corepack enable && corepack install -g yarn@4.18.0
+RUN npm install -g @yarnpkg/cli-dist@4.18.0
 ENV COREPACK_ENABLE_NETWORK=0
 
 # Install yarn dependencies

@@ -5,8 +5,7 @@
 FROM node:26.15.1 AS base
 
 # Corepack setup, shared between all the images.
-ENV COREPACK_HOME=/opt/corepack
-RUN corepack enable && corepack install -g yarn@4.18.0
+RUN npm install -g @yarnpkg/cli-dist@4.18.0
 ENV COREPACK_ENABLE_NETWORK=0
 
 WORKDIR /overleaf/services/clsi
@@ -49,18 +48,6 @@ COPY libraries/validation-tools/ /overleaf/libraries/validation-tools/
 COPY services/clsi/ /overleaf/services/clsi/
 
 ENV NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs"
-
-FROM app AS with-texlive
-
-RUN apt-get update \
-    && apt-cache depends texlive-full | grep "Depends: " | grep -v -- "-doc" | grep -v -- "-lang-" | sed 's/Depends: //' | xargs apt-get install -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends fontconfig inkscape python3-pygments qpdf \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN mkdir -p cache compiles output \
-&&  chown node:node cache compiles output
-
-CMD ["node", "--expose-gc", "--trace-warnings", "app.js"]
 
 FROM app
 RUN mkdir -p cache compiles output \

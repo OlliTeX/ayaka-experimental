@@ -5,8 +5,7 @@
 FROM node:26.15.1 AS base
 
 # Corepack setup, shared between all the images.
-ENV COREPACK_HOME=/opt/corepack
-RUN corepack enable && corepack install -g yarn@4.18.0
+RUN npm install -g @yarnpkg/cli-dist@4.18.0
 ENV COREPACK_ENABLE_NETWORK=0
 
 WORKDIR /overleaf/services/docstore

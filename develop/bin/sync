@@ -12,4 +12,4 @@ docker run --rm \
   -v "$MONO_REPO_ROOT":/workspace \
   -w /workspace \
   node:26.15.1 \
-  sh -c "corepack enable && yarn install --mode=update-lockfile"
+  sh -c "npm install -g @yarnpkg/cli-dist@4.18.0 && yarn install --mode=update-lockfile"

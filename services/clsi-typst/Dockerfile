@@ -32,7 +32,7 @@ ENV CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
 # Pin the compiler EXACTLY: a later branch move must not silently change the
 # build. The --synctex feature lives on the `synctex` branch (not main); the
 # SHA must be the branch tip (or an ancestor) at build time.
-ARG TINYMIST_REF=4eef4a4c3929d27ac6444af447a1f78a0868f17b
+ARG TINYMIST_REF=06924c3ca39d218fd9667b2d19404cf238ae47bc
 RUN git clone --single-branch --branch synctex \
         https://github.com/fingolfin/tinymist.git /app \
     && git -C /app checkout -q "$TINYMIST_REF" \
@@ -58,8 +58,7 @@ RUN --mount=type=cache,target=/root/.cargo/git/db \
 FROM node:26.15.1 AS base
 
 # Corepack setup, shared between all the images.
-ENV COREPACK_HOME=/opt/corepack
-RUN corepack enable && corepack install -g yarn@4.18.0
+RUN npm install -g @yarnpkg/cli-dist@4.18.0
 ENV COREPACK_ENABLE_NETWORK=0
 
 WORKDIR /overleaf/services/clsi-typst

@@ -10,7 +10,9 @@ rm -rf /var/lib/apt/lists/*
 
 # Allow ImageMagick to process PDF files. Filestore does pdf to image
 # conversion for the templates service.
-patch /etc/ImageMagick-6/policy.xml <<EOF
+# (The former hardcoded-line-number `patch` broke when the base image's
+# policy.xml shifted; sed on the exact policy line is shift-proof.)
+sed -i '/<policy domain="coder" rights="none" pattern="PDF" \/>/d' /etc/ImageMagick-6/policy.xml
 --- old.xml	2022-03-23 09:16:03.985433900 -0400
 +++ new.xml	2022-03-23 09:16:18.625471992 -0400
 @@ -91,6 +91,5 @@
