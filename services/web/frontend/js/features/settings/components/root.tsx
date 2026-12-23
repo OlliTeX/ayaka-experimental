@@ -54,6 +54,7 @@ type SectionId =
  * active section. Previously a single stacked card separated by <hr>.
  */
 function SettingsPageRootInner() {
+  const { t } = useTranslation()
   const { isReady } = useWaitForI18n()
   // owner review 2026-12-22 r3 (C1): opening /user/settings defaults to the
   // first visible section (Update account info when there are no affiliations);
