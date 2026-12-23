@@ -78,6 +78,9 @@ FROM deps AS dev
 
 ARG SENTRY_RELEASE
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
+# The webpack stage derives from dev and its config imports workspace sources
+# (e.g. @overleaf/settings), so dev needs the full library sources too.
+COPY libraries/ /overleaf/libraries/
 COPY services/web/ /overleaf/services/web/
 # Top-level service sources the web runtime imports (legacy top-level paths
 # that are yarn workspaces deps of services/web); the dev stage previously
