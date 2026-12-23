@@ -267,3 +267,12 @@ body[data-theme='default'].ds-nav-sidebar-page {
     background-color: var(--neutral-70);
   }
 }
+
+// owner r14: admin & user-settings pages whose content column lacks a
+// centered .container rendered flush against the rail and the window edge.
+// Give those the same horizontal gutter the container-centred pages get
+// (~24px each side); pages with a .container keep their centred gutters and
+// are not double-padded.
+body.ds-nav-sidebar-page:not(:has(main#main-content .container)) .project-ds-nav-content {
+  padding: 0 24px;
+}
