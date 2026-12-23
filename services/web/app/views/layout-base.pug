@@ -59,6 +59,8 @@ html(
 
 			meta(name='ol-usersEmail' content=getUserEmail())
 			meta(name='ol-ab' data-type='json' content={})
+			if (userSettings)
+				meta(name='ol-userSettings' data-type='json' content=userSettings)
 			meta(name='ol-user_id' content=getLoggedInUserId())
 			//- Internationalisation settings
 			meta(

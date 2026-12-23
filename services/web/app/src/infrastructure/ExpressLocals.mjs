@@ -9,6 +9,8 @@ import contentDisposition from 'content-disposition'
 import Features from './Features.mjs'
 import { getRawReqInput } from './Validation.mjs'
 import SessionManager from '../Features/Authentication/SessionManager.mjs'
+import UserSettingsHelper from '../Features/Project/UserSettingsHelper.mjs'
+import UserGetter from '../Features/User/UserGetter.mjs'
 import PackageVersions from './PackageVersions.js'
 import Modules from './Modules.mjs'
 import Errors from '../Features/Errors/Errors.js'
@@ -99,6 +101,37 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
     res.locals.session = req.session
     next()
   })
+
+  // owner r14: hydrate the front-end user-settings context on every
+  // authenticated render. Views without an ol-userSettings meta left the
+  // context at its default (overallTheme ''), which getTheme() maps to the
+  // dark theme - i.e. light-theme users were forced into dark on /admin,
+  // /user/settings, /templates, ... Fix centrally here instead of per view.
+  webRouter.use(
+    expressify(async (req, res, next) => {
+      if (req.user && req.user._id && res.locals.userSettings == null) {
+        try {
+          // passport's deserialized req.user is a projection without the
+          // ace settings blob; the full document carries it
+          const user = req.user.ace
+            ? req.user
+            : await UserGetter.promises.getUser(req.user._id)
+          const userSettings = await UserSettingsHelper.buildUserSettings(
+            req,
+            res,
+            user
+          )
+          res.locals.userSettings = userSettings
+          res.locals.initialTheme = UserSettingsHelper.getInitialTheme(
+            userSettings.overallTheme
+          )
+        } catch (err) {
+          logger.debug({ err }, 'failed to build user settings locals')
+        }
+      }
+      next()
+    })
+  )
 
   function addSetContentDisposition(req, res, next) {
     res.setContentDisposition = function (type, { filename }) {
