@@ -31,8 +31,11 @@ block content
 		| 			(link.textContent || '');
 		| 	}
 		| 	function currentSubLink() {
-		| 		// the visible main pane carries the active sub-pill strip
-		| 		var pane = document.querySelector('.tab-pane.active');
+		| 		// derive from the active MAIN tab: leftover .active classes on
+		| 		// another section's sub-panes otherwise win a first-match query
+		| 		var main = document.querySelector('.ol-tabs .nav-tabs-container a.nav-link.active');
+		| 		var pane = main ? document.querySelector(main.getAttribute('href')) : null;
+		| 		if (!pane) { pane = document.querySelector('.tab-pane.active'); }
 		| 		return pane ? pane.querySelector('.subnav .nav-link.active') : null;
 		| 	}
 		| 	document.addEventListener('shown.bs.tab', function () { sync(currentSubLink()); });
