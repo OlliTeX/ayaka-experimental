@@ -45,9 +45,6 @@ const SpamSafe = {
   },
 
   safeUserName(name, alternative, project) {
-    if (project == null) {
-      project = false
-    }
     if (SpamSafe.isSafeUserName(name)) {
       return name
     }

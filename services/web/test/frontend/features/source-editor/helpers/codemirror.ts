@@ -118,10 +118,6 @@ function stripSelectionMarkers(content: string) {
   return content.replaceAll(/[<|>]/g, '')
 }
 
-function hasSelectionMarkers(content: string) {
-  return !!content.match(/[<|>]/g)
-}
-
 function createSelections(content: string, offset = 0) {
   const selections = []
   let index = 0
@@ -207,10 +203,6 @@ export function viewHelpers(chai: Chai.ChaiStatic, utils: Chai.ChaiUtils) {
       }
 
       const lineContent = stripSelectionMarkers(value)
-
-      if (requireSelections === undefined) {
-        requireSelections = hasSelectionMarkers(value)
-      }
 
       // We can now check selections as well
       const selections = createSelections(value, line.from)

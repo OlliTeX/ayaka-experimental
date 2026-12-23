@@ -533,8 +533,8 @@ export const useLLMChat = (
         let cancelled = false
         void loadProject(projectId).then(stored => {
             if (cancelled) return
-            let activeId: string | null = null
-            let active: StoredConversation | null = null
+            let activeId: string | null
+            let active: StoredConversation | null
             if (stored) {
                 storedRef.current = {
                     conversations: stored.conversations,

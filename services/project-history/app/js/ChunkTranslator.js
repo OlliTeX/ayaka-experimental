@@ -499,7 +499,6 @@ class TextUpdateBuilder {
             this.sourceCursor,
             sourceTrackedDelete.start
           )
-          scanCursor = resultTrackedDelete.start
           this.sourceCursor = sourceTrackedDelete.start
         }
         const endOfInsertionResult = Math.min(

@@ -147,7 +147,7 @@ EmailBuilder.templates.trialOnboarding = EmailBuilder.NoCTAEmailTemplate({
       `${n++}. <b>Symbol Palette</b>: A quick and convenient tool to insert math symbols into your document.`,
       `<ul><li> Symbol Palette: ${symbolPalette}</li></ul>`,
 
-      `${n++}. <b>Online tutorials and knowledge base</b>: We have an extensive online knowledge base providing a wide range of platform guidance, LaTeX tutorials, technical articles, and webinars.`,
+      `${n}. <b>Online tutorials and knowledge base</b>: We have an extensive online knowledge base providing a wide range of platform guidance, LaTeX tutorials, technical articles, and webinars.`,
       `<ul><li>LaTeX tutorials: ${latexTutorials}</li>
       <li>Knowledge base: ${knowledgeBase}</li>
       <li>Technical articles: ${technicalArticles}</li>

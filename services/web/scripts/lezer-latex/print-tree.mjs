@@ -77,7 +77,6 @@ function traverseTree(
     for (;;) {
       node = cursorNode(cursor, node.isLeaf)
       if (leave && onLeave) if (onLeave(node) === false) return
-      leave = cursor.type.isAnonymous
       node.isLeaf = false
       if (cursor.nextSibling()) break
       if (!cursor.parent()) return

@@ -140,7 +140,7 @@ async function resolveUserLane(userId, ref) {
         throw Object.assign(new Error('Bring-your-own LLM settings are disabled on this deployment'), { code: 'disabled' })
     }
     const providers = await loadProviders(userId)
-    let row = null
+    let row
     if (ref?.rowId) {
         row = providers.find(r => r.id === ref.rowId)
         if (!row) throw Object.assign(new Error('Unknown provider row'), { code: 'llm-bad-row' })

@@ -2313,7 +2313,7 @@ let latestLintResult: { text: string; workerResult: ParseResult } | null = null
 if (typeof onmessage !== 'undefined') {
   onmessage = function (event) {
     if (event.data && event.type === 'message') {
-      let workerResult: Record<never, never> | ParseResult = {}
+      let workerResult: Record<never, never> | ParseResult
       const text = event.data.text
       if (latestLintResult && latestLintResult.text === text) {
         workerResult = latestLintResult.workerResult

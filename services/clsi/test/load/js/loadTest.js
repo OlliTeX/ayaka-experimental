@@ -23,7 +23,7 @@ const makeRequest = async function (compileNumber) {
   let bulkBodyCount = 7
   let bodyContent = ''
   while (--bulkBodyCount) {
-    bodyContent = bodyContent += mainTexContent
+    bodyContent += mainTexContent
   }
 
   const startTime = new Date()

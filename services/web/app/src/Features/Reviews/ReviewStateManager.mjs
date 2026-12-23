@@ -213,7 +213,7 @@ async function restoreReviewState({ project, docs, state }) {
     }
     if (report.threads.at(-1)?.threadId === threadId) continue
 
-    let existing = null
+    let existing
     try {
       existing = await ChatApiHandler.promises.getThread(projectId, threadId)
     } catch {

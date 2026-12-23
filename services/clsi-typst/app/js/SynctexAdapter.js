@@ -142,7 +142,7 @@ async function toSidecar({ files, pages }, { readContent, containerRoot = '/comp
   async function resolveOffset(fileRel, line) {
     let entry = cache.get(fileRel)
     if (!entry) {
-      let content = null
+      let content
       try {
         content = await readContent(fileRel)
       } catch (err) {

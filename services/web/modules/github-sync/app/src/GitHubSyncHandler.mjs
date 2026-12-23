@@ -36,9 +36,8 @@ async function getGitConnState(userId) {
 }
 
 async function getProjectState(userId, projectId) {
-  let pss = null
   const projection = { _id: 0, mergeStatus: 1, repoFullName: 1, unmergedBranchName: 1, serverId: 1, serverUrl: 1 }
-  pss = await SyncStateManager.getProjectState(projectId, projection)
+  let pss = await SyncStateManager.getProjectState(projectId, projection)
   if (!pss) {
     pss = { mergeStatus: 'need-export' }
     try {

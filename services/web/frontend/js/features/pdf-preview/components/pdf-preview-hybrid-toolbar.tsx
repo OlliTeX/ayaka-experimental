@@ -17,14 +17,12 @@ function PdfPreviewHybridToolbar() {
   const { t } = useTranslation()
   const orphanState = useDetachedOrphanDetection()
 
-  let ToolbarContent = null
-  if (orphanState === 'orphan') {
-    ToolbarContent = PdfPreviewHybridToolbarOrphanRefreshInner
-  } else if (orphanState === 'connecting') {
-    ToolbarContent = PdfPreviewHybridToolbarConnectingInner
-  } else {
-    ToolbarContent = PdfPreviewHybridToolbarInner
-  }
+  const ToolbarContent =
+    orphanState === 'orphan'
+      ? PdfPreviewHybridToolbarOrphanRefreshInner
+      : orphanState === 'connecting'
+        ? PdfPreviewHybridToolbarConnectingInner
+        : PdfPreviewHybridToolbarInner
 
   return (
     <OLButtonToolbar

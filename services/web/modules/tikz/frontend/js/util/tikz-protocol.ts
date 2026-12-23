@@ -82,7 +82,7 @@ export function handleTikzEmbedMessage (
     }
 
     case 'export': {
-      let data: string | null = null
+      let data: string | null
       if (typeof m.data === 'string' && m.data) data = m.data
       else if (typeof m.svg === 'string' && m.svg) data = m.svg
       else data = readTikzSource(m)

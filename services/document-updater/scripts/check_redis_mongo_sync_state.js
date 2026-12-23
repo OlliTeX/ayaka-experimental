@@ -296,7 +296,7 @@ async function scanOnce(processed, outOfSync) {
     if (processed.has(projectId)) continue
     processed.add(projectId)
 
-    let perProjectOutOfSync = 0
+    let perProjectOutOfSync
     try {
       perProjectOutOfSync = await processProject(projectId)
     } catch (err) {

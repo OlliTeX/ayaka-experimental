@@ -65,7 +65,7 @@ export async function finishLogin(server, flow, grantedServers = null) {
     throw new Error('Invalid Nextcloud login response')
   }
   // isGrantedServer is safe on arbitrary input (returns false on bad URLs).
-  let grantedUrl = null
+  let grantedUrl
   try {
     grantedUrl = serverUrl(grantedServer)
   } catch {

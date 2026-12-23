@@ -36,7 +36,7 @@ export function stringSimilarity(a, b) {
   const avail = {}
   let matches = 0
   a.split('').forEach(e => {
-    let n = null
+    let n
     if (Object.hasOwn(avail, e)) {
       n = avail[e]
     } else {

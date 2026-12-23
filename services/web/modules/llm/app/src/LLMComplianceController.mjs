@@ -197,7 +197,7 @@ function isAbortErr(err) {
 // raw body) so parseBackendError's context-overflow detection keeps working against
 // provider errors, exactly as it did against raw fetch bodies.
 function providerErrorText(err) {
-    let apiMessage = ''
+    let apiMessage
     try {
         const info = OError.getFullInfo(err)
         apiMessage =

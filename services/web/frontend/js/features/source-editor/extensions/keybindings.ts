@@ -125,7 +125,7 @@ const customiseEmacsOnce = (_EmacsHandler: typeof EmacsHandler) => {
     if (!mark || !mark.length) {
       return
     }
-    let selection = null
+    let selection: EditorSelection
     if (mark.length >= 2) {
       selection = EditorSelection.range(mark[0], mark[1])
     } else {

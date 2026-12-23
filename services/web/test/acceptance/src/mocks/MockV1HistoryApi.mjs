@@ -110,7 +110,7 @@ class MockV1HistoryApi extends AbstractMockApi {
         const size = buf.byteLength
 
         // Check if the blob content is valid UTF-8
-        let isText = false
+        let isText
         try {
           const decoder = new TextDecoder('utf-8', { fatal: true })
           decoder.decode(buf)

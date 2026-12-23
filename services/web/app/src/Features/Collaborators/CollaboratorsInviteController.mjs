@@ -144,7 +144,7 @@ async function inviteToProject(req, res) {
 
   logger.debug({ projectId, email, sendingUserId }, 'inviting to project')
 
-  let allowed = false
+  let allowed
   // can always invite read-only collaborators
   if (privileges === PrivilegeLevels.READ_ONLY) {
     allowed = true

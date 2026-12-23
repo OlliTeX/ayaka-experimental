@@ -126,7 +126,7 @@ async function viewInvite(req, res, next) {
     await Modules.promises.hooks.fire('hasGroupSSOEnabled', subscription)
   )?.[0]
 
-  let validationStatus = new Map()
+  let validationStatus
   if (userId) {
     const personalSubscription =
       await SubscriptionLocator.promises.getUsersSubscription(userId)

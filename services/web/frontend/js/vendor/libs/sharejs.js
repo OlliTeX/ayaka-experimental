@@ -40,9 +40,9 @@ function _classCallCheck(instance, Constructor) { if (!(instance instanceof Cons
  */
 export const { Doc } = (() => {
   var append = void 0,
-      bootstrapTransform = void 0,
-      exports = void 0,
-      transformComponent = void 0;
+      bootstrapTransform,
+      exports,
+      transformComponent;
   var WEB = true;
   window.sharejs = exports = {};
   var types = exports.types = {};
@@ -213,7 +213,7 @@ export const { Doc } = (() => {
       }
 
       if (type === 'left') {
-        var left = void 0;
+        var left;
 
         var _Array$from3 = Array.from(_transformX(op, otherOp));
 
@@ -224,7 +224,7 @@ export const { Doc } = (() => {
 
         return left;
       } else {
-        var right = void 0;
+        var right;
 
         var _Array$from5 = Array.from(_transformX(otherOp, op));
 
@@ -361,7 +361,7 @@ export const { Doc } = (() => {
   };
 
   var cloneAndModify = function cloneAndModify(op, modifications) {
-    var v = void 0;
+    var v;
     var newOp = {};
     for (var k in op) {
       v = op[k];
@@ -548,11 +548,11 @@ export const { Doc } = (() => {
   //
   // exported for use in JSON type
   text._tc = transformComponent = function transformComponent(dest, c, otherC, side) {
-    var cIntersect = void 0,
-        intersectEnd = void 0,
-        intersectStart = void 0,
-        newC = void 0,
-        otherIntersect = void 0;
+    var cIntersect,
+        intersectEnd,
+        intersectStart,
+        newC,
+        otherIntersect;
     checkValidOp([c]);
     checkValidOp([otherC]);
 
@@ -1140,7 +1140,7 @@ export const { Doc } = (() => {
           }
 
           // Our inflight op has been acknowledged.
-          var callback = void 0;
+          var callback;
           var oldInflightOp = this.inflightOp;
           this.inflightOp = null;
           this.inflightSubmittedIds.length = 0;

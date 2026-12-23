@@ -319,7 +319,7 @@ const CHAR_AT_SYMBOL = _char('@')
 
 export const csnameTokenizer = new ExternalTokenizer(input => {
   let offset = 0
-  let end = -1
+  let end
   // look at the first character, we are looking for acceptable control sequence names
   // including @ signs, \\[a-zA-Z@]+
   const next = input.peek(offset)
@@ -339,7 +339,6 @@ export const csnameTokenizer = new ExternalTokenizer(input => {
       end = offset - 1
       break
     }
-    end = offset
     offset++
   }
   if (end === -1) return

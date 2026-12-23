@@ -159,7 +159,6 @@ async function _findElementByPathWithProject(
     let found = false
     for (const folder of haystackFolder.folders) {
       if (matchFn(folder.name, needleFolderName)) {
-        found = true
         if (level === foldersList.length - 1) {
           return folder
         }

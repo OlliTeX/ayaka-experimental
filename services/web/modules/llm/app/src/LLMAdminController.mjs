@@ -409,7 +409,7 @@ async function getMcpUserMode(req, res) {
 // rendered in the admin settings → MCP service section. Read-only listing;
 // the gate itself is unchanged.
 async function getMcpTools(req, res) {
-  let services = []
+  let services
   try {
     services = listMcpServices()
   } catch {

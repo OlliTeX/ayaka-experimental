@@ -8,7 +8,7 @@
 //   and the user re-enables on the settings page.
 
 self.addEventListener('push', event => {
-  let data = {}
+  let data
   try {
     data = event.data ? event.data.json() : {}
   } catch {

@@ -25,8 +25,8 @@ const Chunk = core.Chunk
  */
 async function queueChanges(projectId, changesToQueue, endVersion, opts) {
   const result = await redisBackend.getHeadSnapshot(projectId)
-  let currentSnapshot = null
-  let currentVersion = null
+  let currentSnapshot
+  let currentVersion
   if (result) {
     // If we have a snapshot in redis, we can use it to check the current state
     // of the project and apply changes to it.

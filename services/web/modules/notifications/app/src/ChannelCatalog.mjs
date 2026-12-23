@@ -71,7 +71,7 @@ export function maskChannelValues(type, values = {}, { reveal = false } = {}) {
   if (!channel) return values
   if (channel.browserPush) {
     if (!values.subscription) return { subscriptionSet: false }
-    let endpointHost = null
+    let endpointHost
     try {
       endpointHost = new URL(values.subscription.endpoint).host
     } catch {

@@ -215,7 +215,7 @@ const ProjectHistoryRedisManager = {
       },
     }
 
-    let content = ''
+    let content
     if (Array.isArray(lines)) {
       content = lines.join('\n')
       if (historyRangesSupport) {

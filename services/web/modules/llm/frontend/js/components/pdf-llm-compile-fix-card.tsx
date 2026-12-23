@@ -217,17 +217,6 @@ function PdfLlmCompileFixCard({ logEntry }: Props) {
         }
         if (applyState.kind === 'failed') {
             let msg: string | React.ReactNode
-            if (applyState.reason === 'wrong-doc') {
-                msg = (
-                    <span>
-                        {t('llm_cfx_apply_open', 'Open ')}
-                        <strong>
-                            {applyState.openDoc || t('llm_cfx_apply_thedoc', 'the document')}
-                        </strong>{' '}
-                        {t('llm_cfx_apply_then', 'to apply the fix.')}
-                    </span>
-                )
-            }
             if (applyState.reason === 'not-found' && status.result?.line) {
                 const lineNo = status.result.line
                 const actual = (applyState.actualLine || '').trim()

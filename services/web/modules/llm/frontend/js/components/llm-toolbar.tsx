@@ -482,8 +482,8 @@ const LLMToolbar = forwardRef<LLMToolbarHandle, Record<string, never>>((_, ref) 
                 y: wrapRect ? c.top - wrapRect.top : c.top,
             })
 
-            let aTop = 0,
-                aLeft = 0
+            let aTop: number,
+                aLeft: number
             if (coordsFrom && coordsTo) {
                 const top = Math.min(coordsFrom.top, coordsTo.top)
                 const bottom = Math.max(coordsFrom.bottom, coordsTo.bottom)

@@ -167,8 +167,8 @@ const htmlToLaTeX = (bodyElement: HTMLElement) => {
   // remove style elements
   removeUnwantedElements(bodyElement, 'style')
 
-  let before: string | null = null
-  let after: string | null = null
+  let before: string | null
+  let after: string | null
 
   // repeat until the content stabilises
   do {

@@ -27,7 +27,7 @@ async function getBatch(batchCounter) {
         {},
         {
           projection: { _id: 1 },
-          skip: BATCH_SIZE * --batchCounter,
+          skip: BATCH_SIZE * (batchCounter - 1),
           limit: BATCH_SIZE,
         }
       )

@@ -229,7 +229,7 @@ async function main() {
   const userCache = new Map()
   async function resolveUser(userId) {
     if (userCache.has(String(userId))) return userCache.get(String(userId))
-    let user = null
+    let user
     try {
       user = await UserGetter.promises.getUser(userId)
     } catch {
@@ -260,7 +260,7 @@ async function main() {
 
   for (const threadId of threadIds) {
     const thread = state.threads[threadId]
-    let existing = null
+    let existing
     try {
       existing = await ChatApiHandler.promises.getThread(projectId, threadId)
     } catch {
@@ -320,7 +320,7 @@ async function main() {
       continue
     }
 
-    let target = null
+    let target
     try {
       target = await DocstoreManager.promises.getDoc(projectId, doc.id)
     } catch (err) {

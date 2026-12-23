@@ -534,7 +534,8 @@ describe('LinkedFiles', function () {
 
     it('should download, create and replace a file', async function () {
       // downloading the initial file
-      let { response, body } = await owner.doRequest('post', {
+      let body
+      let { response } = await owner.doRequest('post', {
         url: `/project/${projectOneId}/linked_file`,
         json: {
           provider: 'url',
@@ -562,7 +563,7 @@ describe('LinkedFiles', function () {
       expect(body).to.equal('foo foo foo')
 
       // replacing the file
-      ;({ response, body } = await owner.doRequest('post', {
+      ;({ response } = await owner.doRequest('post', {
         url: `/project/${projectOneId}/linked_file`,
         json: {
           provider: 'url',
@@ -574,7 +575,7 @@ describe('LinkedFiles', function () {
         },
       }))
       expect(response.statusCode).to.equal(200)
-      ;({ response, body } = await owner.doRequest('post', {
+      ;({ response } = await owner.doRequest('post', {
         url: `/project/${projectOneId}/linked_file`,
         json: {
           provider: 'url',
@@ -673,7 +674,8 @@ describe('LinkedFiles', function () {
     })
 
     it('should accept a URL withuot a leading http://, and add it', async function () {
-      let { response, body } = await owner.doRequest('post', {
+      let body
+      let { response } = await owner.doRequest('post', {
         url: `/project/${projectOneId}/linked_file`,
         json: {
           provider: 'url',

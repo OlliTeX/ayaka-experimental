@@ -272,7 +272,7 @@ async function getPickerBibtex(req, res) {
   } catch (err) {
     return res.status(err.status || 400).json({ message: err.message || 'bad request' })
   }
-  let keys = []
+  let keys
   try {
     keys = String(req.query.keys || '')
       .split(',')
