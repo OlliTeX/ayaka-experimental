@@ -20,11 +20,11 @@
 }
 
 .llm-settings-section {
-  padding: 1.5rem;
+  padding: var(--wf-box-pad, 1.5rem);
   border-radius: 8px;
   border: 1px solid var(--wf-border-in, #dfe5ec);
   background-color: var(--wf-row-hi, #fff);
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--wf-box-pad, 1.5rem);
 
   &-header {
     display: flex;
@@ -480,9 +480,16 @@
     gap: 0.75rem;
   }
 
+  // owner r11 (P): breathing room above the Add-provider button
+  .llm-byo-add-btn {
+    margin-top: 0.75rem;
+  }
+
   .ol-llm-admin-settings__row-end {
     display: flex;
     justify-content: flex-end;
+    // owner r11 (P): spacing between the action buttons
+    gap: 0.75rem;
   }
 
   .ol-llm-admin-settings__feature-row {

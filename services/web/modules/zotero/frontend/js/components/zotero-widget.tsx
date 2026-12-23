@@ -132,7 +132,7 @@ export const ZoteroWidget = function ZoteroWidget() {
               variant="secondary"
               href="/user/zotero/oauth?popup=0"
             >
-              {t('link')}
+              {t('link_to_zotero', 'Link to Zotero')}
             </OLButton>
           )}
         </div>

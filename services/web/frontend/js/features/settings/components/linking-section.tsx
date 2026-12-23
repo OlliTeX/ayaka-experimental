@@ -1,4 +1,12 @@
 import { useState, ElementType } from 'react'
+import ZoteroLogo from '@/shared/svgs/zotero-logo'
+import MendeleyLogo from '@/shared/svgs/mendeley-logo'
+import GithubLogo from '@/shared/svgs/github-logo'
+import GitlabLogo from '@/shared/svgs/gitlab-logo'
+import GiteaLogo from '@/shared/svgs/gitea-logo'
+import DropboxLogo from '@/shared/svgs/dropbox-logo'
+import WakaTimeLogo from '@/shared/svgs/wakatime-logo'
+import GitLogoOrange from '@/shared/svgs/git-logo-orange'
 import { useRailSwitcherEntries } from '@/shared/components/sidebar/rail-switcher-entries'
 import { useTranslation } from 'react-i18next'
 import importOverleafModules from '../../../../macros/import-overleaf-module.macro'
@@ -49,6 +57,20 @@ function widgetGroupLabel(path?: string): string {
 }
 
 /** Unique group labels, in widget order. */
+/** owner r11 (J/K): provider logos serve as the rail glyphs */
+function providerLogoNode(label: string) {
+  const l = label.toLowerCase()
+  if (l.includes('zotero')) return <ZoteroLogo size={20} />
+  if (l.includes('mendeley')) return <MendeleyLogo size={20} />
+  if (l.includes('github')) return <GithubLogo size={20} />
+  if (l.includes('gitlab')) return <GitlabLogo size={20} />
+  if (l.includes('gitea')) return <GiteaLogo size={20} />
+  if (l.includes('dropbox')) return <DropboxLogo size={20} />
+  if (l.includes('wakatime')) return <WakaTimeLogo size={20} />
+  if (l.includes('git')) return <GitLogoOrange size={20} />
+  return null
+}
+
 function groupLabels(widgets: { path?: string }[]): string[] {
   const labels: string[] = []
   for (const w of widgets) {
@@ -175,7 +197,7 @@ export function ProjectSynchronisationSection() {
   const [activeGroup, setActiveGroup] = useState('')
   const active = groups.includes(activeGroup) ? activeGroup : groups[0] || ''
   useRailSwitcherEntries(
-    groups.map(g => ({ id: g, label: g, icon: 'sync' })),
+    groups.map(g => ({ id: g, label: g, icon: 'sync', iconNode: providerLogoNode(g) })),
     active,
     id => setActiveGroup(id)
   )
@@ -227,7 +249,7 @@ export function ReferenceManagersSection() {
   const [activeGroup, setActiveGroup] = useState('')
   const active = groups.includes(activeGroup) ? activeGroup : groups[0] || ''
   useRailSwitcherEntries(
-    groups.map(g => ({ id: g, label: g, icon: 'book' })),
+    groups.map(g => ({ id: g, label: g, icon: 'book', iconNode: providerLogoNode(g) })),
     active,
     id => setActiveGroup(id)
   )

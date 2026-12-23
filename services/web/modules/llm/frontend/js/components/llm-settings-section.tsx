@@ -446,7 +446,7 @@ export default function LLMSettingsSection({ compact = false }: { compact?: bool
             )}
 
             {!loading && canAdd && !draft && (
-                <OLButton variant="secondary" onClick={openAdd}>
+                <OLButton variant="secondary" className="llm-byo-add-btn" onClick={openAdd}>
                     {t('llm_byo_add', 'Add provider')}
                 </OLButton>
             )}

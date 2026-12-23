@@ -17,6 +17,8 @@ services:
       dockerfile: services/chat/Dockerfile
     env_file:
       - dev.env
+    environment:
+      - WEB_API_PASSWORD=${WEB_API_PASSWORD:-overleaf}
     depends_on:
       mongo:
         condition: service_healthy
@@ -85,6 +87,7 @@ services:
     env_file:
       - dev.env
     environment:
+      - WEB_API_PASSWORD=${WEB_API_PASSWORD:-overleaf}
       # Dropbox gets a doc when it is written to Mongo, as with
       # server-ce/init_scripts/100_dropbox_background_flush.sh
       - CONTINUOUS_BACKGROUND_FLUSH=true
@@ -177,6 +180,8 @@ services:
       dockerfile: services/project-history/Dockerfile
     env_file:
       - dev.env
+    environment:
+      - WEB_API_PASSWORD=${WEB_API_PASSWORD:-overleaf}
     depends_on:
       mongo:
         condition: service_healthy
@@ -189,6 +194,18 @@ services:
       dockerfile: services/real-time/Dockerfile
     env_file:
       - dev.env
+    environment:
+      # dev.env carries the placeholder secret; compose interpolation of the
+      # real develop/.env secret must win here, or real-time rejects every
+      # editor socket handshake (MissingSessionError) and presence/T die
+      - SESSION_SECRET=${SESSION_SECRET:-foo}
+      # ditto: real-time authenticates to web's /project/:id/join with this;
+      # a mismatch yields 401 and every editor join dies server-side
+      - WEB_API_PASSWORD=${WEB_API_PASSWORD:-overleaf}
+    volumes:
+      # live source mount so dev edits to real-time apply on restart without
+      # an image rebuild (the image-baked copy otherwise shadows everything)
+      - ../services/real-time:/overleaf/services/real-time
     depends_on:
       redis:
         condition: service_started
@@ -199,6 +216,8 @@ services:
       dockerfile: services/third-party-datastore/Dockerfile
     env_file:
       - dev.env
+    environment:
+      - WEB_API_PASSWORD=${WEB_API_PASSWORD:-overleaf}
     depends_on:
       mongo:
         condition: service_healthy
@@ -227,6 +246,9 @@ services:
       # hops makes req.ip the real client IP (admin sessions view) instead of
       # the proxy address. nginx overwrites X-Forwarded-For with $remote_addr.
       - TRUSTED_PROXY_IPS=uniquelocal
+      # owner r11 (T): the admin Open Sockets tab lists inbound editor
+      # connections from the real-time service; web must reach it by service name
+      - REALTIME_HOST=real-time
       - APP_NAME=Overleaf Community Edition
       # Real secrets come from the gitignored develop/.env (compose
       # interpolation); the placeholders below are only fallbacks.

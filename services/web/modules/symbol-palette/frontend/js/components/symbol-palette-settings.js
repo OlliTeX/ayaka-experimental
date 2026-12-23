@@ -209,9 +209,9 @@ export default function SymbolPaletteSettings() {
     // owner review 2026-12-22 r7: the settings actions (reset/export/import)
     // live in the rail next to the categories now
     railEntries.push(
-      { id: '__reset__', label: t('symbol_palette_reset_defaults') },
-      { id: '__export__', label: t('symbol_palette_export') },
-      { id: '__import__', label: t('symbol_palette_import') }
+      { id: '__reset__', label: t('symbol_palette_reset_defaults'), icon: 'restart_alt' },
+      { id: '__export__', label: t('symbol_palette_export'), icon: 'download' },
+      { id: '__import__', label: t('symbol_palette_import'), icon: 'upload' }
     )
     useRailSwitcherEntries(
       railEntries,

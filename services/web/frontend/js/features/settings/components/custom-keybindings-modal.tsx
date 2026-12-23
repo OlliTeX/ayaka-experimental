@@ -247,7 +247,7 @@ export default function CustomKeybindingsModal({
 
   const body = (
     <>
-      <OLModalHeader>
+      <OLModalHeader closeButton={!inline}>
         <OLModalTitle>{t('kb_customize_title', 'Customize key bindings')}</OLModalTitle>
       </OLModalHeader>
       <OLModalBody>

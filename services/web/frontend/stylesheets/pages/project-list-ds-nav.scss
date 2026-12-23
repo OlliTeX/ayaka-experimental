@@ -1,6 +1,7 @@
 :root {
-  --ds-nav-active-bg: var(--bg-accent-03);
-  --ds-nav-active-color: var(--green-60);
+  // owner r11 (M/N/P/R): the active rail button is green in both themes
+  --ds-nav-active-bg: var(--green-70);
+  --ds-nav-active-color: var(--green-10);
   --theme-toggle-selected-background: var(--green-20);
   --ds-nav-content-bg-primary: var(--bg-light-primary);
   --ds-nav-content-bg-secondary: var(--bg-light-secondary);

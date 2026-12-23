@@ -20,6 +20,8 @@ import useWaitForI18n from '../../../shared/hooks/use-wait-for-i18n'
 import { SSOAlert } from './emails/sso-alert'
 import OLPageContentCard from '@/shared/components/ol/ol-page-content-card'
 import { setSidebarNavEntries } from '@/shared/components/sidebar/sidebar-nav-entries'
+/* eslint-disable react-hooks/exhaustive-deps */
+import MaterialIcon from '@/shared/components/material-icon'
 import { isSplitTestEnabled } from '../../../utils/splitTestUtils'
 import NotificationsSection from './notifications-section'
 
@@ -96,8 +98,20 @@ function SettingsPageContent({
 
   // Rail entries mirror the visible sections, in the old stacking order.
   // The array is rebuilt every render by design; identity is not the contract.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const entries: { id: SectionId; label: string; node: ReactNode }[] = []
+  const entryIcons: Record<string, string> = {
+    emails: 'mail',
+    account: 'person',
+    password: 'lock',
+    security: 'security',
+    linking: 'link',
+    beta: 'rocket_launch',
+    labs: 'science',
+    sessions: 'devices_other',
+    notifications: 'notifications',
+    newsletter: 'article',
+    leave: 'logout',
+  }
+  const entries: { id: SectionId; label: string; node: ReactNode; icon?: string }[] = []
   // owner review 2026-12-22 r2 (F): entries whose section renders nothing for
   // this user are not offered at all (no dead rail buttons)
   const exposed = getMeta('ol-ExposedSettings')
@@ -139,6 +153,8 @@ function SettingsPageContent({
     entries.push({ id: path as SectionId, label: path, node: <Component /> })
   }
 
+  // owner review 2026-12-23 r11 (I): glyphs for the rail entries
+  for (const e of entries) if (!e.icon) e.icon = entryIcons[e.id]
   // entries is rebuilt every render; the id list is the real dependency
   useEffect(() => {
     setSidebarNavEntries({
@@ -148,10 +164,15 @@ function SettingsPageContent({
             <li key={s.id} className={active === s.id ? 'active' : ''}>
               <button
                 type="button"
-                className="sidebar-filter-button"
+                className={s.icon ? 'sidebar-filter-button sidebar-filter-button-with-icon' : 'sidebar-filter-button'}
                 aria-current={active === s.id ? 'page' : undefined}
                 onClick={() => onSelect(s.id)}
               >
+                {s.icon && (
+                  <span className="icon">
+                    <MaterialIcon type={s.icon} />
+                  </span>
+                )}
                 {s.label}
               </button>
             </li>

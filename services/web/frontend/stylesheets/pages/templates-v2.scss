@@ -3,6 +3,11 @@
   padding-top: 0 !important;
 }
 
+// owner r11 (B): category pages start flush under the rail header
+.content-page.content {
+  padding-top: 0;
+}
+
 .gallery.gallery-tagged {
   .gallery-title {
     display: block;

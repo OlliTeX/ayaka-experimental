@@ -109,6 +109,9 @@ body.ds-nav-sidebar-page {
   --wf-accent: #28518f;
   --wf-row-hi: #ffffff;
   --wf-border-in: #dfe5ec;
+  --wf-muted: #475569;
+  // owner r11 note 0: the space around a box equals the padding inside it
+  --wf-box-pad: 1.5rem;
 
   // tight rail→content gap (owner r10: "tight, like /user/llm-settings")
   main#main-content.content {
@@ -136,12 +139,58 @@ body.ds-nav-sidebar-page {
     margin: 0 0 1.25rem;
   }
 
-  // round boxes with the content embedded (template section-box skin)
+  // round boxes with the content embedded (template section-box skin);
+  // the *-settings-section grammar is duplicated per admin module, so all
+  // of them skin off the promoted wf-* tokens
   .page-content-card,
-  .llm-settings-section {
+  .llm-settings-section,
+  .ap-settings-section,
+  .sm-settings-section,
+  .ide-settings-section,
+  #main-content .card {
     border-radius: 8px;
     border: 1px solid var(--wf-border-in);
     background-color: var(--wf-row-hi);
+  }
+
+  // owner r11 note 0: same padding around a card as inside it
+  #main-content .card {
+    margin-bottom: var(--wf-box-pad);
+  }
+
+  #main-content .card > .card-body {
+    padding: var(--wf-box-pad);
+  }
+
+  // owner r11 (D): no padding between the lower-section glyph and its
+  // label; the rail scss nests the gap under three class levels, so this
+  // needs important to win
+  .ds-nav-page-switcher-item {
+    gap: 0 !important;
+
+    svg {
+      margin-right: 0 !important;
+    }
+  }
+  // owner r11 (E): sort buttons get a visible box so the label never
+  // appears to hang out of them
+  .admin-panel-sort {
+    padding: 2px 6px;
+    border-radius: 4px;
+
+    &:hover {
+      background-color: var(--wf-row-hi);
+    }
+  }
+
+  // owner r11 (H): the sub-item active marker starts right of the main one
+  .project-list-filters li:has(> .sidebar-filter-button-sub) {
+    margin-left: 16px;
+  }
+
+  // owner r11 (R): breathing room between modal footer buttons
+  .modal-footer {
+    gap: 0.75rem;
   }
 }
 
@@ -149,6 +198,7 @@ body[data-theme='default'].ds-nav-sidebar-page {
   --wf-accent: #8fb4e8;
   --wf-row-hi: #38445a;
   --wf-border-in: #46536b;
+  --wf-muted: #aab4c9;
 }
 
 // owner review 2026-12-23 r10: the two server-rendered admin pages keep their
@@ -161,4 +211,14 @@ body.ds-nav-sidebar-page #main-content.content .card-body:has(> .page-header) {
 // same for the bootstrap column wrapping those server-rendered cards
 body.ds-nav-sidebar-page #main-content.content .col-sm-12:has(> .card .page-header) {
   padding-left: 0;
+}
+
+// owner r11 (D): /project's body carries neither ds-nav-sidebar-page nor
+// project-ds-nav-page; scope by the rail wrapper instead
+.project-list-sidebar-wrapper-react .ds-nav-page-switcher-item {
+  gap: 0 !important;
+
+  svg {
+    margin-right: 0 !important;
+  }
 }

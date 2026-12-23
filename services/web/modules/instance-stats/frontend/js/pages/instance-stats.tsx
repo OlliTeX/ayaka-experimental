@@ -269,4 +269,9 @@ if (rail) {
 // owner review 2026-12-22 (G): main tabs + the active pane's sub-pills
 // become rail switcher entries; the server-rendered strips are hidden.
 document.body.classList.add('ol-rail-replaces-tabs')
-attachDomTabsetRail('#instance-stats-root .ol-tabs ul.nav-tabs', '#instance-stats-root .ol-tabs ul.nav-pills')
+attachDomTabsetRail(
+  '#instance-stats-root .ol-tabs ul.nav-tabs',
+  '#instance-stats-root .ol-tabs ul.nav-pills',
+  'Sections',
+  { user: 'person', project: 'folder', storage: 'save', system: 'dns' }
+)

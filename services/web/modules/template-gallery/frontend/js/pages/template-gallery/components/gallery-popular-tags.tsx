@@ -23,19 +23,7 @@ export default function GalleryPopularTags() {
 
   if(!templateLinks || templateLinks.length < 2) return null
 
-  return (
-    <div className="popular-tags">
-      {/* owner review 2026-12-23 r10 (P): the "Categories" h1 is gone; the
-          rail carries the category names (with descriptions as tooltips) */}
-      <div className="row popular-tags-list">
-        {templateLinks?.filter(link => link.url.split("/").pop() !== "all").map((link, index) => (
-          <div key={index} className="gallery-thumbnail col-12 col-md-6 col-lg-4">
-            <a href={link.url}>
-              <span className="caption-title">{link.name}</span>
-            </a>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
+  // owner review 2026-12-23 r11 (A): the content-zone grid is gone entirely;
+  // the rail switcher carries the categories (descriptions as tooltips)
+  return null
 }

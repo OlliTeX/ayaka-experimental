@@ -107,6 +107,28 @@ const AdminController = {
       )
     }
 
+    // owner r11 (T): inbound editor connections live in the real-time
+    // service's socket.io rooms; surface them here so the Open Sockets tab
+    // is not always empty. NOTE: /clients lists only the real-time process
+    // this fetch lands on; fine for the dev stack, needs a merge across
+    // instances before multi-replica realtime
+    let realtimeClients = []
+    try {
+      const rtRes = await fetch(`${Settings.apis.realTime.url}/clients`, {
+        signal: AbortSignal.timeout(2000),
+      })
+      if (rtRes.ok) {
+        realtimeClients = await rtRes.json()
+      }
+    } catch (err) {
+      logger.debug({ err }, 'could not fetch connected clients from real-time')
+    }
+    if (Array.isArray(realtimeClients) && realtimeClients.length) {
+      openSockets['real-time editor connections'] = realtimeClients.map(c =>
+        `${c.email || '(no email)'} user ${c.user_id} client ${c.client_id} rooms ${(c.rooms || []).join(' ')}`
+      )
+    }
+
     const privilegesMatrixResults = await Modules.promises.hooks.fire(
       'getPrivilegesMatrix'
     )

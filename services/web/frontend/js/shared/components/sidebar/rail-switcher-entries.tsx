@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import MaterialIcon from '@/shared/components/material-icon'
+import { type ReactNode } from 'react'
 import { setSidebarNavEntries } from './sidebar-nav-entries'
 
 export type RailSwitcherEntry = {
@@ -12,10 +13,12 @@ export type RailSwitcherEntry = {
   title?: string
   /** optional material-symbols glyph in front of the label (owner r10 S) */
   icon?: string
+  /** optional custom node in front of the label (owner r11 J/K: provider logos) */
+  iconNode?: ReactNode
 }
 
 function classNamesBtn(e: RailSwitcherEntry) {
-  return e.icon ? 'sidebar-filter-button sidebar-filter-button-with-icon' : 'sidebar-filter-button'
+  return e.icon || e.iconNode ? 'sidebar-filter-button sidebar-filter-button-with-icon' : 'sidebar-filter-button'
 }
 
 function entriesNode(
@@ -45,9 +48,9 @@ function entriesNode(
             aria-current={activeId === e.id ? 'page' : undefined}
             onClick={() => onSelect(e.id)}
           >
-            {e.icon && (
+            {(e.iconNode ?? (e.icon && <MaterialIcon type={e.icon} />)) && (
               <span className="icon">
-                <MaterialIcon type={e.icon} />
+                {e.iconNode ?? <MaterialIcon type={e.icon!} />}
               </span>
             )}
             {e.label}
