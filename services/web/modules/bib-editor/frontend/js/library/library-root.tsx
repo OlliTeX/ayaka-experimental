@@ -66,7 +66,7 @@ function LibraryChrome({ initialView }: { initialView: LibraryView }) {
           {/* owner review 2026-12-23 r10 (Q): page rail entries (Library/Trash
               switcher) render here, like /project's filters column */}
           {sidebarEntries ? (
-            <nav aria-label={sidebarEntries.label} className="flex-grow flex-shrink">{sidebarEntries.node}</nav>
+            <nav aria-label={sidebarEntries.label} className="flex-grow flex-shrink project-list-sidebar-scroll">{sidebarEntries.node}</nav>
           ) : (
             <nav className="flex-grow flex-shrink" aria-hidden="true" />
           )}

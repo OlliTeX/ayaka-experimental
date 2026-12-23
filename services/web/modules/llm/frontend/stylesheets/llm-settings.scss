@@ -923,3 +923,16 @@ body[data-theme='default'] .llm-settings {
   --wf-row-hi: #38445a;
   --wf-border-in: #46536b;
 }
+
+// owner r15 (D1/D2): /user/llm-settings renders without a .llm-settings
+// ancestor, so the nested rules above never matched there. Pin the same
+// spacing top-level so both the user and admin pages get it.
+.llm-byo-add-btn {
+  margin-top: 1rem;
+}
+
+.ol-llm-admin-settings__row-end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}

@@ -298,6 +298,7 @@ function SystemMessagesPage() {
       {pane === 'add' ? (
         <div className="sm-settings-section">
           <div className="sm-settings-section-header">
+            <MaterialIcon type="post_add" />
             Add a message
           </div>
           <div className="sm-settings-section-desc">
@@ -378,6 +379,7 @@ function SystemMessagesPage() {
       <div className="sm-settings-section">
         <div className="sm-settings-section-header sm-settings-section-header-actions">
           <span className="sm-settings-section-header-main">
+            <MaterialIcon type="format_list_bulleted" />
             Current messages
             {messages.length > 0 ? (
               <span className="sm-section-count">{messages.length}</span>

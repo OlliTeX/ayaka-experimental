@@ -213,9 +213,12 @@ body.ds-nav-sidebar-page {
     }
   }
 
-  // owner r11 (H): the sub-item active marker starts right of the main one
+  // owner r11 (H): the sub-item active marker starts right of the main one;
+  // owner r15 (C): 32px indent plus a 4px vertical gap so an active sub pill
+  // never reads as a continuation of its parent's active bar
   .project-list-filters li:has(> .sidebar-filter-button-sub) {
-    margin-left: 16px;
+    margin-left: 32px;
+    margin-top: 4px;
   }
 
   // owner r11 (R): breathing room between modal footer buttons
@@ -279,6 +282,13 @@ body[data-theme='default'].ds-nav-sidebar-page {
 // are not double-padded.
 body.ds-nav-sidebar-page:not(:has(main#main-content .container)) .project-ds-nav-content {
   padding: 0 24px;
+}
+
+// owner r15 (B): bootstrap gives .tab-content a 48px top margin; on ds-nav
+// pages that sits directly above the pane title (the tab strip is hidden on
+// /admin), which reads as excessive padding above the card title.
+body.ds-nav-sidebar-page .tab-content {
+  margin-top: var(--spacing-05);
 }
 
 // owner r14: bootstrap's .text-secondary utility resolves through
