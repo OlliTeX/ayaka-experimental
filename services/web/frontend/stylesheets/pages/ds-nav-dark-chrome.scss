@@ -317,3 +317,10 @@ body.ds-nav-sidebar-page:not(:has(.template-gallery-root)) #main-content .contai
 body.ds-nav-sidebar-page:not(:has(.template-gallery-root)) #main-content .material-symbols {
   font-size: 20px;
 }
+
+// owner r17 (J): 12px interior padding on the cards inside the ds-nav main
+// column (the 24px --wf-box-pad grammar reads as excessive above the card
+// title on /admin)
+body.ds-nav-sidebar-page #main-content .card > .card-body {
+  padding: 12px;
+}
