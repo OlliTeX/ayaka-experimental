@@ -81,7 +81,6 @@ services:
       ## so the following environment variables must be commented out to avoid compile issues.
       ##
       ## Sandboxed Compiles: https://docs.overleaf.com/on-premises/configuration/overleaf-toolkit/server-pro-only-configuration/sandboxed-compiles
-      SANDBOXED_COMPILES: "true"
       ### Bind-mount source for /var/lib/overleaf/data/compiles inside the container.
       SANDBOXED_COMPILES_HOST_DIR_COMPILES: "/home/user/sharelatex_data/data/compiles"
       ### Bind-mount source for /var/lib/overleaf/data/output inside the container.
@@ -108,7 +107,7 @@ services:
 
   mongo:
     restart: always
-    image: mongo:8.0
+    image: mongo:${MONGO_VERSION:-9.0}
     container_name: mongo
     command: "--replSet overleaf"
     volumes:
@@ -128,7 +127,7 @@ services:
 
   redis:
     restart: always
-    image: redis:6.2
+    image: redis:${REDIS_VERSION:-8.10-alpine}
     container_name: redis
     volumes:
       - ~/redis_data:/data

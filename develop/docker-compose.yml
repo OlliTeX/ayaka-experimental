@@ -31,7 +31,6 @@ services:
     env_file:
       - dev.env
     environment:
-      - SANDBOXED_COMPILES=true
       - DOWNLOAD_HOST=http://clsi-nginx:8080
     user: root
     volumes:
@@ -62,7 +61,6 @@ services:
     env_file:
       - dev.env
     environment:
-      - SANDBOXED_COMPILES=true
       - DOWNLOAD_HOST=http://clsi-nginx:8080
     user: root
     volumes:
@@ -142,7 +140,7 @@ services:
       - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs
 
   mongo:
-    image: mongo:8
+    image: mongo:${MONGO_VERSION:-9.0}
     command: --replSet overleaf
     ports:
       - "127.0.0.1:27018:27017" # for debugging (27017 taken by test-mongo)
@@ -151,7 +149,9 @@ services:
       - ../bin/shared/mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js
     environment:
       MONGO_INITDB_DATABASE: sharelatex
-      # mongo 8 fails on kernel 6.19+ (SERVER-121912), as in the e2e config
+      # rseq=1 is the kernel 6.19+ workaround (SERVER-121912). The mongo 9
+      # image's glibc rejects glibc.cpu.hwcaps=-SHSTK outright (ld.so logs it
+      # invalid and ignores the whole string), so it is not set here.
       GLIBC_TUNABLES: glibc.pthread.rseq=1
     extra_hosts:
       # Required when using the automatic database setup for initializing the
@@ -225,7 +225,7 @@ services:
         condition: service_started
 
   redis:
-    image: redis:7
+    image: redis:${REDIS_VERSION:-8.10-alpine}
     ports:
       - "127.0.0.1:6379:6379" # for debugging
     volumes:
