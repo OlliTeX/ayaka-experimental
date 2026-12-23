@@ -1,4 +1,28 @@
 // @vitest-environment jsdom
+
+// Node 26's vm realm hides jsdom's localStorage (the jsdom Window exists but
+// exposes no Storage for the opaque origin), while Node 24 provides it. Stub an
+// in-memory store so these suites are runner-independent (owner CI run
+// 51352120041, 2026-12-23).
+if (typeof globalThis.localStorage === 'undefined') {
+  const mem = new Map()
+  globalThis.localStorage = {
+    getItem: key => (mem.has(key) ? mem.get(key) : null),
+    setItem: (key, value) => {
+      mem.set(key, String(value))
+    },
+    removeItem: key => {
+      mem.delete(key)
+    },
+    clear: () => {
+      mem.clear()
+    },
+    key: index => Array.from(mem.keys())[index] ?? null,
+    get length() {
+      return mem.size
+    },
+  }
+}
 import { describe, it, expect } from 'vitest'
 import { parseBibFile, serializeBibEntry } from '../../../frontend/js/utils/bib-parser.ts'
 import { planBibImport, planBibDelete, planBibBulkDelete } from '../../../frontend/js/utils/bib-write.ts'
