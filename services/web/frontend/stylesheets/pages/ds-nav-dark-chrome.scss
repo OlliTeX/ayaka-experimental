@@ -250,3 +250,20 @@ body.ds-nav-sidebar-page #main-content.content .col-sm-12:has(> .card .page-head
     margin-right: 0 !important;
   }
 }
+
+// owner r14 (E/F/I/J, B3/D1): the raw dark mixin painted bootstrap card
+// interiors with --bg-secondary-themed (#2f3a4c, flat against the content
+// column) and .btn-secondary with --bg-dark-primary (#1b222c, flat against
+// the page/rail), while the canonical /admin/llm/settings grammar shows the
+// wf palette (#38445a boxes, #495365 secondary buttons). Align both on
+// ds-nav pages in dark theme.
+body[data-theme='default'].ds-nav-sidebar-page {
+  .card,
+  .card-body {
+    background-color: var(--wf-row-hi);
+  }
+
+  .btn-secondary {
+    background-color: var(--neutral-70);
+  }
+}
