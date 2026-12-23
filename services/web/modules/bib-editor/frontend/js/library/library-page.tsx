@@ -35,6 +35,7 @@ import {
   OLDropdownToggle,
 } from '@/shared/components/ol/ol-dropdown-menu'
 import OLButton from '@/shared/components/ol/ol-button'
+import MaterialIcon from '@/shared/components/material-icon'
 import {
   OLModal,
   OLModalBody,
@@ -258,15 +259,26 @@ export default function LibraryPage() {
 
   // ---- render ------------------------------------------------------------
   return (
-    <div className="library-page-main">
-      <div className="library-toolbar d-flex flex-column">
-        <div className="library-heading-row d-flex align-items-center">
-          <h1 className="library-heading" id="library-heading">
-            {isTrash ? t('Trash') : t('Library')}
-          </h1>
-          {/* owner review 2026-12-23 r10 (Q): the Library/Trash tab strip
-              became the rail switcher (context-sensitive section) */}
-        </div>
+    <>
+      {/* owner r18: the h1 became the page title (with its symbol) and the
+          empty-state blurb became the page description */}
+      <div className="page-header library-page-header">
+        <h1 className="ds-page-header-title">
+          <MaterialIcon type="book" />
+          {isTrash ? t('Trash') : t('Library')}
+        </h1>
+        {!isTrash && (
+          <p className="ds-page-header-desc">
+            {t(
+              'Add references to Library once and insert them into any project.'
+            )}
+          </p>
+        )}
+      </div>
+      <div className="page-content-card card">
+        <div className="card-body">
+          <div className="library-page-main">
+        <div className="library-toolbar d-flex flex-column">
         <div className="library-toolbar-actions d-flex align-items-center">
           <div
             className="bibtex-search form-control-wrapper"
@@ -423,11 +435,6 @@ export default function LibraryPage() {
               <div className="bib-list-empty" role="alert">
                 <div className="library-empty-state-heading">
                   {t('Add reference')}
-                </div>
-                <div className="library-empty-state-body">
-                  {t(
-                    'Add references to Library once and insert them into any project.'
-                  )}
                 </div>
               </div>
             </div>
@@ -636,6 +643,9 @@ export default function LibraryPage() {
           ))}
         </div>
       )}
-    </div>
+          </div>
+        </div>
+      </div>
+    </>
   )
 }
