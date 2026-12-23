@@ -770,7 +770,7 @@ function ProjectInspectionPanel() {
         if (!controller.signal.aborted) setLoading(false)
       }
     },
-    [openDocs, projectId, selectedIds]
+    [openDocs, projectId, selectedIds, t]
   )
 
   const onNavigate = useCallback<Navigate>(

@@ -25,7 +25,8 @@ export default function MenubarManageTemplate() {
     ({ template_id: templateId }: TemplateManageResponse) => {
       location.assign(`/template/${templateId}`)
     },
-    [location]
+    // location is an outer-scope global; listing it would be an invalid dep
+    []
   )
 
   useCommandProvider(

@@ -143,6 +143,7 @@ export const RailLayout = () => {
     ],
     [
       t,
+      nextcloudSyncEnabled,
       features.trackChangesVisible,
       view,
       isRestrictedTokenMember,

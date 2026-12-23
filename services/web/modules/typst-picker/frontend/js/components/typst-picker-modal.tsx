@@ -133,7 +133,7 @@ export default function ReferencePickerModal({
     }
 
     perform()
-  }, [query])
+  }, [query, show])
 
   const filteredKeys = results.map(r => r._source.EntryKey)
 

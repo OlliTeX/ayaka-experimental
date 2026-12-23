@@ -222,11 +222,12 @@ function BibEditorPanel() {
   // Final capture on unmount (tab close / visual exit): use the LATEST
   // document + selection mirrors; storage failures are swallowed.
   useEffect(() => {
+    const rootEl = panelRootRef.current
     return () => {
       const key = sessionKeyRef.current
       const sel = selectionMirror.current
       if (!key || sel?.kind !== 'existing') return
-      const listEl = panelRootRef.current?.querySelector('.bibtex-entry-list')
+      const listEl = rootEl?.querySelector('.bibtex-entry-list')
       writeBibPreviewSession(key, {
         entryId: sel.entryId,
         listPosition: captureBibListPosition(listEl as HTMLElement | null),

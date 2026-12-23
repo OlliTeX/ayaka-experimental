@@ -66,7 +66,7 @@ export default function ManageTemplateModalContent({
         }))
       })
       .catch(debugConsole.error)
-  }, [])
+  }, [projectName])
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()

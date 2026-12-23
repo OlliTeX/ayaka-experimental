@@ -15,13 +15,15 @@ import type { HighlightTag } from '@ol-types/user-settings'
 // to the outline context, which is shown below the document outline in the
 // File outline panel. Reads the tag-highlight settings field (shared with the
 // source-editor highlighting) and the current document text.
+const NO_TAGS: HighlightTag[] = []
+
 export const CommentOutline = React.memo(function CommentOutline() {
   const { setCommentHighlights } = useOutlineContext()
   const state = useCodeMirrorStateContext()
   const debouncedState = useDebounce(state, 100)
 
   const tagsValue = debouncedState.field(tagHighlightSettingsField, false)
-  const tags: HighlightTag[] = Array.isArray(tagsValue) ? tagsValue : []
+  const tags: HighlightTag[] = Array.isArray(tagsValue) ? tagsValue : NO_TAGS
 
   const entries: CommentOutlineEntry[] = useMemo(
     () => computeCommentOutline(debouncedState.doc, tags),

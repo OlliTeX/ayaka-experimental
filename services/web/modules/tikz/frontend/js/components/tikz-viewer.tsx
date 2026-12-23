@@ -176,7 +176,7 @@ export default function TikzViewer () {
       case 'noop':
         return
     }
-  }, [isOwnIframe, openDocName, post, t, writeDoc])
+  }, [isOwnIframe, openDocName, post, t, writeDoc, cmView])
 
   // AK-10 (owner 2026-10-08): race guard — the embed can request its
   // document (boot-load/ready) before the open-doc switch has landed in the

@@ -252,7 +252,7 @@ export const useLLMChat = (
                 scope,
             })
         },
-        [projectId, refreshMeta],
+        [projectId, refreshMeta, scope],
     )
 
 
@@ -352,7 +352,7 @@ export const useLLMChat = (
                 abortControllerRef.current = null
             }
         },
-        [projectId, persistActiveConversation]
+        [projectId, persistActiveConversation, task]
     )
 
     const stopGeneration = useCallback(() => {
@@ -568,7 +568,7 @@ export const useLLMChat = (
         return () => {
             cancelled = true
         }
-    }, [projectId, refreshMeta])
+    }, [projectId, refreshMeta, sysPrompt])
 
     // Listen for messages from error log "Ask AI" buttons
     useEffect(() => {

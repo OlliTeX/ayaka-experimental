@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+
+const EMPTY_HIGHLIGHT: unknown[] = []
 import { EditorState } from '@codemirror/state'
 import useEventListener from '../../../shared/hooks/use-event-listener'
 import { createExtensions } from '../extensions'
@@ -98,7 +100,8 @@ function useCodeMirrorScope(view: EditorView) {
     floatingMenu,
     highlight: highlightSetting,
   } = userSettings
-  const highlight = highlightSetting ?? []
+  // stable empty default: a fresh [] per render would invalidate every dep
+  const highlight = highlightSetting ?? EMPTY_HIGHLIGHT
   const activeOverallTheme = useActiveOverallTheme()
   const editorTheme = useActiveEditorTheme()
 
@@ -118,26 +121,30 @@ function useCodeMirrorScope(view: EditorView) {
   // enabled + picky ON → level=picky. Values are handed to the CodeMirror
   // extension through `createExtensions` below, and every change is
   // announced with a window event the extension listens for.
-  const languageTool = {
-    available:
-      getMeta('ol-ExposedSettings')?.languageToolAvailable === true,
+  const ltAvailable = getMeta('ol-ExposedSettings')?.languageToolAvailable === true
+  const languageTool = useMemo(() => ({
+    available: ltAvailable,
     // off for read-only views (like spell-checking)
     enabled:
       (permissions.write || permissions.trackedWrite) &&
       project?.languageToolEnabled !== false,
     picky: project?.languageToolPicky !== false,
     language: project?.languageToolLanguage || 'auto',
-  }
+  }), [
+    ltAvailable,
+    permissions.write,
+    permissions.trackedWrite,
+    project?.languageToolEnabled,
+    project?.languageToolPicky,
+    project?.languageToolLanguage,
+  ])
 
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent('lt:settings-changed', { detail: languageTool })
     )
   }, [
-    languageTool.available,
-    languageTool.enabled,
-    languageTool.picky,
-    languageTool.language,
+    languageTool,
   ])
 
   const { showVisual: visual, trackChanges } = useEditorPropertiesContext()
@@ -152,6 +159,7 @@ function useCodeMirrorScope(view: EditorView) {
   // build the translation phrases
   const phrases = usePhrases()
 
+  const languageToolRef = useRef(languageTool)
   const phrasesRef = useRef(phrases)
 
   // initialise the local state
@@ -394,7 +402,7 @@ function useCodeMirrorScope(view: EditorView) {
           settings: settingsRef.current,
           phrases: phrasesRef.current,
           spelling: spellingRef.current,
-          languageTool,
+          languageTool: languageToolRef.current,
           showVisual: showVisualRef.current,
           previewByPath: previewByPathRef.current,
           currentDocFolder: dirnameRef.current(currentDocument.doc_id),
@@ -437,6 +445,10 @@ function useCodeMirrorScope(view: EditorView) {
   }, [view, currentDocument, showBoundary, handleException, setEditorSelection])
 
   useEffect(() => {
+    languageToolRef.current = languageTool
+  }, [languageTool])
+
+  useEffect(() => {
     if (openDocName) {
       docNameRef.current = openDocName
 
@@ -451,7 +463,7 @@ function useCodeMirrorScope(view: EditorView) {
         )
       })
     }
-  }, [view, openDocName])
+  }, [view, openDocName, languageTool])
 
   useEffect(() => {
     showVisualRef.current = showVisual

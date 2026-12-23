@@ -249,7 +249,7 @@ function PdfLlmCompileFixCard({ logEntry }: Props) {
             return <span className="llm-cfx-apply-status">{msg}</span>
         }
         return null
-    }, [applyState, t, status, apply])
+    }, [applyState, t, status])
 
     if (!logEntry || status.status === 'idle') return null
 

@@ -82,6 +82,7 @@ export default function CustomKeybindingsModal({
     // Only re-init on open/close — draft edits must not clobber the user's
     // in-flight changes, even though storedCustom/currentMode are sources.
     // biome-ignore lint/correctness/useExhaustiveDependencies: intentional init-on-open
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional init-on-open; draft edits must not clobber in-flight changes
   }, [show])
 
   // key capture: while a row is capturing, the NEXT keydown sets its binding.

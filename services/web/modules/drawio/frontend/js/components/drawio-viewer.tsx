@@ -913,7 +913,7 @@ export default function DrawioViewer () {
       statusLoading()
       step()
     },
-    [pushAndTrack, readAppModel, statusReady, statusLoading]
+    [pushAndTrack, readAppModel, statusReady, statusLoading, dbgLog, fetchActiveDocContent]
   )
   // Latest runHandoff for the debug force() hook (plain assignment —
   // NOT a deps-array reference before declaration).
@@ -1064,7 +1064,7 @@ export default function DrawioViewer () {
     }
     const timer = window.setInterval(tick, POLL_MS)
     return () => window.clearInterval(timer)
-  }, [cmView, pullToDoc, runHandoff])
+  }, [cmView, pullToDoc, runHandoff, dbgLog, readAppModel])
 
   // Read the INITIAL document into docRef (CodeMirror is the single
   // source of truth — the document stays editor-owned).

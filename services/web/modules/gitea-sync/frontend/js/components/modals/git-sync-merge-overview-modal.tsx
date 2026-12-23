@@ -75,7 +75,7 @@ const GitSyncMergeOverviewModal = ({
             err?.info?.statusCode === 401
         ) setModalStatus('loading')
       })
-  }, [projectId, runAsync, setModalStatus])
+  }, [projectId, runAsync, setModalStatus, setData])
 
   useEffect(() => {
     loadUnmergedCommits()

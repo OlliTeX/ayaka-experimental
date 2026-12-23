@@ -99,7 +99,6 @@ function FileTreeItemMenuItems() {
       }
     },
     [
-      tikzFileExport,
       selectedFileName,
       projectId,
       parentFolderId,

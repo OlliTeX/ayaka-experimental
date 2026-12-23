@@ -1,34 +1,5 @@
 {
   "_comment": "eslint ratchet baseline; regenerate with: node tools/lint-ratchet.mjs --update",
-  "total": 326,
-  "rules": {
-    "preserve-caught-error": 23,
-    "no-unused-vars": 46,
-    "@typescript-eslint/no-unused-vars": 46,
-    "no-ex-assign": 1,
-    "no-unsafe-optional-chaining": 1,
-    "no-unassigned-vars": 3,
-    "no-useless-assignment": 60,
-    "@typescript-eslint/return-await": 1,
-    "no-empty": 5,
-    "no-case-declarations": 7,
-    "no-control-regex": 3,
-    "(parse-error)": 3,
-    "no-constant-condition": 1,
-    "react-hooks/rules-of-hooks": 21,
-    "react-hooks/exhaustive-deps": 37,
-    "@overleaf/no-generated-editor-themes": 3,
-    "no-constant-binary-expression": 1,
-    "no-unsafe-finally": 14,
-    "standard/object-curly-even-spacing": 1,
-    "no-redeclare": 2,
-    "react/jsx-key": 8,
-    "jsx-a11y/anchor-has-content": 19,
-    "no-self-assign": 1,
-    "no-useless-escape": 4,
-    "@overleaf/require-script-runner": 5,
-    "no-prototype-builtins": 1,
-    "no-cond-assign": 7,
-    "@typescript-eslint/prefer-as-const": 2
-  }
+  "total": 0,
+  "rules": {}
 }

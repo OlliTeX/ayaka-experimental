@@ -34,7 +34,7 @@ export default function SettingsMenuSelect<T extends PossibleValue = string>(
     if (value === undefined || value === null) {
       onChange(options?.[0]?.value || optgroup?.options?.[0]?.value)
     }
-  }, [value, options, onChange])
+  }, [value, options, onChange, optgroup?.options])
 
   const handleChange: ChangeEventHandler<HTMLSelectElement> = useCallback(
     event => {

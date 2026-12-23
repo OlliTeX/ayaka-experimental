@@ -27,11 +27,13 @@ import {
  * Capture phase + preventDefault means the user's binding wins over the
  * stock keymaps.
  */
+const NO_BINDINGS: Record<string, string> = {}
+
 export default function CustomKeybindingsActivator() {
   const { userSettings } = useUserSettingsContext()
   const { registry } = useCommandRegistry()
 
-  const bindings = userSettings?.customKeybindings || {}
+  const bindings = userSettings?.customKeybindings || NO_BINDINGS
 
   useEffect(() => {
     const active = Object.entries(bindings).filter(

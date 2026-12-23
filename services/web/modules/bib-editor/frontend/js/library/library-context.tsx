@@ -437,7 +437,7 @@ export function LibraryProvider({
       failureFromError,
     }),
     [
-      view, setView, entries, visible, loading, loadError, hasMore, search,
+      view, setView, entries, visible, loading, loadError, hasMore, search, previewIndex,
       setSearch, selection, selected, select, stepPreview, canPrev, canNext,
       bulk, toggleBulk, setBulkAll, duplicateKeyIds, refresh, loadMore,
       addEntries, saveEntry, trashEntries, permanentDelete, restoreEntries,
