@@ -110,7 +110,7 @@ function GitBridgeSyncCard() {
     const { t } = useTranslation()
 
     const [showGitBridgeSyncModal, setShowGitBridgeSyncModal] = useState(false)
-    const { project, tags: projectTags } = useProjectContext()
+    const { project } = useProjectContext()
     const { gitBridge } = useInstanceFeatures()
 
     if (!gitBridge) {

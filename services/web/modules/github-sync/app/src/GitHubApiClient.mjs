@@ -1,4 +1,3 @@
-import AbortError from 'node-fetch'
 import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import { HttpsProxyAgent } from 'https-proxy-agent'

@@ -19,7 +19,7 @@ type Props = {
 function ModalDeleteAuthenticationToken({ handleHide, tokenId }: Props) {
     const { t } = useTranslation()
     const [isDeleting, setIsDeleting] = useState(false)
-    const [isError, setIsError] = useState(false)
+    const [, setIsError] = useState(false)
 
     const deleteToken = () => {
         setIsDeleting(true)

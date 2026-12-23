@@ -39,7 +39,7 @@ export async function findImageInClipboard(): Promise<File | null> {
         }
       }
     }
-  } catch (error) {
+  } catch {
     // Clipboard.read() may fail in some browsers
   }
 

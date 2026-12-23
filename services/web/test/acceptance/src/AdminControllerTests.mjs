@@ -213,7 +213,7 @@ describe('AdminController', function () {
     })
 
     it('should update the placements', async function () {
-      const { body: createdList } = await admin.doRequest('post', {
+      await admin.doRequest('post', {
         url: '/admin/messages',
         json: { content: 'placement-update-test', placements: ['editor'] },
       })

@@ -24,7 +24,6 @@ import {
   duplicateKeyRowIds,
   entryMatchesQuery,
   toRows,
-  type LibraryEntryApi,
   type LibraryFieldApi,
   type LibraryRow,
 } from './library-model'

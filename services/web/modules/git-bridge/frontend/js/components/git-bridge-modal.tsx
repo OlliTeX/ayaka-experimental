@@ -115,7 +115,7 @@ function GitBridgeSyncButton() {
 
     // 对话框
     const [showGitBridgeSyncModal, setShowGitBridgeSyncModal] = useState(false)
-    const { project, tags: projectTags } = useProjectContext()
+    const { project } = useProjectContext()
     const { gitBridge } = useInstanceFeatures()
 
     if (!gitBridge) {

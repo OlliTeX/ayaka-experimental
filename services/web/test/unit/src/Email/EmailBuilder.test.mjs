@@ -209,25 +209,25 @@ describe('EmailBuilder', function () {
         gmailGoToAction: () => {},
       }
       it('should throw an error when missing title', function (ctx) {
-        const { title, ...missing } = content
+        const { title: _title, ...missing } = content
         expect(() => {
           ctx.EmailBuilder.ctaTemplate(missing)
         }).to.throw(Error)
       })
       it('should throw an error when missing message', function (ctx) {
-        const { message, ...missing } = content
+        const { message: _message, ...missing } = content
         expect(() => {
           ctx.EmailBuilder.ctaTemplate(missing)
         }).to.throw(Error)
       })
       it('should throw an error when missing ctaText', function (ctx) {
-        const { ctaText, ...missing } = content
+        const { ctaText: _ctaText, ...missing } = content
         expect(() => {
           ctx.EmailBuilder.ctaTemplate(missing)
         }).to.throw(Error)
       })
       it('should throw an error when missing ctaURL', function (ctx) {
-        const { ctaURL, ...missing } = content
+        const { ctaURL: _ctaURL, ...missing } = content
         expect(() => {
           ctx.EmailBuilder.ctaTemplate(missing)
         }).to.throw(Error)

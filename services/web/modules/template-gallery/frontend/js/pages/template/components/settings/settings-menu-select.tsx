@@ -29,7 +29,6 @@ export default function SettingsMenuSelect<T extends PossibleValue = string>(
 ) {
 
  const { name, options, optgroup, onChange, value, disabled = false } = props
- const defaultApplied = useRef(false)
 
   useEffect(() => {
     if (value === undefined || value === null) {

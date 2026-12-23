@@ -4,7 +4,7 @@ import {
   measureNeverBackedUpProjects,
   measurePendingChangesBeforeTime,
 } from './ProjectMetrics.mjs'
-import { getEndDateForRPO, RPO } from './utils.mjs'
+import { getEndDateForRPO } from './utils.mjs'
 
 /** @type {Array<string>} */
 const HEALTH_CHECK_PROJECTS = JSON.parse(config.get('healthCheckProjects'))

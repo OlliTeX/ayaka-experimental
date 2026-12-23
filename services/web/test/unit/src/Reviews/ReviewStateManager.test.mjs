@@ -1,6 +1,5 @@
 import { ObjectId } from 'mongodb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import sinon from 'sinon'
 
 vi.mock('@overleaf/logger', () => ({
   default: {
@@ -167,7 +166,7 @@ describe('ReviewStateManager', function () {
       expect(report.docs[0].status).to.equal('applied')
       expect(report.docs[0].comments).to.equal(1)
       expect(report.docs[0].changes).to.equal(1)
-      const [projectId, docId, lines, version, ranges] =
+      const [projectId, docId, , , ranges] =
         ctx.DocstoreManager.promises.updateDoc.mock.calls[0]
       expect(projectId).to.equal(String(ctx.project._id))
       expect(String(docId)).to.equal('dddddddddddddddddddddddd')

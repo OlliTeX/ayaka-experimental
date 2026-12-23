@@ -12,7 +12,6 @@ import {
 import customLocalStorage from '@/infrastructure/local-storage'
 import getMeta from '@/utils/meta'
 import { useUnstableStoreSync } from '@/shared/hooks/use-unstable-store-sync'
-import { sendMB } from '@/infrastructure/event-tracking'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 import {
   getVisualEditorDefault,

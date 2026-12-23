@@ -15,7 +15,7 @@ import MaterialIcon from '@/shared/components/material-icon'
 
 function TemplateDetails() {
   const { t } = useTranslation()
-  const {template, setTemplate} = useTemplateContext()
+  const {template} = useTemplateContext()
   const lastUpdatedDate = fromNowDate(template.lastUpdated)
   const tooltipText = formatDate(template.lastUpdated)
   const loggedInUserId = getMeta('ol-user_id')

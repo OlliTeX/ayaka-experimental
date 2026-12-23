@@ -34,7 +34,7 @@ export function KeepCurrentPlanModal() {
     try {
       await postJSON(cancelPendingSubscriptionChangeUrl)
       reloadWithoutHasSubscription(location)
-    } catch (e) {
+    } catch {
       setError(true)
       setInflight(false)
     }

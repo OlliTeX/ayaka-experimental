@@ -5,7 +5,7 @@ import OLIconButton from '@/shared/components/ol/ol-icon-button'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
 import OLButtonGroup from '@/shared/components/ol/ol-button-group'
 import OLButtonToolbar from '@/shared/components/ol/ol-button-toolbar'
-import { ConfirmModal, type Action } from '../admin-users/components/user-actions'
+import { ConfirmModal } from '../admin-users/components/user-actions'
 import {
   changeOwnerAction,
   projectActions,

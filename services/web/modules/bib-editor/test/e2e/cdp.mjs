@@ -41,7 +41,7 @@ async function httpJson(path, method = 'GET') {
 
 async function waitForCDP() {
   for (let i = 0; i < 60; i++) {
-    try { return await httpJson('/json/version') } catch (e) { await sleep(500) }
+    try { return await httpJson('/json/version') } catch { await sleep(500) }
   }
   throw new Error('CDP endpoint never came up')
 }
@@ -255,9 +255,9 @@ async function start() {
 
 async function stop() {
   if (!chrome) return
-  try { chrome.kill('SIGTERM') } catch (e) { /* empty */}
+  try { chrome.kill('SIGTERM') } catch { /* empty */}
   await sleep(300)
-  try { chrome.kill('SIGKILL') } catch (e) { /* empty */}
+  try { chrome.kill('SIGKILL') } catch { /* empty */}
   chrome = null
 }
 

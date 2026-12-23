@@ -79,7 +79,7 @@ function adaptSourcemap(directory) {
 }
 
 function runTypst(projectId, options, callback) {
-  const { directory, mainFile, image, environment, compileGroup, stats, timings } = options
+  const { directory, mainFile, image, environment, compileGroup, stats } = options
   const timeout = options.timeout || 60000 // milliseconds
 
   logger.debug(

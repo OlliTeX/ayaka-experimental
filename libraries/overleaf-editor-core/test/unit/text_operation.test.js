@@ -1142,7 +1142,7 @@ function stripTrackedChangeTimestamps(raw) {
   return {
     ...raw,
     trackedChanges: raw.trackedChanges.map(change => {
-      const { ts, ...tracking } = change.tracking
+      const { ts: _ts, ...tracking } = change.tracking
       return { ...change, tracking }
     }),
   }

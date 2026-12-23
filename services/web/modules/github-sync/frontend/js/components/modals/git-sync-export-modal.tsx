@@ -49,7 +49,6 @@ const GitSyncExportModal = ({
   const { t } = useTranslation()
 
   const [selectedOwner, setSelectedOwner] = useState('')
-  const [errorMessage, setErrorMessage] = useState('')
   const [repoName, setRepoName] = useState(projectName)
   const [description, setDescription] = useState('')
   const [visibility, setVisibility] = useState<'public' | 'private'>('private')

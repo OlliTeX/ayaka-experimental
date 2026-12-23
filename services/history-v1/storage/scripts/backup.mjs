@@ -41,7 +41,6 @@ import { promises as fs, createWriteStream } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import projectKey from '@overleaf/object-persistor/src/ProjectKey.js'
-import Crypto from 'node:crypto'
 import Stream from 'node:stream'
 import { EventEmitter } from 'node:events'
 import {

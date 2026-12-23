@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import OLRow from '@/shared/components/ol/ol-row'
 import {
   useTemplateGalleryContext,
@@ -9,7 +8,6 @@ import TemplateGalleryEntry from './template-gallery-entry'
 import GalleryPagination from './gallery-pagination'
 
 export default function TemplateGallery() {
-  const { t } = useTranslation()
   const {
     searchText,
     sort,

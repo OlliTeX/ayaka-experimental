@@ -85,7 +85,7 @@ function fileStoreBuckets() {
   const filestore = Settings.filestore
   if (!filestore?.stores) return null
   const buckets = []
-  for (const [key, bucket] of Object.entries(filestore.stores)) {
+  for (const [, bucket] of Object.entries(filestore.stores)) {
     if (bucket) buckets.push(bucket)
   }
   const userFiles = process.env.OVERLEAF_FILESTORE_USER_FILES_BUCKET_NAME

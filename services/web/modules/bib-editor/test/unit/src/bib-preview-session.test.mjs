@@ -121,7 +121,7 @@ describe('bib-list-position (row-anchored capture/restore)', () => {
   }
 
   it('captures the first fully-or-partially visible row + offset + scrollTop', () => {
-    const { list, body } = makeList(120)
+    const { list } = makeList(120)
     const pos = captureBibListPosition(list)
     expect(pos).toEqual({ entryId: 'e2', offset: 100 - 80, scrollTop: 120 })
     expect(captureBibListPosition(null)).toBeNull()

@@ -354,7 +354,7 @@ export class LtServer {
     level: 'default' | 'picky';
     deadline: number;
   }): Promise<Record<string, unknown> | null> {
-    const { cfg, body, params, bodyObj, language, level, deadline } = args;
+    const { cfg, params, bodyObj, language, level, deadline } = args;
     const gtUrl = cfg.gtUrl;
     if (!gtUrl) return null;
 
@@ -402,7 +402,7 @@ export class LtServer {
   }
 
   private async handleCheck(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
-    const { cfg, engine } = this.deps;
+    const { cfg } = this.deps;
 
     // In-flight guard (protect the single LLM session from pileups).
     if (this.inFlight >= cfg.maxInFlight) {

@@ -11,7 +11,7 @@ function DeleteTemplateButton() {
   const { t } = useTranslation()
   const [showModal, setShowModal] = useState(false)
   const isMounted = useIsMounted()
-  const { template, setTemplate } = useTemplateContext()
+  const { template } = useTemplateContext()
 
   const handleOpenModal = () => {
     setShowModal(true)

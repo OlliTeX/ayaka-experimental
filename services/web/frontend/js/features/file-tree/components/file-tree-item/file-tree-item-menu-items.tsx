@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, ElementType, ComponentType } from 'react'
+import { useCallback, useMemo, useState, ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as eventTracking from '../../../../infrastructure/event-tracking'
 import { useProjectContext } from '@/shared/context/project-context'

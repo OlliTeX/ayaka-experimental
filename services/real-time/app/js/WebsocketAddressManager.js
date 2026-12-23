@@ -28,7 +28,7 @@ export default class WebsocketAddressManager {
         }
         // return the address parsed from x-forwarded-for
         return proxyaddr(req, this.trust)
-      } catch (err) {
+      } catch {
         return 'client-handshake-invalid'
       }
     } else {

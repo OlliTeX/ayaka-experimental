@@ -116,12 +116,12 @@ export type MemberGroupSubscription = Omit<GroupSubscription, 'admin_id'> & {
 }
 
 const STRIPE_PAYMENT_PROVIDER_SERVICES = ['stripe-uk', 'stripe-us'] as const
-const PAYMENT_PROVIDER_SERVICES = [
+const _PAYMENT_PROVIDER_SERVICES = [
   ...STRIPE_PAYMENT_PROVIDER_SERVICES,
   'recurly',
 ] as const
 
-export type PaymentProviderService = (typeof PAYMENT_PROVIDER_SERVICES)[number]
+export type PaymentProviderService = (typeof _PAYMENT_PROVIDER_SERVICES)[number]
 export type StripePaymentProviderService =
   (typeof STRIPE_PAYMENT_PROVIDER_SERVICES)[number]
 

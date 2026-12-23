@@ -5,7 +5,6 @@ import type {
 import OLRow from '@/shared/components/ol/ol-row'
 import OLCol from '@/shared/components/ol/ol-col'
 import LanguagePicker from '@/shared/components/language-picker'
-import getMeta from '@/utils/meta.ts'
 import React from 'react'
 
 function FooterItemLi({
@@ -48,7 +47,6 @@ function ThinFooter({
   leftItems,
   rightItems,
 }: FooterMetadata) {
-  const { env } = getMeta('ol-ExposedSettings')
   const showLanguagePicker = Boolean(
     subdomainLang && Object.keys(subdomainLang).length > 1
   )

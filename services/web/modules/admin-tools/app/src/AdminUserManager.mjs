@@ -514,7 +514,7 @@ async function updateUser(userId, body, admin) {
   }
   await logChanges(admin, userId, features, changes)
 
-  const { hashedPassword, first_name, last_name, ...changed } = changes
+  const { hashedPassword: _hashedPassword, first_name, last_name, ...changed } = changes
   return {
     ...changed,
     ...(first_name != null && { firstName: first_name }),

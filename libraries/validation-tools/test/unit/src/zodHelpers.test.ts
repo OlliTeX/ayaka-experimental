@@ -876,7 +876,7 @@ describe('zodHelpers', () => {
     })
 
     it('parses a file object without the deprecated encoding field', () => {
-      const { encoding, ...rest } = validFile
+      const { encoding: _encoding, ...rest } = validFile
       const parsed = zz.uploadedFile().safeParse(rest)
       expect(parsed.success).toBe(true)
     })
