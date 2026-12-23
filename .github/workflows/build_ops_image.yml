@@ -115,7 +115,7 @@ jobs:
       # --- We need to sync yarn.lock/i18 to ensure consistency ---
       - name: "Sync yarn.lock And Prepare .dockerignore"
         run: |
-          docker run --rm -v "$(pwd)":/workspace -w /workspace node:24.18.1 sh -c "corepack enable && yarn install --mode=update-lockfile"
+          docker run --rm -v "$(pwd)":/workspace -w /workspace node:26.15.1 sh -c "corepack enable && yarn install --mode=update-lockfile"
           server-ce/bin/import_i18n_patch.sh
           cd ./server-ce/
           cp .dockerignore ../

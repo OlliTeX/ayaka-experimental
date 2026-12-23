@@ -20,8 +20,12 @@ export class BibtexNameList {
  * Replaces the old String.prototype.toLast() calls, which never existed here.
  */
 export function lastSurnameToken(name: string): string {
-  const comma = name.indexOf(',')
-  if (comma !== -1) return name.slice(0, comma).trim()
-  const parts = name.trim().split(/\s+/).filter(part => part !== '')
-  return parts.length ? parts[parts.length - 1] : ''
+  const trimmed = name.trim()
+  const comma = trimmed.indexOf(',')
+  if (comma !== -1) return trimmed.slice(0, comma).trim()
+  const parts = trimmed.split(/\s+/).filter(part => part !== '')
+  if (parts.length <= 1) return parts[0] ?? ''
+  // "Johann von Neumann" -> "von Neumann": the given name is the first token,
+  // particles (von/de/…) belong to the surname.
+  return parts.slice(1).join(' ')
 }

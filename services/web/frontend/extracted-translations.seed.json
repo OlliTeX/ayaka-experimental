@@ -2867,5 +2867,9 @@
   "Link Mendeley": true,
   "No items found": true,
   "Showing __count__ item(s)": true,
-  "Loading…": true
+  "Loading…": true,
+  "dropbox_pull_failed": "Failed to import from Dropbox: __fallback__",
+  "dropbox_push_failed": "Failed to export to Dropbox: __fallback__",
+  "failed_to_link_dropbox": "Failed to link project to Dropbox: __error__",
+  "failed_to_unlink_dropbox": "Failed to unlink project from Dropbox: __fallback__"
 }

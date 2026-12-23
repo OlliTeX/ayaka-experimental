@@ -3640,5 +3640,9 @@
   "instance_statistics_title": "Instance statistics",
   "admin_panel_page_desc": "Instance administration overview.",
   "admin_projects_title": "Project administration",
-  "admin_projects_page_desc": "All projects on this instance, with administrative actions."
+  "admin_projects_page_desc": "All projects on this instance, with administrative actions.",
+  "dropbox_pull_failed": "Failed to import from Dropbox: __fallback__",
+  "dropbox_push_failed": "Failed to export to Dropbox: __fallback__",
+  "failed_to_link_dropbox": "Failed to link project to Dropbox: __error__",
+  "failed_to_unlink_dropbox": "Failed to unlink project from Dropbox: __fallback__"
 }

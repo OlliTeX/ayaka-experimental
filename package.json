@@ -34,7 +34,7 @@
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=24.18.1"
+    "node": ">=26.15.1"
   },
   "resolutions": {
     "@xmldom/xmldom": "0.9.12",
