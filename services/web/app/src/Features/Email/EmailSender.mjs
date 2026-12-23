@@ -108,6 +108,12 @@ async function sendEmail(options, emailType) {
     if (options.cc) {
       sendMailOptions.cc = options.cc
     }
+    if (options.attachments) {
+      // nodemailer only builds MIME attachment parts when the option is
+      // forwarded: without this, feedback attachments were accepted, named
+      // in the body meta line, and silently dropped at compose time.
+      sendMailOptions.attachments = options.attachments
+    }
     if (EMAIL_SETTINGS.textEncoding != null) {
       sendMailOptions.textEncoding = EMAIL_SETTINGS.textEncoding
     }
