@@ -147,6 +147,11 @@ body.ds-nav-sidebar-page {
   .ap-settings-section,
   .sm-settings-section,
   .ide-settings-section,
+  // owner r12 (E): the linking widgets and the per-page content groups are
+  // boxes too, like the template's sections
+  .settings-widgets-container,
+  .highlight-page > :not(.page-header),
+  .coding-statistics-page > :not(.page-header),
   #main-content .card {
     border-radius: 8px;
     border: 1px solid var(--wf-border-in);
@@ -156,6 +161,29 @@ body.ds-nav-sidebar-page {
   // owner r11 note 0: same padding around a card as inside it
   #main-content .card {
     margin-bottom: var(--wf-box-pad);
+  }
+
+  // owner r12 (C): on the template-gallery pages the dark band belongs to
+  // the content column, not to main-content itself
+  main.content-page {
+    background: transparent;
+  }
+
+  // owner r12 (E/F): the inline keybindings body must not add its own
+  // borders/padding on top of the card skin
+  .kb-card {
+    background: transparent;
+    border: 0;
+    padding: 0;
+
+    .modal-header,
+    .modal-body,
+    .modal-footer {
+      background: transparent;
+      border: 0;
+      padding-left: 0;
+      padding-right: 0;
+    }
   }
 
   #main-content .card > .card-body {
