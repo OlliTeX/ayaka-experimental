@@ -7,6 +7,9 @@ export default function GalleryPopularTags() {
   // owner review 2026-12-22 r9 (A): the categories live in the context
   // sensitive navbar now; the bulky grid icons are gone from the content
   const links = templateLinks?.filter(link => link.url.split('/').pop() !== 'all') ?? []
+  // owner r12 (B): on /templates/<category> the current category is active
+  const category = getMeta('ol-templateCategory')
+  const activeLink = links.find(link => link.url.split('/').pop() === category)
   useRailSwitcherEntries(
     links.map(link => ({
       id: link.url,
@@ -15,7 +18,7 @@ export default function GalleryPopularTags() {
       // rail hover tooltips now, not in the content zone
       title: link.description,
     })),
-    '',
+    activeLink ? activeLink.url : '',
     id => {
       window.location.href = id
     }

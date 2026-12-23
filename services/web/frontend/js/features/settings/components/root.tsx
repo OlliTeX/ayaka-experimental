@@ -72,15 +72,21 @@ function SettingsPageRootInner() {
 
   return (
     <UserProvider>
-      <OLPageContentCard>
-        <div className="settings-switcher" data-active={active}>
-          <ManagedAccountAlert />
-          <SSOAlert />
-          {isReady ? (
-            <SettingsPageContent active={active} onSelect={setActive} />
-          ) : null}
-        </div>
-      </OLPageContentCard>
+      <>
+        {/* owner r12 (D): the page header lives outside the card, like the
+            template's page grammar */}
+        <h1 className="ds-page-header-title settings-page-title"><span className="material-symbols" aria-hidden="true">manage_accounts</span>{t('settings')}</h1>
+        <p className="ds-page-header-desc">{t('settings_page_desc')}</p>
+        <OLPageContentCard>
+          <div className="settings-switcher" data-active={active}>
+            <ManagedAccountAlert />
+            <SSOAlert />
+            {isReady ? (
+              <SettingsPageContent active={active} onSelect={setActive} />
+            ) : null}
+          </div>
+        </OLPageContentCard>
+      </>
     </UserProvider>
   )
 }
@@ -187,8 +193,6 @@ function SettingsPageContent({
 
   return (
     <div>
-      <h1 className="ds-page-header-title settings-page-title"><span className="material-symbols" aria-hidden="true">manage_accounts</span>{t('settings')}</h1>
-        <p className="ds-page-header-desc">{t('settings_page_desc')}</p>
       {entries.map((s) => (
         <div key={s.id} id={s.id} data-sec={s.id}>
           {s.node}

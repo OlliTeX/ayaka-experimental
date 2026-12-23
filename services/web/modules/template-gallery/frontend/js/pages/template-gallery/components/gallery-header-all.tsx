@@ -6,11 +6,7 @@ export default function GalleryHeaderAll() {
   const { t } = useTranslation()
   return (
     <>
-    <OLRow>
-      <OLCol md={12}> 
-        <nav className='gallery-filters'></nav>
-      </OLCol>
-    </OLRow>
+    {/* owner r12 (A): the empty gallery-filters row is gone */}
     <div className="gallery-header">
       <OLRow>
         <OLCol md={12}>
@@ -28,6 +24,5 @@ export default function GalleryHeaderAll() {
       </div>
     </div>
     </>
-    
   )
 }

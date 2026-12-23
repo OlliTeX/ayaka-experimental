@@ -106,6 +106,9 @@ export default [
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
+      // ratchet burn: several legacy .js files contain JSX; without jsx
+      // parsing they were parse-error debt instead of real lint findings
+      parserOptions: { ecmaFeatures: { jsx: true } },
       globals: { ...globals.browser, ...globals.node, ...globals.mocha },
     },
     rules: {

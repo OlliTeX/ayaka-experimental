@@ -1,6 +1,6 @@
 {
   "_comment": "eslint ratchet baseline; regenerate with: node tools/lint-ratchet.mjs --update",
-  "total": 346,
+  "total": 326,
   "rules": {
     "preserve-caught-error": 23,
     "no-unused-vars": 46,
@@ -13,7 +13,7 @@
     "no-empty": 5,
     "no-case-declarations": 7,
     "no-control-regex": 3,
-    "(parse-error)": 23,
+    "(parse-error)": 3,
     "no-constant-condition": 1,
     "react-hooks/rules-of-hooks": 21,
     "react-hooks/exhaustive-deps": 37,

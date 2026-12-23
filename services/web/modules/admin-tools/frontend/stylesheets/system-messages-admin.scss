@@ -153,6 +153,8 @@
 }
 
 .sm-placement-chips {
+  // owner r12 (H): breathing room above the chip row
+  margin-top: 1rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 0.75rem;

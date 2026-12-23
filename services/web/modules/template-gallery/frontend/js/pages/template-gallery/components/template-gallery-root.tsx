@@ -46,6 +46,9 @@ function TemplateGalleryPageContent() {
         className={`content content-page gallery ${category ? 'gallery-tagged' : ''}`}
       >
         <div className="container">
+          {/* owner r12 (B): the rail switcher carries the categories on the
+              tagged subpages too, not just on /templates */}
+          <GalleryPopularTags />
           {category ? (
             <>
               <GalleryHeaderTagged category={category} />
@@ -54,7 +57,6 @@ function TemplateGalleryPageContent() {
           ) : (
             <>
               <GalleryHeaderAll />
-              <GalleryPopularTags />
               <hr className="w-full border-muted mb-5" />
               <div className="recent-docs">
                 <GallerySearchSortHeader />
