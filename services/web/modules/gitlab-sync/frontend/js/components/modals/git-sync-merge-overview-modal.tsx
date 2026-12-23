@@ -63,7 +63,7 @@ const GitSyncMergeOverviewModal = ({
     runAsync,
   } = useAsync<UnmergedCommitsResponse | null>()
 
-  const loadUnmergedCommits = () => {
+  const loadUnmergedCommits = useCallback(() => {
     setData({})
 
     runAsync(getJSON(`/project/${projectId}/gitlab-sync/merge/overview`))
@@ -75,11 +75,11 @@ const GitSyncMergeOverviewModal = ({
             err?.info?.statusCode === 401
         ) setModalStatus('loading')
       })
-  }
+  }, [projectId, runAsync, setModalStatus])
 
   useEffect(() => {
     loadUnmergedCommits()
-  }, [projectId, runAsync])
+  }, [loadUnmergedCommits])
 
   return (
     <>

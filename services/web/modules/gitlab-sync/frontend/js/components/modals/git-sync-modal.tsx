@@ -125,7 +125,7 @@ const {
 
     fetchConnectionStatus()
 
-  }, [show, modalStatus, projectId, runAsyncConn, runAsync])
+  }, [show, modalStatus, projectId, runAsyncConn, runAsync, setError, setErrorConn, setModalStatus, t])
 
   return (
     <OLModal show={show} onHide={handleHide} backdrop="static">

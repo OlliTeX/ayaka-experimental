@@ -85,6 +85,10 @@ const GitSyncMergeModal = ({
 
     return () => setIgnoringExternalUpdates(false)
   }, [
+    setCommitMessage,
+    setError,
+    setModalStatus,
+    setProjectSyncState,
     modalStatus,
     projectId,
     commitMessage,

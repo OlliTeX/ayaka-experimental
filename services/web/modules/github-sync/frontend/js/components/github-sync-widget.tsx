@@ -52,7 +52,7 @@ const GitHubSyncWidgetInner = function GitHubSyncWidget() {
       .then(() => setConnState({ oauthLinked: false }))
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
       .finally(() => setShowUnlinkModal(false))
-  }, [runAsyncUnlink])
+  }, [runAsyncUnlink, setConnState])
 
   if (isCheckingConn) {
     return (

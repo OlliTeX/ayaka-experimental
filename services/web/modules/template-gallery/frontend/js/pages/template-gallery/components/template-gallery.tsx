@@ -38,7 +38,7 @@ export default function TemplateGallery() {
         setIsSearching(false)
       }
     }
-  }, [searchText])
+  }, [searchText, isSearching, lastNonSearchPage, setCurrentPage])
 
   const currentTemplates = visibleTemplates
 

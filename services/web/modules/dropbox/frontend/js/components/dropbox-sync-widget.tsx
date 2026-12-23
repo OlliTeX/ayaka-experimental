@@ -52,7 +52,7 @@ const DropboxSyncWidgetInner = function DropboxSyncWidget() {
       .then(() => setConnState(false))
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
       .finally(() => setShowUnlinkModal(false))
-  }, [runAsyncUnlink])
+  }, [runAsyncUnlink, setConnState])
 
   if (isCheckingConn) {
     return (
