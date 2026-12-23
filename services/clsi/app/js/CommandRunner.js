@@ -5,16 +5,8 @@
  * DS207: Consider shorter variations of null checks
  * Full docs: https://github.com/decaffeinate/decaffeinate/blob/master/docs/suggestions.md
  */
-import Settings from '@overleaf/settings'
-import logger from '@overleaf/logger'
-let commandRunnerPath
-
-if ((Settings.clsi != null ? Settings.clsi.dockerRunner : undefined) === true) {
-  commandRunnerPath = './DockerRunner.mjs'
-} else {
-  commandRunnerPath = './LocalCommandRunner.js'
-}
-logger.debug({ commandRunnerPath }, 'selecting command runner for clsi')
-const CommandRunner = (await import(commandRunnerPath)).default
+// Enforced since 2026-12-23 (owner item F): sandboxed compiles only. The
+// non-sandboxed LocalCommandRunner path has been removed.
+const CommandRunner = (await import('./DockerRunner.mjs')).default
 
 export default CommandRunner

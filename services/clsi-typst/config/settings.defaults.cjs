@@ -125,7 +125,11 @@ if (process.env.ALLOWED_COMPILE_GROUPS) {
   }
 }
 
-if ((process.env.DOCKER_RUNNER || process.env.SANDBOXED_COMPILES) === 'true') {
+// Enforced since 2026-12-23 (owner item F): sandboxed compiles are the ONLY
+// compile mode; the former DOCKER_RUNNER / SANDBOXED_COMPILES env gate is
+// gone so no deployment can disable it.
+const SANDBOXED_COMPILES_ENABLED = true
+if (SANDBOXED_COMPILES_ENABLED) {
   if (
     !fs.existsSync(Path.join(__dirname, '..', 'app', 'js', 'DockerRunner.mjs'))
   ) {
