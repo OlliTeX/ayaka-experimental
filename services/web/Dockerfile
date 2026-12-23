@@ -78,22 +78,12 @@ FROM deps AS dev
 
 ARG SENTRY_RELEASE
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
-COPY libraries/access-token-encryptor/ /overleaf/libraries/access-token-encryptor/
-COPY libraries/cypress-pnp-reporter/ /overleaf/libraries/cypress-pnp-reporter/
-COPY libraries/eslint-plugin/ /overleaf/libraries/eslint-plugin/
-COPY libraries/fetch-utils/ /overleaf/libraries/fetch-utils/
-COPY libraries/logger/ /overleaf/libraries/logger/
-COPY libraries/metrics/ /overleaf/libraries/metrics/
-COPY libraries/mongo-utils/ /overleaf/libraries/mongo-utils/
-COPY libraries/o-error/ /overleaf/libraries/o-error/
-COPY libraries/object-persistor/ /overleaf/libraries/object-persistor/
-COPY libraries/overleaf-editor-core/ /overleaf/libraries/overleaf-editor-core/
-COPY libraries/promise-utils/ /overleaf/libraries/promise-utils/
-COPY libraries/ranges-tracker/ /overleaf/libraries/ranges-tracker/
-COPY libraries/redis-wrapper/ /overleaf/libraries/redis-wrapper/
-COPY libraries/settings/ /overleaf/libraries/settings/
-COPY libraries/stream-utils/ /overleaf/libraries/stream-utils/
-COPY libraries/validation-tools/ /overleaf/libraries/validation-tools/
+# Ship ALL library workspace sources: the deps stage copies only manifests for
+# yarn resolution, and any library the web runtime imports must have its
+# source present in the final image or PnP resolution crash-loops boot
+# (notification-preferences, peer-observed 2026-12-23 on tag
+# 6.3.4-cfbd74d606). The curated per-library list kept missing one.
+COPY libraries/ /overleaf/libraries/
 COPY services/web/ /overleaf/services/web/
 # Top-level service sources the web runtime imports (legacy top-level paths
 # that are yarn workspaces deps of services/web); the dev stage previously
