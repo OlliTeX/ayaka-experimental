@@ -299,3 +299,21 @@ body.ds-nav-sidebar-page .tab-content {
 body.ds-nav-sidebar-page .text-secondary {
   color: var(--wf-muted-text) !important;
 }
+
+// owner r16 (H1/H2): one gutter grammar for every admin/user settings page:
+// 24px between the card and the rail border on the left, 24px between the
+// card and the window edge on the right. The template gallery keeps its own
+// centred container grammar.
+body.ds-nav-sidebar-page:not(:has(.template-gallery-root)) .project-ds-nav-content {
+  padding: 0 24px;
+}
+
+body.ds-nav-sidebar-page:not(:has(.template-gallery-root)) #main-content .container {
+  max-width: none;
+}
+
+// owner r16 (H3): one symbol size (20px) across the settings content area;
+// heading-scaled glyph sizes stay out of the content flow.
+body.ds-nav-sidebar-page:not(:has(.template-gallery-root)) #main-content .material-symbols {
+  font-size: 20px;
+}

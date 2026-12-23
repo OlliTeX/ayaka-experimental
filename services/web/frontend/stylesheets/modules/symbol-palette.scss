@@ -339,7 +339,10 @@
 
 // dedicated /user/symbol-palette page
 .sp-page {
-  padding: var(--spacing-06);
+  // owner r16 (H1): the ds-nav content gutter provides the inset; the old
+  // 16px page padding made this page's card sit 16px further in than every
+  // other settings page
+  padding: 0;
 }
 
 .sp-page-title {
@@ -495,5 +498,34 @@
     height: auto;
     min-height: 0;
     aspect-ratio: auto;
+  }
+}
+
+// owner r16 (G): category names below the add-category row
+.sp-settings-category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.sp-settings-category-chip {
+  border: 1px solid var(--border-divider-themed);
+  border-radius: 999px;
+  background: none;
+  color: var(--content-secondary-themed);
+  padding: 0.25rem 0.75rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--ds-nav-active-bg);
+  }
+
+  &.active {
+    background: var(--ds-nav-active-bg);
+    border-color: var(--ds-nav-active-bg);
+    color: var(--ds-nav-active-color);
+    font-weight: 600;
   }
 }

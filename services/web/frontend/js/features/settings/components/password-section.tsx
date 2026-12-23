@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import MaterialIcon from '@/shared/components/material-icon'
 import { Trans, useTranslation } from 'react-i18next'
 import {
   getUserFacingMessage,
@@ -25,7 +26,7 @@ function PasswordSection() {
   const hideChangePassword = getMeta('ol-cannot-change-password')
   return (
     <>
-      <h3>{t('change_password')}</h3>
+      <h3><MaterialIcon type="lock" />{t('change_password')}</h3>
       {hideChangePassword ? (
         <CanOnlyLogInThroughSSO />
       ) : (

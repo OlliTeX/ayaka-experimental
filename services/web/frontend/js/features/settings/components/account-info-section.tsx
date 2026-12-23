@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import MaterialIcon from '@/shared/components/material-icon'
 import { useTranslation } from 'react-i18next'
 import {
   getUserFacingMessage,
@@ -70,7 +71,7 @@ function AccountInfoSection() {
 
   return (
     <>
-      <h3 id="update-account-info">{t('update_account_info')}</h3>
+      <h3 id="update-account-info"><MaterialIcon type="person_edit" />{t('update_account_info')}</h3>
       <form id="account-info-form" onSubmit={handleSubmit}>
         {hasAffiliationsFeature ? null : (
           <ReadOrWriteFormGroup

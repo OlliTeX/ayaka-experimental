@@ -331,6 +331,20 @@ export default function SymbolPaletteSettings() {
                         {t('add')}
                     </button>
                 </div>
+                // owner r16 (G): the category names live below the add row so
+                // they are visible without opening the rail switcher
+                <div className="sp-settings-category-chips">
+                    {categories.map(cat => (
+                        <button
+                            type="button"
+                            key={cat.id}
+                            className={`sp-settings-category-chip${cat.id === selectedCategoryId ? ' active' : ''}`}
+                            onClick={() => setSelectedCategoryId(cat.id)}
+                        >
+                            {cat.label || cat.id}
+                        </button>
+                    ))}
+                </div>
             </div>
             <div className="sp-settings-section">
                 <div className="sp-settings-table-container">

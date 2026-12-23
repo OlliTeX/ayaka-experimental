@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import MaterialIcon from '@/shared/components/material-icon'
 import { useTranslation } from 'react-i18next'
 import OLButton from '@/shared/components/ol/ol-button'
 
@@ -99,14 +100,14 @@ function SessionsSection() {
 
   return (
     <>
-      <h3>{t('sessions')}</h3>
+      <h3><MaterialIcon type="schedule" />{t('sessions')}</h3>
       {loading && <p className="text-muted">{t('loading')}</p>}
       {error && <p className="text-danger">{t('error_performing_request')}</p>}
       {!loading && !error && (
         <>
-          <h3>{t('current_session')}</h3>
+          <h3><MaterialIcon type="person" />{t('current_session')}</h3>
           {table(current, t('no_other_sessions'))}
-          <h3>{t('other_sessions')}</h3>
+          <h3><MaterialIcon type="history" />{t('other_sessions')}</h3>
           <p className="small">{t('clear_sessions_description')}</p>
           {other.length > 0 && (
             <OLButton variant="primary" size="sm" onClick={() => void clearSessions()} disabled={clearing}>

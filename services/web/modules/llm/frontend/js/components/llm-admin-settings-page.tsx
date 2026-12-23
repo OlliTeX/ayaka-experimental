@@ -875,7 +875,7 @@ export default function LLMAdminSettingsPage() {
 
                   {/* overleaf-lab: (b) collapsible Ask AI action templates, one textarea per action */}
                   <div className="ol-llm-admin-settings__mt-sm">
-                      <h3 className="ol-llm-admin-settings__subsection-title">
+                      <h3 className="ol-llm-admin-settings__subsection-title"><MaterialIcon type="smart_toy" />
                           {t('ask_ai_action_templates', 'Ask AI action templates')}
                       </h3>
 

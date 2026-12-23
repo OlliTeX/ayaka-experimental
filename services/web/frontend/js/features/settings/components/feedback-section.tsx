@@ -4,6 +4,7 @@
 // attached files appended. Deliberately NOT the channel for questions about
 // LaTeX/Typst language support — the copy says so in plain terms.
 import { useRef, useState } from 'react'
+import MaterialIcon from '@/shared/components/material-icon'
 import type { ChangeEvent, FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import getMeta from '@/utils/meta'
@@ -108,7 +109,7 @@ function FeedbackSection() {
 
   return (
     <>
-      <h3>{t('feedback')}</h3>
+      <h3><MaterialIcon type="rate_review" />{t('feedback')}</h3>
       <p className="ol-feedback-disclaimer">{t('feedback_disclaimer')}</p>
       <form onSubmit={onSubmit} className="ol-feedback-form">
         <label htmlFor="ol-feedback-subject">{t('feedback_subject')}</label>
