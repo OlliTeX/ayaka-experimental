@@ -304,17 +304,17 @@ body.ds-nav-sidebar-page .text-secondary {
 // 24px between the card and the rail border on the left, 24px between the
 // card and the window edge on the right. The template gallery keeps its own
 // centred container grammar.
-body.ds-nav-sidebar-page:not(:has(.template-gallery-root)) .project-ds-nav-content {
+body.ds-nav-sidebar-page:not(:has(#template-gallery-root)) .project-ds-nav-content {
   padding: 0 24px;
 }
 
-body.ds-nav-sidebar-page:not(:has(.template-gallery-root)) #main-content .container {
+body.ds-nav-sidebar-page:not(:has(#template-gallery-root)) #main-content .container {
   max-width: none;
 }
 
 // owner r16 (H3): one symbol size (20px) across the settings content area;
 // heading-scaled glyph sizes stay out of the content flow.
-body.ds-nav-sidebar-page:not(:has(.template-gallery-root)) #main-content .material-symbols {
+body.ds-nav-sidebar-page:not(:has(#template-gallery-root)) #main-content .material-symbols {
   font-size: 20px;
 }
 
@@ -323,4 +323,21 @@ body.ds-nav-sidebar-page:not(:has(.template-gallery-root)) #main-content .materi
 // title on /admin)
 body.ds-nav-sidebar-page #main-content .card > .card-body {
   padding: 12px;
+}
+
+// owner r17 (K): the main content column on the rail pages must show the
+// ds-nav column token (--ds-nav-content-bg-secondary: light
+// --bg-light-secondary, dark --bg-dark-secondary), not the themed base
+// background; /library, /admin and /admin/instance-stats read wrong without
+// it. The template gallery keeps its own surface grammar.
+body.ds-nav-sidebar-page:not(:has(#template-gallery-root)) #main-content.content,
+body.ds-nav-sidebar-page:not(:has(#template-gallery-root)) #main-content.content-alt {
+  background-color: var(--ds-nav-content-bg-secondary);
+}
+
+// owner r17 (K): /library has no #main-content, so the wrapper's rail-colour
+// paint (project-list-ds-nav.scss) was the visible surface; give it the same
+// column token the other rail pages show.
+body.ds-nav-sidebar-page #library-root .project-list-wrapper {
+  background-color: var(--ds-nav-content-bg-secondary);
 }
