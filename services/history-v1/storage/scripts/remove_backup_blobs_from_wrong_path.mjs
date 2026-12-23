@@ -157,7 +157,7 @@ async function canDeleteBlob(projectId, hash) {
     if (args.verbose) {
       console.error(error)
     }
-    throw new Error(`No history ID found for project ${projectId}, skipping`)
+    throw new Error(`No history ID found for project ${projectId}, skipping`, { cause: error })
   }
   if (historyId === projectId) {
     throw new Error(
@@ -179,7 +179,7 @@ async function canDeleteBlob(projectId, hash) {
     }
     throw new Error(
       `Blob ${hash} is not backed up for project ${projectId} - use --force to delete anyway`
-    )
+    , { cause: error })
   }
 }
 

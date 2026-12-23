@@ -407,7 +407,7 @@ const upsertDoc = wrapWithLock(
         }))
     } catch (error) {
       if (error instanceof Errors.NotFoundError) {
-        throw new Error('folder_not_found')
+        throw new Error('folder_not_found', { cause: error })
       }
       throw error
     }
@@ -607,7 +607,7 @@ const upsertFile = wrapWithLock({
       }))
     } catch (error) {
       if (error instanceof Errors.NotFoundError) {
-        throw new Error('folder_not_found')
+        throw new Error('folder_not_found', { cause: error })
       }
       throw error
     }
@@ -627,7 +627,7 @@ const upsertFile = wrapWithLock({
           type: 'doc',
         }))
       } catch (_err) {
-        throw new Error("couldn't find existing file")
+        throw new Error("couldn't find existing file", { cause: _err })
       }
       const project =
         await ProjectEntityMongoUpdateHandler.promises.replaceDocWithFile(

@@ -200,7 +200,7 @@ export function rateLimit(rateLimiter, key, handler) {
       await rateLimiter.consume(key, 1, { method: 'userId' })
     } catch (err) {
       if (err instanceof Error) throw err
-      throw new Error('Rate limit reached, please try again later')
+      throw new Error('Rate limit reached, please try again later', { cause: err })
     }
     return await handler(...args)
   }

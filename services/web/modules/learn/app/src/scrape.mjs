@@ -66,7 +66,7 @@ async function scrapeAndCachePage(baseUrl, page) {
     const parsed = JSON.parse(blob).parse
     if (!parsed) {
       console.error(page, blob)
-      throw new Error('bad contents')
+      throw new Error('bad contents', { cause: _e })
     }
     await fs.promises.mkdir(CACHE_IN, { recursive: true })
     await fs.promises.writeFile(path, JSON.stringify(parsed, null, 2), 'utf-8')

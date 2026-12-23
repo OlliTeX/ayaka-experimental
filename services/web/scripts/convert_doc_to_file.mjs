@@ -26,9 +26,9 @@ async function main() {
     )
   } catch (err) {
     if (err instanceof Errors.NotFoundError) {
-      throw new Error('Document not found')
+      throw new Error('Document not found', { cause: err })
     } else if (err instanceof Errors.DocHasRangesError) {
-      throw new Error('Document has comments or tracked changes')
+      throw new Error('Document has comments or tracked changes', { cause: err })
     } else {
       throw err
     }

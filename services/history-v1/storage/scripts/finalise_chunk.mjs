@@ -70,7 +70,7 @@ async function finaliseCurrentChunk(historyId) {
   } catch (err) {
     throw new Error(
       `unable to read non-persisted changes from redis for history ${historyId}: ${err.message}`
-    )
+    , { cause: err })
   }
   if (nonPersistedChanges.length > 0) {
     throw new Error(

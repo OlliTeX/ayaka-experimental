@@ -183,7 +183,7 @@ describe('Example Documents', function () {
             } catch (err) {
               throw new Error(
                 `Failed to parse checks.json for example "${exampleDir}" at path "${checksJsonPath}": ${err.message}`
-              )
+              , { cause: err })
             }
           }
         })

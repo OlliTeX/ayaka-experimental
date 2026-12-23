@@ -96,7 +96,7 @@ async function getConnectedClient(clientId) {
   try {
     return await fetchJson(`http://127.0.0.1:3026/clients/${clientId}`)
   } catch (err) {
-    if (err.info?.status === 404) throw new Error('not found')
+    if (err.info?.status === 404) throw new Error('not found', { cause: err })
     throw err
   }
 }

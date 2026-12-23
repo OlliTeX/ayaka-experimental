@@ -156,9 +156,9 @@ export async function sendBrowserPush(webPushUrl, { title, body, url = null }) {
   } catch (err) {
     const status = err?.statusCode || err?.status
     if (status === 404 || status === 410) {
-      throw new Error('browser push subscription expired — user must re-enable browser notifications')
+      throw new Error('browser push subscription expired — user must re-enable browser notifications', { cause: err })
     }
-    throw new Error(`browser push failed${status ? ` (HTTP ${status})` : ''}: ${err?.message || err}`)
+    throw new Error(`browser push failed${status ? ` (HTTP ${status})` : ''}: ${err?.message || err}`, { cause: err })
   }
 
   logger.info('notification dispatched via node web-push (browser)')

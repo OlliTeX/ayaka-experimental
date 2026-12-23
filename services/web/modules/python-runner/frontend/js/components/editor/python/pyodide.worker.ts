@@ -88,7 +88,7 @@ async function loadPyodideModule(pyodideIndexUrl: string) {
       loadError instanceof Error ? loadError.message : String(loadError)
     throw new Error(
       `Unable to load Pyodide module from ${runtimeModuleUrl}. Original error: ${loadErrorMessage}`
-    )
+    , { cause: loadError })
   }
 }
 

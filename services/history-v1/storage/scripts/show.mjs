@@ -237,7 +237,7 @@ async function displayBlob(historyId, blobHash, options) {
     )
   } catch (err) {
     if (err.code === 'NoSuchKey') {
-      throw new Error(`Blob ${blobHash} not found in backup`)
+      throw new Error(`Blob ${blobHash} not found in backup`, { cause: err })
     }
     throw err
   }

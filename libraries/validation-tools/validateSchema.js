@@ -59,7 +59,7 @@ function validateSchema(schema, data) {
         return `"${fieldName}" - ` + issue.message
       })
 
-      throw new Error(errorMessages.join('; '))
+      throw new Error(errorMessages.join('; '), { cause: err })
     }
 
     throw err

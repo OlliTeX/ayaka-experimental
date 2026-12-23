@@ -29,7 +29,7 @@ const parse = function (option) {
       const opt = JSON.parse(option)
       return opt
     } catch (err) {
-      throw new Error(`problem parsing ${option}, invalid JSON`)
+      throw new Error(`problem parsing ${option}, invalid JSON`, { cause: err })
     }
   }
 }

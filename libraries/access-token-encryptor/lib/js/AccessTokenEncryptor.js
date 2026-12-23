@@ -72,7 +72,7 @@ class AccessTokenSchemeWithGenericKeyFn extends AbstractAccessTokenScheme {
     try {
       return JSON.parse(plainText)
     } catch (_e) {
-      throw new Error('error decrypting token')
+      throw new Error('error decrypting token', { cause: _e })
     }
   }
 }

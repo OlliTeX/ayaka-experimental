@@ -56,7 +56,7 @@ ${bodyContent}
   } catch (error) {
     console.log({ error })
     failedCount++
-    throw new Error(`compile ${compileNumber} failed`)
+    throw new Error(`compile ${compileNumber} failed`, { cause: error })
   }
 }
 

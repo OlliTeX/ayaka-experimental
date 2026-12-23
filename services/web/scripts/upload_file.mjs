@@ -103,7 +103,7 @@ async function validateInputs(opts) {
   try {
     fileStat = await fs.stat(localPath)
   } catch (_error) {
-    throw new Error(`local file not found: ${localPath}`)
+    throw new Error(`local file not found: ${localPath}`, { cause: _error })
   }
 
   if (!fileStat.isFile()) {
@@ -121,7 +121,7 @@ async function validateInputs(opts) {
         : `derived basename ${rawDestPath} from FILE ${localPath}`
     throw new Error(
       `provide a non-empty destination project path; invalid value ${invalidValue}`
-    )
+    , { cause: _error })
   }
 
   if (!SafePath.isCleanPath(targetPath)) {

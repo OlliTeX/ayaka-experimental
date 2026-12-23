@@ -38,7 +38,7 @@ async function replaceBlob(historyId, blobHash, options) {
       err.code === 'NoSuchKey' ||
       err.name === 'NoSuchKey'
     ) {
-      throw new Error(`Blob ${blobHash} not found in project ${historyId}`)
+      throw new Error(`Blob ${blobHash} not found in project ${historyId}`, { cause: err })
     }
     throw err
   }
