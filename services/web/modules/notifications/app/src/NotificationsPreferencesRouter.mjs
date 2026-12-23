@@ -5,17 +5,22 @@ import NotificationsPreferencesController from './NotificationsPreferencesContro
 import { startProjectNotificationConsumer } from './ProjectNotificationQueueConsumer.mjs'
 import * as Path from 'node:path'
 
+/**
+ * @param {any} webRouter
+ * @param {any} privateApiRouter
+ * @param {any} publicApiRouter
+ */
 function apply(webRouter, privateApiRouter, publicApiRouter) {
   const auth = AuthenticationController.requireLogin()
 
   // Service worker for browser push (scope: site root). Must be reachable
   // without a session (browsers fetch service workers anonymously).
   AuthenticationController.addEndpointToLoginWhitelist('/sw.js')
-  webRouter.get('/sw.js', (req, res) => {
+  webRouter.get('/sw.js', /** @type {(req: any, res: any) => void} */ ((req, res) => {
     res.setHeader('Content-Type', 'application/javascript')
     res.setHeader('Service-Worker-Allowed', '/')
     res.sendFile(Path.resolve(import.meta.dirname, '../../app/sw.js'))
-  })
+  }))
 
   // Global ("mute all") preferences — used by /user/notification-preferences
   webRouter.get(

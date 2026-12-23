@@ -7,7 +7,14 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "noImplicitAny": false,
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
     "paths": {
+      "@/*": ["./services/web/frontend/js/*"],
+      "@shared/*": ["./services/web/shared/*"],
+      "@modules/*": ["./services/web/modules/*"],
+      "@wf/*": ["./services/web/modules/writefull/frontend/js/integration/src/*"],
+      "@ol-types/*": ["./services/web/types/*"],
       "@overleaf/access-token-encryptor": [
         "./libraries/access-token-encryptor"
       ],

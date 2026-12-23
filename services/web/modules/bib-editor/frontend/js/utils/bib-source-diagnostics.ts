@@ -246,7 +246,8 @@ export function attachDiagnostics(
       e => d.from >= e.sourceStart && d.from < e.sourceEnd
     )
     if (owner) {
-      const list = byEntry.get(owner) ?? []
+      const existing = byEntry.get(owner)
+      const list: BibSourceDiagnostic[] = existing ? [...existing] : []
       list.push(d)
       byEntry.set(owner, list)
     } else {

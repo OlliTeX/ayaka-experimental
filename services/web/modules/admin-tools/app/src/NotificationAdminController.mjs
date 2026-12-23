@@ -38,16 +38,19 @@ const baseDelayMs =
 
 async function _getSettings() {
   await connectionPromise
-  const doc = await db.notificationSettings.findOne({ _id: SETTINGS_ID })
+  const doc = /** @type {any} */ (await /** @type {any} */ (db.notificationSettings).findOne({ _id: /** @type {any} */ (SETTINGS_ID) }))
   return {
     dryRun: Boolean(doc?.dryRun),
   }
 }
 
+/**
+ * @param {any} patch
+ */
 async function _saveSettings(patch) {
   await connectionPromise
-  await db.notificationSettings.updateOne(
-    { _id: SETTINGS_ID },
+  await /** @type {any} */ (db.notificationSettings).updateOne(
+    { _id: /** @type {any} */ (SETTINGS_ID) },
     { $set: { ...patch, updatedAt: new Date() } },
     { upsert: true }
   )
@@ -169,7 +172,7 @@ async function testSend(req, res, next) {
   } catch (err) {
     logger.warn({ err }, 'admin test notification failed')
     if (!res.headersSent) {
-      res.status(502).json({ message: `Test notification failed: ${err.message}` })
+      res.status(502).json({ message: `Test notification failed: ${/** @type {any} */ (err).message}` })
     }
   }
 }

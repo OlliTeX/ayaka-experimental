@@ -57,6 +57,10 @@ function templateDir() {
 
 // Read a template file and apply lodash's plain `<%= project_name %>`
 // substitution, returning the split lines (Node `.split('\n')` semantics).
+/**
+ * @param {any} name
+ * @param {any} rel
+ */
 function buildTemplateFileLines(name, rel) {
   let raw
   try {
@@ -71,6 +75,13 @@ function buildTemplateFileLines(name, rel) {
 
 // Add `name` as a doc in the root folder and (when isRoot) set it as the root
 // doc. Returns the created doc.
+/**
+ * @param {any} project
+ * @param {any} ownerId
+ * @param {any} name
+ * @param {any} docLines
+ * @param {any} isRoot
+ */
 async function addTypstDoc(project, ownerId, name, docLines, isRoot) {
   const { doc } = await ProjectEntityUpdateHandler.promises.addDoc(
     project._id,
@@ -87,6 +98,12 @@ async function addTypstDoc(project, ownerId, name, docLines, isRoot) {
   return doc
 }
 
+/**
+ * @param {any} project
+ * @param {any} ownerId
+ * @param {any} template
+ * @param {any} projectName
+ */
 async function seedTemplate(project, ownerId, template, projectName) {
   const dir = templateDir()
   switch (template) {
@@ -156,7 +173,11 @@ async function seedTemplate(project, ownerId, template, projectName) {
  * 200:  { project_id, owner_ref, owner: {first_name,last_name,email,_id} }
  */
 export default {
-  async newTypstProject(req, res) {
+  /**
+ * @param {any} req
+ * @param {any} res
+ */
+async newTypstProject(req, res) {
     const start = Date.now()
     const currentUser = SessionManager.getSessionUser(req.session)
     const {
@@ -169,7 +190,7 @@ export default {
     const { body } = parseReq(req, newTypstProjectSchema, { logOnly: true })
     const projectName =
       body.projectName != null ? body.projectName.trim() : undefined
-    const template = TEMPLATES.includes(body.template)
+    const template = TEMPLATES.includes(body.template ?? '')
       ? body.template
       : 'basic'
 
@@ -223,7 +244,7 @@ export default {
       // errors are not. Log at the matching level and rethrow so the standard
       // error handler still produces the correct status/body.
       const isClientError = /InvalidName|blank|too long/i.test(
-        String(err.message)
+        String(/** @type {any} */ (err).message)
       )
       ;(isClientError ? logger.warn : logger.error)(
         { userId, template, err, ms: Date.now() - start },

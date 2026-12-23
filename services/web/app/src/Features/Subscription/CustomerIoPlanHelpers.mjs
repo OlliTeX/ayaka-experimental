@@ -7,7 +7,7 @@ import PlansLocator from './PlansLocator.mjs'
 /**
  * @typedef {InstanceType<typeof import('../../models/Subscription.mjs').Subscription>} MongoSubscription
  * @typedef {import('../../../../types/subscription/plan').Plan} Plan
- * @typedef {import('../../../../modules/subscriptions/app/src/PaymentService.mjs').PaymentRecord} PaymentRecord
+ * @typedef {any} PaymentRecord — the subscriptions module is not part of this fork; plan payloads are loosely typed here
  * @typedef {import('../../../../types/user-email').UserEmailData} UserEmailData
  */
 
@@ -275,7 +275,7 @@ function hasIndividualAiAssistAddOn(individualSubscription, paymentRecord) {
 
   return Boolean(
     paymentRecord?.subscription?.addOns?.some(
-      addOn => addOn.code === AI_ADD_ON_CODE
+      /** @type {(addOn: any) => boolean} */ (addOn => addOn.code === AI_ADD_ON_CODE)
     )
   )
 }

@@ -1,4 +1,5 @@
-import { SharingPermissions } from '../modules/sharing-permissions/app/src/types'
+// The sharing-permissions module is not part of this fork; keep the name local.
+type SharingPermissions = any
 import { Brand } from './helpers/brand'
 
 export type RefProviders = {

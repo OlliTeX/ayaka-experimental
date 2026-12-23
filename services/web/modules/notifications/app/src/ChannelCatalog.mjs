@@ -16,12 +16,15 @@
  *   build(values)       -> channel URL (webpush://<base64url(sub)>)
  */
 
-const b64url = obj =>
-  Buffer.from(JSON.stringify(obj)).toString('base64url')
+const b64url = /** @type {(obj: any) => string} */ ((obj =>
+  Buffer.from(JSON.stringify(obj)).toString('base64url')))
 
 /** Browser push: the subscription JSON travels base64url-encoded after
  *  the scheme; the dispatcher decodes it and signs the push with the
  *  web process's VAPID key. */
+/**
+ * @param {any} values
+ */
 function buildWebPush(values) {
   const sub = values.subscription
   if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
@@ -53,21 +56,30 @@ export function listChannelTypes() {
  * @param {string} type
  */
 export function getChannel(type) {
-  return CATALOG[type] || null
+  return /** @type {Record<string, any>} */ (CATALOG)[type] || null
 }
 
 /** Build the channel URL from user values. Throws when required values
  *  are missing. */
+/**
+ * @param {any} type
+ * @param {any} values
+ * @param {any} pinned
+ */
 export function buildChannelUrl(type, values = {}, pinned = {}) {
-  const channel = CATALOG[type]
+  const channel = /** @type {Record<string, any>} */ (CATALOG)[type]
   if (!channel) throw new Error(`unknown channel type: ${type}`)
   return channel.build(values, pinned)
 }
 
 /** Mask values for read APIs: '••••' + last 4 chars. (Browser push has
  *  no display secrets — it reports subscription presence instead.) */
+/**
+ * @param {any} type
+ * @param {any} values
+ */
 export function maskChannelValues(type, values = {}, { reveal = false } = {}) {
-  const channel = CATALOG[type]
+  const channel = /** @type {Record<string, any>} */ (CATALOG)[type]
   if (!channel) return values
   if (channel.browserPush) {
     if (!values.subscription) return { subscriptionSet: false }
@@ -80,13 +92,14 @@ export function maskChannelValues(type, values = {}, { reveal = false } = {}) {
     return { subscriptionSet: true, endpointHost }
   }
   if (reveal) return values
+  /** @type {Record<string, any>} */
   const masked = {}
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined || value === null) {
       masked[key] = value
       continue
     }
-    const field = channel.fields.find(f => f.key === key)
+    const field = channel.fields.find(/** @type {(f: any) => boolean} */ (f => f.key === key))
     if (field?.secret && typeof value === 'string' && value.length > 0) {
       const tail = value.slice(-4)
       masked[key] = `••••${tail}`

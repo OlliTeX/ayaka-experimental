@@ -25,6 +25,10 @@ import {
  * (project_id: null for the global doc).
  */
 
+/**
+ * @param {any} project
+ * @param {any} userId
+ */
 function _hasProjectAccess(project, userId) {
   if (!project) return false
   const userIdString = new ObjectId(userId).toString()
@@ -85,9 +89,9 @@ async function getProjectPreferences(userId, projectId) {
     }),
   ])
 
-  const preferences = preference
+  const preferences = /** @type {any} */ (preference
     ? normalizeProjectPreferences(preference)
-    : normalizeProjectPreferences({})
+    : normalizeProjectPreferences({}))
 
   // Contract: the frontend hook (use-project-notification-preferences.ts)
   // reads `muteAllNotifications` from this response to render the
@@ -98,6 +102,11 @@ async function getProjectPreferences(userId, projectId) {
   return preferences
 }
 
+/**
+ * @param {any} userId
+ * @param {any} projectId
+ * @param {any} preferences
+ */
 async function saveProjectPreferences(userId, projectId, preferences) {
   await _ensureProjectMembership(userId, projectId)
 
@@ -129,6 +138,14 @@ async function getGlobalPreferences(userId) {
     : normalizeGlobalPreferences({})
 }
 
+/**
+ * @param {any} userId
+ * @param {any} preferences
+ */
+/**
+ * @param {any} userId
+ * @param {any} preferences
+ */
 async function saveGlobalPreferences(userId, preferences) {
   const normalizedPreferences = normalizeGlobalPreferences(preferences)
 
@@ -154,7 +171,11 @@ async function saveGlobalPreferences(userId, preferences) {
  * secret — the browser owns it). Email needs no stored configuration: it
  * goes to the account email by default.
  */
+/**
+ * @param {any} userId
+ */
 async function saveChannelConfiguration(userId, { channels = {} }) {
+  /** @type {Record<string, any>} */
   const set = {}
   for (const [type, values] of Object.entries(channels)) {
     const channel = getChannel(type)
@@ -190,12 +211,16 @@ async function saveChannelConfiguration(userId, { channels = {} }) {
  * value presence and the masked values (browser push reports subscription
  * presence instead of values).
  */
+/**
+ * @param {any} userId
+ */
 async function getChannelConfiguration(userId) {
   const doc = await db.notificationsPreferences.findOne({
     user_id: new ObjectId(userId),
     project_id: null,
   })
 
+  /** @type {Record<string, any>} */
   const channels = {}
   for (const type of listChannelTypes()) {
     const channel = getChannel(type)
@@ -213,6 +238,9 @@ async function getChannelConfiguration(userId) {
 
 /** Clear the user's stored browser-push subscription. Email delivery is
  * unaffected (it goes to the account email). */
+/**
+ * @param {any} userId
+ */
 async function deletePushSubscription(userId) {
   await db.notificationsPreferences.updateOne(
     { user_id: new ObjectId(userId), project_id: null },

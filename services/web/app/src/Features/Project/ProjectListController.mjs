@@ -65,7 +65,7 @@ const getProjectsJsonSchema = z.object({
 })
 
 /**
- * @import { GetProjectsRequest, GetProjectsResponse, AllUsersProjects, MongoProject, FormattedProject, MongoTag, SubscriptionRecord } from "./types"
+ * @import { GetProjectsRequest, GetProjectsResponse, AllUsersProjects, MongoProject, FormattedProject, MongoTag } from "./types"
  * @import { Project, ProjectApi, ProjectAccessLevel, Filters, Page, Sort, UserRef } from "../../../../types/project/dashboard/api"
  * @import { Affiliation } from "../../../../types/affiliation"
  * @import { Source } from "../Authorization/types"
@@ -923,7 +923,9 @@ async function _injectProjectUsers(projects) {
     }
   }
 
-  return projects.map(project => ({
+  return /** @type {Project[]} */ (
+    /** @type {unknown} */ (
+      projects.map(project => ({
     id: project.id,
     name: project.name,
     archived: project.archived,
@@ -942,6 +944,8 @@ async function _injectProjectUsers(projects) {
     owner_ref: undefined,
     compiler: project.compiler || 'latex',
   }))
+    )
+  )
 }
 
 /**

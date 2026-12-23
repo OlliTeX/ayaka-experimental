@@ -38,7 +38,6 @@ import { SplitTestInfo } from '../../../types/split-test'
 import { ValidationStatus } from '../../../types/group-management/validation'
 import { ManagedInstitution } from '../../../types/subscription/dashboard/managed-institution'
 import { OnboardingFormData } from '../../../types/onboarding'
-import { GroupSSOTestResult } from '../../../modules/group-settings/frontend/js/utils/types'
 import {
   AccessToken,
   InstitutionLink,
@@ -62,14 +61,18 @@ import { SubscriptionChangePreview } from '../../../types/subscription/subscript
 import { SubscriptionCreationPreview } from '../../../types/subscription/subscription-creation-preview'
 import { DefaultNavbarMetadata } from '@/shared/components/types/default-navbar-metadata'
 import { FooterMetadata } from '@/shared/components/types/footer-metadata'
-import type { ScriptLogType } from '../../../modules/admin-panel/frontend/js/features/script-logs/script-log'
 import { Subscription as AdminSubscription } from '../../../types/admin/subscription'
 import { AdminCapability } from '../../../types/admin-capabilities'
-import { AlgoliaConfig } from '../../../modules/algolia-search/frontend/js/types'
-import { WritefullPublicEnv } from '@wf/domain/writefull-public-env'
 import { UserNotificationPreferences } from '../../../types/notifications'
-import { SharingPermissions } from '../../../modules/sharing-permissions/app/src/types'
 import { FullHistoryFailure } from '@ol-types/history/projectHistory'
+// Type-only aliases for modules that are not part of this fork; the frontend
+// babel build strips these imports, the backend type-check needs names.
+type GroupSSOTestResult = any
+type ScriptLogType = any
+type AlgoliaConfig = any
+type SharingPermissions = any
+type WritefullPublicEnv = any
+
 
 export interface Meta {
   'ol-ExposedSettings': ExposedSettings

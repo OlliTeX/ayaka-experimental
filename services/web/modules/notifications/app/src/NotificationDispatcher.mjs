@@ -32,6 +32,7 @@ const SETTINGS_ID = 'global'
  * @returns {Promise<{emailAddress:string|null, pushUrl:string|null}>}
  */
 export async function resolveRecipientChannels(userId, email) {
+  /** @type {{emailAddress: string|null, pushUrl: string|null}} */
   const result = { emailAddress: email || null, pushUrl: null }
 
   if (userId) {
@@ -75,15 +76,18 @@ export async function resolveRecipientChannels(userId, email) {
 // `webpush` field). Subscriptions are bound to the public key, so they must
 // stay stable — do not regenerate casually.
 
+/** @type {Promise<any> | null} */
 let _vapidPromise = null
 
 export async function getVapidKeys() {
   if (_vapidPromise) return _vapidPromise
   _vapidPromise = (async () => {
     await connectionPromise
-    const doc = await db.notificationSettings
-      .findOne({ _id: SETTINGS_ID })
-      .catch(() => null)
+    const doc = await /** @type {Promise<any>} */ (
+      /** @type {unknown} */ (
+        db.notificationSettings.findOne({ _id: /** @type {any} */ (SETTINGS_ID) })
+      )
+    ).catch(() => null)
     const stored = doc?.webpush?.vapid
     // A valid Web Push (VAPID) public key is a 65-byte uncompressed P-256
     // point, i.e. 87-88 base64url chars. Older/invalid keys (e.g. 57-byte
@@ -106,7 +110,7 @@ export async function getVapidKeys() {
     const { generateVAPIDKeys } = await import('web-push')
     const { publicKey, privateKey } = generateVAPIDKeys()
     await db.notificationSettings.updateOne(
-      { _id: SETTINGS_ID },
+      { _id: /** @type {any} */ (SETTINGS_ID) },
       { $set: { 'webpush.vapid': { publicKey, privateKey, createdAt: new Date() } } },
       { upsert: true }
     )
@@ -154,11 +158,12 @@ export async function sendBrowserPush(webPushUrl, { title, body, url = null }) {
   try {
     await sendNotification(subscription, payload, { TTL: 120 })
   } catch (err) {
-    const status = err?.statusCode || err?.status
+    const e = /** @type {any} */ (err)
+    const status = e?.statusCode || e?.status
     if (status === 404 || status === 410) {
       throw new Error('browser push subscription expired — user must re-enable browser notifications', { cause: err })
     }
-    throw new Error(`browser push failed${status ? ` (HTTP ${status})` : ''}: ${err?.message || err}`, { cause: err })
+    throw new Error(`browser push failed${status ? ` (HTTP ${status})` : ''}: ${e?.message || err}`, { cause: err })
   }
 
   logger.info('notification dispatched via node web-push (browser)')
@@ -174,8 +179,10 @@ export async function sendBrowserPush(webPushUrl, { title, body, url = null }) {
  * Uses a dedicated transport because the global EmailSender may have
  * incorrect TLS settings (e.g. secure=false on port 465).
  */
+/** @type {any} */
 let _directTransport = null
 
+/** @type {Promise<any> | null} */
 let _directTransportPromise = null
 
 function getDirectTransport() {
@@ -208,6 +215,9 @@ function getDirectTransport() {
 
 // Escape HTML in user-visible body content (project names are
 // owner-controllable) before the markdown-ish substitutions run.
+/**
+ * @param {any} value
+ */
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -216,6 +226,13 @@ function escapeHtml(value) {
     .replace(/"/g, '&quot;')
 }
 
+/**
+ * @param {any} recipientEmail
+ * @param {object} payload
+ * @param {any} payload.title
+ * @param {any} payload.body
+ * @param {any} payload.url
+ */
 export async function sendDirectEmail(recipientEmail, { title, body, url = null }) {
   const transport = await getDirectTransport()
   const Settings = (await import('@overleaf/settings')).default
@@ -303,7 +320,7 @@ export async function sendNotification({
     )
   }
 
-  const results = await Promise.all(attempts)
+  const results = /** @type {any[]} */ (await Promise.all(attempts))
   const failures = results.filter(r => r.error)
   const ok = results.filter(r => !r.error)
 

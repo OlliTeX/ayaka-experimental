@@ -16,7 +16,10 @@ const createProject = new RateLimiter('create-project', {
 })
 
 export default {
-  apply(webRouter) {
+  /**
+ * @param {any} webRouter
+ */
+apply(webRouter) {
     // Create a Typst project (compiler 'typst') from one of the bundled
     // dependency-free templates. Mirrors the TeX /project/new shape
     // (auth + CSRF are applied by the web router, and the same

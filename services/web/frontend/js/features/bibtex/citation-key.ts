@@ -1,4 +1,4 @@
-import { BibtexNameList } from '@shared/bibtex/bibtex-name.mts'
+import { BibtexNameList, lastSurnameToken } from '@shared/bibtex/bibtex-name.mts'
 
 const YEAR_REGEX = /^\d{4}$/
 
@@ -26,7 +26,7 @@ export function generateBaseCitationKey({
 }): string {
   const firstAuthor = authors.names[0]
   if (!firstAuthor) return ''
-  const surname = firstAuthor.toLast().replace(/[^\p{L}\p{N}]/gu, '')
+  const surname = lastSurnameToken(firstAuthor).replace(/[^\p{L}\p{N}]/gu, '')
   if (!surname) return ''
   if (!YEAR_REGEX.test(year.trim())) return ''
   return surname + year.trim()

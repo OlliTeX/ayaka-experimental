@@ -22,6 +22,7 @@ export type GetProjectsResponse = express.Response<GetProjectsResponseBody>
 export type MongoProject = {
   _id: string
   name: string
+  compiler?: string
   lastUpdated: Date
   lastUpdatedBy: string
   publicAccesLevel: string
@@ -55,6 +56,7 @@ export type AllUsersProjects = {
 export type FormattedProject = {
   id: string
   name: string
+  compiler?: string
   owner_ref?: string | null
   owner?
   lastUpdated: Date

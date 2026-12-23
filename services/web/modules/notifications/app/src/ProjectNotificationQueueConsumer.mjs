@@ -46,6 +46,7 @@ export function getQueueRedisConfig() {
   }
 }
 
+/** @type {any} */
 let queueInstance = null
 
 // Hard cap for a hook run inside the queue worker: a handler that never
@@ -58,6 +59,11 @@ export const HOOK_TIMEOUT_MS = Number(
   process.env.PROJECT_NOTIFICATION_HOOK_TIMEOUT_MS
 ) || 30_000
 
+/**
+ * @param {any} hookName
+ * @param {any} payload
+ * @param {any} timeoutMs
+ */
 export function fireHookWithTimeout(
   hookName,
   payload,
@@ -70,10 +76,10 @@ export function fireHookWithTimeout(
       reject(new Error(`${hookName} hook timed out after ${timeoutMs}ms`))
     }, timeoutMs)
 
-    const done = (settle) => {
+    const done = /** @type {(settle: any) => void} */ ((settle) => {
       clearTimeout(timer)
       settle()
-    }
+    })
 
     fire(hookName, payload).then(
       result => done(() => resolve(result)),
@@ -105,21 +111,21 @@ export function startProjectNotificationConsumer() {
   const queue = new Queue(QUEUE_NAME, { redis })
   queueInstance = queue
 
-  queue.process(async job => {
+  queue.process(/** @type {(job: any) => Promise<void>} */ (async job => {
     const { projectId, timestamp, userId } = job.data
     await fireHookWithTimeout('projectModified', {
       projectId,
       timestamp,
       userId,
     })
-  })
+  }))
 
-  queue.on('error', err => {
+  queue.on('error', /** @type {(err: any) => void} */ ((err) => {
     logger.error(
       { err, queue: QUEUE_NAME },
       `project-notification consumer queue error`
     )
-  })
+  }))
 
   addConnectionDrainer(`queue consumer ${QUEUE_NAME}`, async () => {
     await queue.close()

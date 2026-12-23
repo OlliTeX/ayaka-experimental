@@ -48,6 +48,9 @@ const GRACE_DELAY_MS =
   Number(process.env.NOTIFICATION_EVENT_GRACE_DELAY_MS) || 2 * 60 * 1000
 const SECURITY_GRACE_DELAY_MS = 5 * 1000
 
+/**
+ * @param {any} project
+ */
 function _memberIds(project) {
   const ids = new Set()
   if (project?.owner_ref) ids.add(String(project.owner_ref))
@@ -134,7 +137,7 @@ async function _resolveRecipients(event, args, project) {
  *
  * @param {string} eventKey one of the keys in NotificationEvents.EVENTS
  * @param {object} args
- * @param {string} [args.projectId]
+ * @param {string|null} [args.projectId]
  * @param {string|null} [args.actorId] the acting user (if any)
  * @param {string|null} [args.targetUserId] the specific recipient
  *   (required for specific-user events)
@@ -160,7 +163,7 @@ export async function scheduleEventNotification(
   // For a destroyed project (projectDeleted) the project doc is already
   // gone; fall back to the member list captured before destruction.
   const fallbackMemberIds = projectGone
-    ? (context.memberIds || []).map(String)
+    ? ((/** @type {any} */ (context).memberIds) || []).map(String)
     : []
 
   if (projectGone && !fallbackMemberIds.length) {
@@ -168,11 +171,11 @@ export async function scheduleEventNotification(
     return { scheduled: 0 }
   }
 
-  let recipientIds = await _resolveRecipients(event, { projectId, actorId, targetUserId }, project)
+  let recipientIds = await _resolveRecipients(event, { projectId: /** @type {string | undefined} */ (projectId), actorId, targetUserId }, project)
   // If the project is gone we can't read its members — use the fallback list.
   if (projectGone) {
     recipientIds = fallbackMemberIds.filter(
-      id => !actorId || id !== String(actorId)
+      /** @type {(id: any) => boolean} */ (id => !actorId || id !== String(actorId))
     )
   }
   if (!recipientIds.length) {
@@ -197,13 +200,13 @@ export async function scheduleEventNotification(
       project && event.recipientType !== 'specific-user'
         ? {
             recipient_id: new ObjectId(recipientId),
-            project_id: new ObjectId(projectId),
+            project_id: new ObjectId(/** @type {string} */ (projectId)),
             emailType: eventKey,
           }
         : project && event.recipientType === 'specific-user'
           ? {
               recipient_id: new ObjectId(recipientId),
-              project_id: new ObjectId(projectId),
+              project_id: new ObjectId(/** @type {string} */ (projectId)),
               emailType: eventKey,
             }
           : {

@@ -115,10 +115,10 @@ export function applyOverleafHostConstraints (
   opts: HostAppConstraints,
 ): void {
   const doc = win.document
-  if (!doc || (doc as Record<string, unknown>).__overleafDrawioConstraints) {
+  if (!doc || (doc as unknown as Record<string, unknown>).__overleafDrawioConstraints) {
     return
   }
-  ;(doc as Record<string, unknown>).__overleafDrawioConstraints = true
+  ;(doc as unknown as Record<string, unknown>).__overleafDrawioConstraints = true
 
   const strip = (): void => {
     // (owner 2026-10-13 round 2: "remove the File menu item completely")
@@ -233,7 +233,8 @@ export function applyOverleafHostConstraints (
   if (MO && doc.body) {
     const observer = new MO(mutations => {
       let hit = false
-      for (const m of mutations) {
+      const muts = mutations as unknown as MutationRecord[]
+      for (const m of Array.from(muts)) {
         if (m.type === 'attributes') {
           if (
             (m.attributeName ?? '').match(/^(class|data-action|title|style)$/)

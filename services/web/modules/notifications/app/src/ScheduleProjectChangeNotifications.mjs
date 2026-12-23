@@ -21,6 +21,9 @@ const MIN_DELAY_MS = Number(
 const EMAIL_TYPE = 'trackedChangesNotification'
 const COMMENT_EMAIL_TYPE = 'commentNotification'
 
+/**
+ * @param {any} project
+ */
 function _collectMemberIds(project) {
   const memberIds = new Set()
 
@@ -49,7 +52,6 @@ function _collectMemberIds(project) {
 }
 
 /**
- * @param {string} id
  * @param {string} projectId
  * @param {string[]} userIds
  */
@@ -77,7 +79,6 @@ async function _loadProjectPreferences(projectId, userIds) {
 }
 
 /**
- * @param {string} id
  * @param {string[]} userIds
  */
 async function _loadGlobalPreferences(userIds) {
@@ -108,6 +109,12 @@ async function _loadGlobalPreferences(userIds) {
  *
  * Idempotent: one doc per (recipient_id, project_id, emailType) via upsert,
  * so repeated runs refresh the schedule instead of duplicating.
+ */
+/**
+ * @param {object} p
+ * @param {any} p.projectId
+ * @param {any} p.timestamp
+ * @param {any} p.userId
  */
 export async function scheduleProjectChangeNotifications({
   projectId,
@@ -247,6 +254,12 @@ export async function scheduleProjectChangeNotifications({
  *
  * The sender is never notified of their own comment (same editor-exclusion
  * principle as project changes).
+ */
+/**
+ * @param {object} p
+ * @param {any} p.projectId
+ * @param {any} p.userId
+ * @param {any} p.senderId
  */
 export async function scheduleCommentNotifications({
   projectId,

@@ -86,7 +86,7 @@ async function globalPreferencesPage(req, res, next) {
         eventCategories: EVENT_CATEGORIES.map(category => ({
           category,
           labelKey: `notification_event_category_${category}`,
-          events: eventsInCategory(category),
+          events: eventsInCategory(/** @type {any} */ (category)),
         })),
         channelConfiguration: await NotificationsPreferencesHandler.promises
           .getChannelConfiguration(userId),
@@ -123,7 +123,7 @@ async function getGlobalPreferences(req, res, next) {
  */
 async function updateGlobalPreferences(req, res, next) {
   try {
-    const { body } = parseReq(req, globalPreferencesSchema)
+    const { body } = /** @type {any} */ (parseReq(req, globalPreferencesSchema))
     const userId = SessionManager.getLoggedInUserId(req.session)
 
     await NotificationsPreferencesHandler.promises.saveGlobalPreferences(
@@ -298,6 +298,11 @@ async function saveChannelConfiguration(req, res, next) {
  * Store the browser PushSubscription (from the settings page JS):
  *   POST /user/notification-preferences/subscribe { subscription }
  */
+/**
+ * @param {any} req
+ * @param {any} res
+ * @param {any} next
+ */
 async function savePushSubscription(req, res, next) {
   try {
     const userId = SessionManager.getLoggedInUserId(req.session)
@@ -333,6 +338,11 @@ async function savePushSubscription(req, res, next) {
  *
  * Remove the stored browser-push subscription (used by the "Disable in this
  * browser" button, which also unsubscribes the service worker client-side).
+ */
+/**
+ * @param {any} req
+ * @param {any} res
+ * @param {any} next
  */
 async function deletePushSubscription(req, res, next) {
   try {

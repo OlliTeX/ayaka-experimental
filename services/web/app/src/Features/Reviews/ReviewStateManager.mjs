@@ -25,6 +25,9 @@ const ID_REGEX = /^[0-9a-f]{24}$/
 /**
  * Validate a parsed review state bundle. Throws on any problem.
  */
+/**
+ * @param {any} state
+ */
 export function validateReviewState(state) {
   if (state?.format !== 'overleaf-comments-and-changes') {
     throw new Error('not an overleaf-comments-and-changes bundle (bad "format")')
@@ -84,6 +87,10 @@ export function validateReviewState(state) {
  * recorded offsets (comment texts + tracked insertions). Deleted text is
  * gone by definition and can only be position-checked.
  */
+/**
+ * @param {any} bundleDoc
+ * @param {any} text
+ */
 export function matchBundleDocToText(bundleDoc, text) {
   const comments = bundleDoc?.ranges?.comments ?? []
   const changes = bundleDoc?.ranges?.changes ?? []
@@ -136,22 +143,20 @@ async function _userExists(userId) {
 /**
  * Reconstitute a review state bundle in a freshly created project.
  *
- * @param {object} params
- * @param {object} params.project - the new project ({ _id })
- * @param {Array<{docId: string|object, text: string}>} params.docs - the new
- *   project's docs with their full text
- * @param {object} params.state - the validated review state bundle
- * @returns {Promise<{docs: Array, threads: Array}>} a report
+ * @param {any} params - destructured to { project, docs, state }
+ * @returns {Promise<{docs: any[], threads: any[]}>} a report
  */
-async function restoreReviewState({ project, docs, state }) {
+async function restoreReviewState(params) {
+  const { project, docs, state } = params
   validateReviewState(state)
+  /** @type {{docs: any[], threads: any[]}} */
   const report = { docs: [], threads: [] }
   // normalize ids to strings (they may be live ObjectId instances)
   const projectId = String(project._id)
-  const normalizedDocs = docs.map(doc => ({
+  const normalizedDocs = docs.map(/** @type {(doc: any) => any} */ (doc => ({
     docId: String(doc.docId),
     text: doc.text,
-  }))
+  })))
 
   // 1. match bundle docs to the new docs by content (doc ids differ)
   const assignments = []
@@ -243,7 +248,7 @@ async function restoreReviewState({ project, docs, state }) {
         try {
           await ChatApiHandler.promises.resolveThread(projectId, threadId, resolver)
         } catch (err) {
-          report.threads.push({ threadId, status: 'resolve-failed', reason: err.message })
+          report.threads.push({ threadId, status: 'resolve-failed', reason: /** @type {any} */ (err).message })
         }
       }
     }
@@ -257,7 +262,7 @@ async function restoreReviewState({ project, docs, state }) {
   // always restored.
   for (const assignment of assignments) {
     const comments = assignment.comments.filter(
-      comment => comment.op?.t == null || okThreadIds.has(String(comment.op.t))
+      /** @type {(comment: any) => boolean} */ (comment => comment.op?.t == null || okThreadIds.has(String(comment.op.t)))
     )
     const changes = assignment.changes
     if (comments.length === 0 && changes.length === 0) {

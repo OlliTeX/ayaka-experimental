@@ -13,3 +13,15 @@ export class BibtexNameList {
       .filter(name => name !== '')
   }
 }
+
+/**
+ * Surname token for citation keys: the part before a comma ("Smith, John" ->
+ * "Smith"), else the last whitespace-separated token ("John Smith" -> "Smith").
+ * Replaces the old String.prototype.toLast() calls, which never existed here.
+ */
+export function lastSurnameToken(name: string): string {
+  const comma = name.indexOf(',')
+  if (comma !== -1) return name.slice(0, comma).trim()
+  const parts = name.trim().split(/\s+/).filter(part => part !== '')
+  return parts.length ? parts[parts.length - 1] : ''
+}
