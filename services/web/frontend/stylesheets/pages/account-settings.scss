@@ -288,3 +288,13 @@
   font-weight: 600;
   margin: 0 0 1rem;
 }
+
+// owner r13 (D): at phone widths the custom keybindings table's min-content
+// width (nowrap kbd chips) forced the whole content column past the viewport.
+// Let the table scroll inside its own box instead of stretching the column.
+@media (max-width: 576px) {
+  .kb-custom-table {
+    display: block;
+    overflow-x: auto;
+  }
+}

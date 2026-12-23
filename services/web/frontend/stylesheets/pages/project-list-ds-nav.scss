@@ -910,3 +910,12 @@ body.ds-nav-sidebar-page:has(> #main-content > #sessions-chrome-root) {
     min-width: 0;
   }
 }
+
+// owner r13 (D): flex items default to min-width:auto, so the keybindings
+// table's min-content width stretched the whole content column past the
+// viewport on phones; let the column shrink and scroll inside itself instead.
+.project-list-wrapper > .project-ds-nav-content-and-messages,
+.project-ds-nav-content-and-messages > .project-ds-nav-content {
+  min-width: 0;
+}
+
