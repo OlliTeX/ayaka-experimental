@@ -143,7 +143,11 @@ COPY services/web/ /overleaf/services/web/
 COPY tools/migrations/ /overleaf/tools/migrations/
 
 # Omit Server Pro/CE specific scripts from SaaS image
-RUN rm /overleaf/services/web/modules/server-ce-scripts -rf
+# NOTE: upstream SaaS images `rm -rf` modules/server-ce-scripts here, but the
+# Yarn PnP map generated in the deps stage still resolves that workspace
+# package, so deleting the files after install crash-loops the container
+# ("Qualified path resolution failed", peer-observed 2026-12-23 on tag
+# 6.3.4-5579445dc4). The old published images ship the module; keep it.
 RUN OVERLEAF_CONFIG=/overleaf/services/web/config/settings.overrides.saas.js nice yarn run precompile-pug
 
 ENV NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs"
