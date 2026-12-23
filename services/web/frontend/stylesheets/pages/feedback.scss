@@ -1,0 +1,82 @@
+// owner item D (2026-12-23): the /user/settings Feedback form.
+.ol-feedback-disclaimer {
+  border-left: 3px solid #ff0000;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0 1rem;
+  font-size: 0.9em;
+}
+
+.ol-feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 46rem;
+
+  label {
+    font-weight: 600;
+    margin-top: 0.5rem;
+  }
+
+  input[type='text'],
+  .ol-feedback-body {
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    padding: 0.5rem;
+    background: transparent;
+    color: inherit;
+  }
+
+  .ol-feedback-body {
+    min-height: 10rem;
+    overflow-y: auto;
+
+    &:empty::before {
+      content: attr(data-placeholder);
+      color: #888;
+    }
+  }
+}
+
+.ol-feedback-toolbar {
+  display: flex;
+  gap: 0.25rem;
+
+  button {
+    min-width: 2.25rem;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover {
+      filter: brightness(1.15);
+    }
+  }
+}
+
+.ol-feedback-files {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+}
+
+.ol-feedback-files-size {
+  opacity: 0.75;
+  font-size: 0.85em;
+}
+
+.ol-feedback-ok {
+  color: #1a7f37;
+}
+
+.ol-feedback-err {
+  color: #ff0000;
+}

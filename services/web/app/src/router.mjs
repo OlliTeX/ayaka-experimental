@@ -20,6 +20,7 @@ import UserInfoController from './Features/User/UserInfoController.mjs'
 import UserController from './Features/User/UserController.mjs'
 import UserEmailsController from './Features/User/UserEmailsController.mjs'
 import UserPagesController from './Features/User/UserPagesController.mjs'
+import FeedbackController from './Features/User/FeedbackController.mjs'
 import TutorialController from './Features/Tutorial/TutorialController.mjs'
 import DocumentController from './Features/Documents/DocumentController.mjs'
 import CompileManager from './Features/Compile/CompileManager.mjs'
@@ -334,6 +335,14 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     '/user/settings',
     AuthenticationController.requireLogin(),
     UserController.updateUserSettings
+  )
+  // owner item D (2026-12-23): feedback form -> email to the admin address
+  webRouter.post(
+    '/user/feedback',
+    AuthenticationController.requireLogin(),
+    ...FeedbackController.feedbackMiddleware,
+    FeedbackController.submitFeedback,
+    FeedbackController.feedbackErrorHandler
   )
   webRouter.get(
     '/user/keybind',

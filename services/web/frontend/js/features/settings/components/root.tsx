@@ -11,6 +11,7 @@ import LinkingSection, { useVisibleSubscriptions, hasSettingsLinkingContent } fr
 import BetaProgramSection from './beta-program-section'
 import LabsProgramSection from './labs-program-section'
 import SessionsSection from './sessions-section'
+import FeedbackSection from './feedback-section'
 import NewsletterSection from './newsletter-section'
 import LeaveSection from './leave-section'
 import * as eventTracking from '../../../infrastructure/event-tracking'
@@ -45,6 +46,7 @@ type SectionId =
   | 'sessions'
   | 'notifications'
   | 'newsletter'
+  | 'feedback'
   | 'leave'
 
 /**
@@ -114,6 +116,7 @@ function SettingsPageContent({
     beta: 'rocket_launch',
     labs: 'science',
     sessions: 'devices_other',
+    feedback: 'feedback',
     notifications: 'notifications',
     newsletter: 'article',
     leave: 'logout',
@@ -148,6 +151,8 @@ function SettingsPageContent({
   // owner review 2026-12-22 (I2): user LLM settings live on their own page
   // (/user/llm-settings), not as a section of /user/settings
   entries.push({ id: 'sessions', label: t('sessions'), node: <SessionsSection /> })
+  // owner item D (2026-12-23): feedback form for every signed-in user
+  entries.push({ id: 'feedback', label: t('feedback'), node: <FeedbackSection /> })
   if (isOverleaf) {
     entries.push(
       inNotificationsSplitTest
