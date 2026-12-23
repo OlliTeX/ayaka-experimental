@@ -78,8 +78,10 @@ function SettingsPageRootInner() {
       <>
         {/* owner r12 (D): the page header lives outside the card, like the
             template's page grammar */}
-        <h1 className="ds-page-header-title settings-page-title"><span className="material-symbols" aria-hidden="true">manage_accounts</span>{t('settings')}</h1>
-        <p className="ds-page-header-desc">{t('settings_page_desc')}</p>
+        <div className="page-header">
+          <h1 className="ds-page-header-title settings-page-title"><span className="material-symbols" aria-hidden="true">manage_accounts</span>{t('settings')}</h1>
+          <p className="ds-page-header-desc">{t('settings_page_desc')}</p>
+        </div>
         <OLPageContentCard>
           <div className="settings-switcher" data-active={active}>
             <ManagedAccountAlert />
