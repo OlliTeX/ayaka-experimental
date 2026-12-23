@@ -605,7 +605,6 @@ async function _runSynctex(projectId, userId, command, opts) {
   const compileGroup = runInOutputDir ? 'synctex-output' : 'synctex'
   const defaultImageName =
     Settings.clsi && Settings.clsi.docker && Settings.clsi.docker.image
-  // eslint-disable-next-line @typescript-eslint/return-await
   return await OutputCacheManager.promises.queueDirOperation(
     outputDir,
     /**

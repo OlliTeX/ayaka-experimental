@@ -16,7 +16,7 @@ describe('Editing a message', async function () {
     const content = 'thread message'
     const newContent = 'updated thread message'
     let messageId
-    let originalTimestamp
+    let originalTimestamp = undefined
     beforeEach(async function () {
       projectId = new ObjectId().toString()
       userId = new ObjectId().toString()

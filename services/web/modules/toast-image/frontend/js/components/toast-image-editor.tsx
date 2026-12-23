@@ -48,8 +48,8 @@ const FilerobotImageEditor = lazy(
 const TAB_IDS: Array<
   'Finetune' | 'Filters' | 'Adjust' | 'Annotate' | 'Watermark' | 'Resize'
 > = ['Finetune', 'Filters', 'Adjust', 'Annotate', 'Watermark', 'Resize']
-const TAB_ADJUST: 'Adjust' = 'Adjust'
-const TOOL_CROP: 'Crop' = 'Crop'
+const TAB_ADJUST = 'Adjust' as const
+const TOOL_CROP = 'Crop' as const
 
 type EditorFile = {
   _id: string

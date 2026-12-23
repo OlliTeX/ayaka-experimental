@@ -58,6 +58,7 @@ export function safeSegment(value) {
     value.length > 0 &&
     value !== '.' &&
     value !== '..' &&
+    // eslint-disable-next-line no-control-regex -- control characters are matched/stripped deliberately
     !/[/\\\u0000-\u001f\u007f]/.test(value)
   )
 }

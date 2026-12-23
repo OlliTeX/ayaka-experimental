@@ -36,9 +36,10 @@ function ModalDeleteAuthenticationToken({ handleHide, accessToken }: Props) {
                     <Trans 
                         i18nKey="git_authentication_token_create_modal_info_2"
                         components={[
-                            <strong />,
+                            <strong key="strong" />,
                             // eslint-disable-next-line jsx-a11y/anchor-has-content -- label injected by i18next Trans at runtime
                             <a
+                                key="docs-link"
                                 href="/learn/how-to/Git_integration_authentication_tokens"
                                 target="_blank"
                                 rel="noopener noreferrer"

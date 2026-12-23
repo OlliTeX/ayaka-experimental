@@ -101,6 +101,7 @@ export function capabilities() {
 }
 
 function capText(text) {
+  // eslint-disable-next-line no-control-regex -- control characters are matched/stripped deliberately
   let t = String(text || '').replace(/\u0000/g, '').trim()
   if (t.length > MAX_CHARS) {
     t = t.slice(0, MAX_CHARS) + `\n\n[... truncated at ${MAX_CHARS.toLocaleString()} characters ...]`

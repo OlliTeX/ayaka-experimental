@@ -1,4 +1,3 @@
-/* eslint-disable @overleaf/require-script-runner */
 import logger from '@overleaf/logger'
 import { processNotifications } from '../modules/notifications/app/src/ProcessNotifications.mjs'
 

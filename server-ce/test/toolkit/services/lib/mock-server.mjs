@@ -85,11 +85,12 @@ function serve(routes) {
       await found.handler({ req, res, url, body, params: found.params })
     } catch (err) {
       if (err instanceof NoResponse) return
+      let reported = err
       if (!(err instanceof HttpError)) {
         console.error(err)
-        err = new HttpError(500, err.message)
+        reported = new HttpError(500, err.message)
       }
-      send(res, err.status, { message: err.message, ...err.extra })
+      send(res, reported.status, { message: reported.message, ...reported.extra })
     }
   }
 }

@@ -117,7 +117,7 @@ describe('word-count', function () {
     })
   })
 
-  it('does not follow \input/\include into other files when includeIncludedFiles is false', function () {
+  it('does not follow \\input/\\include into other files when includeIncludedFiles is false', function () {
     // word-count.tex pulls in extra-words.tex ("test test") via 6 \input/\include
     // statements. With includeIncludedFiles=false the CURRENT file is counted
     // only, so those 12 words (48 chars) are excluded, while every other

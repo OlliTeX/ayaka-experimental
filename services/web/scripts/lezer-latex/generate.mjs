@@ -1,4 +1,3 @@
-/* eslint-disable @overleaf/require-script-runner */
 // This script doesn't work with ScriptRunner because it is run during the build process.
 import { buildParserFile } from '@lezer/generator'
 import { writeFileSync, readFileSync } from 'node:fs'

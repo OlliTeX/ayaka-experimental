@@ -1,4 +1,3 @@
-/* eslint-disable @overleaf/require-script-runner */
 // This script doesn't work with ScriptRunner because it is run during the build process.
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'

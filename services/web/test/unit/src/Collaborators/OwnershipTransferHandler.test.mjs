@@ -599,7 +599,7 @@ describe('OwnershipTransferHandler', function () {
     })
 
     describe('happy path', function () {
-      let tag, fromUserEmail, projects
+      let tag, fromUserEmail = undefined, projects
 
       beforeEach(function (ctx) {
         tag = {

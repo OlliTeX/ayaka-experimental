@@ -31,14 +31,12 @@ let webpackManifest
 async function loadManifest() {
   switch (process.env.NODE_ENV) {
     case 'production':
-      /* eslint-disable import/no-unresolved */
       // Only load webpack manifest file in production.
       webpackManifest = (
         await import('../../../public/manifest.json', {
           with: { type: 'json' },
         })
       ).default
-      /* eslint-enable import/no-unresolved */
       break
     case 'development': {
       // In dev, fetch the manifest from the webpack container.
@@ -221,7 +219,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       res.locals.currentUrl = parsedOriginalUrl.pathname
       res.locals.currentUrlWithQueryParams =
         parsedOriginalUrl.pathname + parsedOriginalUrl.search
-    } catch (err) {
+    } catch {
       return next(new Errors.InvalidError())
     }
     res.locals.capitalize = function (string) {

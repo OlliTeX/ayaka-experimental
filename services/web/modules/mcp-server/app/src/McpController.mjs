@@ -37,6 +37,7 @@ import { rateLimit } from './McpUtils.mjs'
 function clientIdentity(req) {
   const raw = req?.headers?.['x-mcp-client']
   if (typeof raw !== 'string') return 'mcp'
+  // eslint-disable-next-line no-control-regex -- control characters are matched/stripped deliberately
   const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80)
   return cleaned.length ? cleaned : 'mcp'
 }

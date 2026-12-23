@@ -3,7 +3,6 @@ import type {
   FooterMetadata,
 } from '@/shared/components/types/footer-metadata'
 import OLRow from '@/shared/components/ol/ol-row'
-import OLCol from '@/shared/components/ol/ol-col'
 import LanguagePicker from '@/shared/components/language-picker'
 import React from 'react'
 
@@ -87,20 +86,6 @@ function ThinFooter({
             ))}
           </ul>
         </OLRow>
-        {false && (
-          <OLRow>
-            <OLCol lg={12}>
-              <p className="copyright-notice">
-                Overleaf Community Edition™ is a free unsupported software that
-                may contain vulnerabilities and used at your own risk. Use of
-                Overleaf Community Edition™ here is not operated, supported or
-                endorsed by Overleaf®. It has been provided "AS IS" with all
-                liability disclaimed (to the fullest extent lawful) and all
-                rights reserved.
-              </p>
-            </OLCol>
-          </OLRow>
-        )}
       </div>
     </footer>
   )

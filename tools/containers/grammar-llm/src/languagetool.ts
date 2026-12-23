@@ -241,7 +241,7 @@ function anchorInsertion(
   const added = addedText.trim();
   if (!added) return null;
   const base = run.offset;
-  const isPunct = /^\s*[.,!?;:'"()\[\]{}]+\s*$/.test(added);
+  const isPunct = /^\s*[.,!?;:'"()[]\]{}]+\s*$/.test(added);
 
   // Next non-whitespace token at/after pos (within the run).
   const rest = run.text.slice(pos);

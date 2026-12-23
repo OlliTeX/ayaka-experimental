@@ -454,7 +454,7 @@ const _CompileController = {
       enableCheckpointCompiles,
     } = await _getSplitTestOptions(req, res)
     // CE: saas feature gate removed so png2pdf / compile-from-history options are sent
-    if (true) {
+    {
       options.compileFromClsiCache = true
       options.populateClsiCache = true
       options.compileFromHistory = compileFromHistory

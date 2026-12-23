@@ -56,7 +56,7 @@ function exportFromEditor(
   cy.findByRole('menuitem', { name: label }).click()
   return cy.wait('@convert').then(({ response }) => {
     expect(response?.statusCode).to.equal(200)
-    const { downloadUrl } = response?.body
+    const downloadUrl = response?.body?.downloadUrl
     expect(downloadUrl).to.be.a('string')
     return cy
       .request({ url: downloadUrl, encoding: 'binary' })

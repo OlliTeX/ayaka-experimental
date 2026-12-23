@@ -28,11 +28,15 @@ export function formatCurrency(
       ...options,
       currencyDisplay: 'narrowSymbol',
     })
-  } catch {}
+  } catch {
+    // locale formatting fell back to the default above
+  }
 
   try {
     return amount.toLocaleString(locale, options)
-  } catch {}
+  } catch {
+    // locale formatting fell back to the default above
+  }
 
   return `${currency} ${amount}`
 }

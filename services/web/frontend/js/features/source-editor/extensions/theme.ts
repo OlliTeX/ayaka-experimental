@@ -308,10 +308,8 @@ const loadSelectedTheme = async (editorTheme: string) => {
 
     // We store these in a cache, so we'll reuse after the first load
     const extension = [
-      // eslint-disable-next-line @overleaf/no-generated-editor-themes
-      EditorView.theme(theme, { dark }),
-      // eslint-disable-next-line @overleaf/no-generated-editor-themes
-      EditorView.theme(highlightStyle, { dark }),
+        EditorView.theme(theme, { dark }),
+        EditorView.theme(highlightStyle, { dark }),
     ]
 
     themeCache.set(editorTheme, extension)

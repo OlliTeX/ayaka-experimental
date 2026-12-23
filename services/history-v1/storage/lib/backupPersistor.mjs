@@ -68,12 +68,13 @@ export function pathToProjectFolder(bucketName, path) {
   switch (bucketName) {
     case deksBucket:
     case chunksBucket:
-    case projectBlobsBucket:
+    case projectBlobsBucket: {
       const projectFolder = Path.join(...path.split('/').slice(0, 3)) + '/'
       if (!PROJECT_FOLDER_REGEX.test(projectFolder)) {
         throw new OError('invalid project folder', { bucketName, path })
       }
       return projectFolder
+    }
     default:
       throw new Error(`${bucketName} does not store per-project files`)
   }

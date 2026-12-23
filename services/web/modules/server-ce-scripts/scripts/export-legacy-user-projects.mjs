@@ -1,4 +1,3 @@
-/* eslint-disable @overleaf/require-script-runner */
 import minimist from 'minimist'
 import {
   mkdirSync,

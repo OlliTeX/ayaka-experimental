@@ -55,7 +55,9 @@ export async function downloadBlobToDir(historyId, blob, tmpDir) {
   } catch (error) {
     try {
       await fs.promises.unlink(filePath)
-    } catch {}
+    } catch {
+      // unlink failure is non-fatal; the blob is already gone logically
+    }
     throw error
   }
 }

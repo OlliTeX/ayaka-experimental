@@ -32,7 +32,7 @@ const GitSyncConflictModal = ({ projectSyncState, handleHide, setModalStatus }: 
           <Trans
             i18nKey="github_manual_merge_user_prompt"
             values={{sharelatex_branch: projectSyncState.unmergedBranchName }}
-            components={[<b />]}
+            components={[<b key="b" />]}
           />
         </p>
       </OLModalBody>

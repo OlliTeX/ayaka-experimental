@@ -67,10 +67,11 @@ const GitSyncMergeModal = ({
             setModalStatus('show-conflict')
             break
 
-          default:
+          default: {
             const message = `Unexpected merge status received: ${data.mergeStatus}`
             const msError = new Error(message)
             setError(msError)
+          }
             throw msError
         }
         setProjectSyncState(data)

@@ -721,7 +721,7 @@ describe('Filestore', function () {
 
       if (backendSettings.backend === 'gcs') {
         describe('when deleting a file in GCS', function () {
-          let content, error, dateBefore, dateAfter
+          let content, error = undefined, dateBefore, dateAfter
 
           beforeEach('upload and delete file', async function () {
             content = '_wombat_' + Math.random()

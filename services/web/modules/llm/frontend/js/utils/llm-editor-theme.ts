@@ -48,7 +48,6 @@ export function applyEditorThemeVars(scope: HTMLElement | null): void {
             const bgLum = luminance(c)
             fg = bgLum < 0.4 ? '#f4f5f6' : '#111418'
             scope.style.setProperty('--wf-editor-fg', fg)
-            bg = bg // keep the real background
         }
     }
     if (bg) scope.style.setProperty('--wf-editor-bg', bg)

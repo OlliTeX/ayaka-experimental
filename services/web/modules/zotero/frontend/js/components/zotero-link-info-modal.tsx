@@ -71,7 +71,7 @@ const ZoteroLinkInfoModal = ({ show, isError, handleHide }: ZoteroLinkInfoModalP
               <Trans
                 i18nKey="you_currently_have_x_linked_with_your_overleaf_account"
                 values={{ managers: t('zotero') }}
-                components={[<b />]}
+                components={[<b key="b" />]}
               />
             }
           />

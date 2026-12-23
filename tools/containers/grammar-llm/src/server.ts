@@ -13,7 +13,7 @@
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { isLanguageSupported, loadConfig, type Config } from './config.js';
-import { CheckEngine, type CheckEngine } from './engine.js';
+import { CheckEngine } from './engine.js';
 import { createLogger, type Logger } from './log.js';
 import {
   buildCheckResponse,

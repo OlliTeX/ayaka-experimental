@@ -16,11 +16,6 @@ export default function ActionsManageTemplate() {
   const { pdfFile } = useDetachCompileContext()
   const { t } = useTranslation()
 
-  const templatesAdmin = getMeta('ol-showTemplatesServerPro')
-  if (!templatesAdmin) {
-    return null
-  }
-
   const handleShowModal = useCallback(() => {
     eventTracking.sendMB('left-menu-template')
     setShowModal(true)
@@ -30,8 +25,14 @@ export default function ActionsManageTemplate() {
     ({ template_id: templateId }: TemplateManageResponse) => {
       location.assign(`/template/${templateId}`)
     },
-    [location]
+    // location is an outer-scope global; listing it would be an invalid dep
+    []
   )
+
+  const templatesAdmin = getMeta('ol-showTemplatesServerPro')
+  if (!templatesAdmin) {
+    return null
+  }
 
   return (
     <>

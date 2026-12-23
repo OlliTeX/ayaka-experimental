@@ -40,6 +40,9 @@ export default [
       // Vendored ShareJS bundle: Babel-transpiled iterator helpers throw
       // inside finally by design; we do not hand-maintain that shape.
       'services/web/frontend/js/vendor/libs/sharejs.js',
+      // Vendored ONNX runtime wasm glue: minified Emscripten output; we do not
+      // hand-maintain that shape.
+      'services/web/modules/symbol-palette/frontend/js/recognition/assets/ort-wasm-simd-threaded.mjs',
       // Generated vendor artifacts: hunspell wasm glue (emscripten) and the
       // lezer grammar outputs — machine-generated, not app code (the lezer
       // .mjs files are git-ignored; ignoring them here keeps local/CI counts
@@ -75,7 +78,7 @@ export default [
     files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'],
     languageOptions: {
       parser: tsParser,
-      parserOptions: { ecmaVersion: 2022, sourceType: 'module' },
+      parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
       globals: { ...globals.browser, ...globals.node },
     },
     plugins: { '@typescript-eslint': tsPlugin },
@@ -107,7 +110,7 @@ export default [
   {
     files: ['**/*.js', '**/*.mjs', '**/*.cjs', '**/*.jsx'],
     languageOptions: {
-      ecmaVersion: 2022,
+      ecmaVersion: 'latest',
       sourceType: 'module',
       // ratchet burn: several legacy .js files contain JSX; without jsx
       // parsing they were parse-error debt instead of real lint findings
