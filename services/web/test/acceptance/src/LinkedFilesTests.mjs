@@ -36,7 +36,7 @@ LinkedUrlProxy.get('/', (req, res, next) => {
     return res.sendStatus(404)
   }
 })
-LinkedUrlProxy.use(handleValidationError)
+LinkedUrlProxy.use.bind(LinkedUrlProxy)(handleValidationError)
 
 // history-v1 addresses blobs by the git-style sha1 of their content.
 function blobHash(content) {

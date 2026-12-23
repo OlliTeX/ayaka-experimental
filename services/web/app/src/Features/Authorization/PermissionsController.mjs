@@ -24,7 +24,7 @@ const {
  * Function that returns middleware to add an `assertPermission` function to the request object to check if the user has a specific capability.
  * @returns {() => (req: Request, res: Response, next: NextFunction) => void} The middleware function that adds the `assertPermission` function to the request object.
  */
-function useCapabilities() {
+function capabilitiesMiddleware() {
   /**
    * @param {Request} req
    * @param {Response} res
@@ -131,5 +131,5 @@ function requirePermission(...requiredCapabilities) {
 
 export default {
   requirePermission,
-  useCapabilities,
+  capabilitiesMiddleware,
 }

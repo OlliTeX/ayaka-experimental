@@ -12,15 +12,14 @@ type TemplateManageResponse = {
 }
 
 export default function ActionsManageTemplate() {
+  const [showModal, setShowModal] = useState(false)
+  const { pdfFile } = useDetachCompileContext()
+  const { t } = useTranslation()
 
   const templatesAdmin = getMeta('ol-showTemplatesServerPro')
   if (!templatesAdmin) {
     return null
   }
-
-  const [showModal, setShowModal] = useState(false)
-  const { pdfFile } = useDetachCompileContext()
-  const { t } = useTranslation()
 
   const handleShowModal = useCallback(() => {
     eventTracking.sendMB('left-menu-template')

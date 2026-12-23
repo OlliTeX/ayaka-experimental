@@ -35,7 +35,7 @@ export default {
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(rateLimiterPage),
       AsyncLocalStorage.middleware,
-      PermissionsController.useCapabilities(),
+      PermissionsController.capabilitiesMiddleware(),
       LibraryController.libraryPage
     )
     webRouter.get(
@@ -43,7 +43,7 @@ export default {
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(rateLimiterPage),
       AsyncLocalStorage.middleware,
-      PermissionsController.useCapabilities(),
+      PermissionsController.capabilitiesMiddleware(),
       LibraryController.libraryTrashPage
     )
 

@@ -322,7 +322,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
   webRouter.get(
     '/user/settings',
     AuthenticationController.requireLogin(),
-    PermissionsController.useCapabilities(),
+    PermissionsController.capabilitiesMiddleware(),
     UserPagesController.settingsPage
   )
   webRouter.get(
@@ -338,7 +338,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
   webRouter.get(
     '/user/keybind',
     AuthenticationController.requireLogin(),
-    PermissionsController.useCapabilities(),
+    PermissionsController.capabilitiesMiddleware(),
     UserPagesController.keybindPage
   )
   webRouter.get(
@@ -362,7 +362,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     '/user/emails',
     AuthenticationController.requireLogin(),
     AsyncLocalStorage.middleware,
-    PermissionsController.useCapabilities(),
+    PermissionsController.capabilitiesMiddleware(),
     UserController.ensureAffiliationMiddleware,
     UserEmailsController.list
   )
@@ -409,7 +409,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
   webRouter.post(
     '/user/emails/primary-email-check',
     AuthenticationController.requireLogin(),
-    PermissionsController.useCapabilities(),
+    PermissionsController.capabilitiesMiddleware(),
     UserEmailsController.primaryEmailCheck
   )
 
@@ -573,7 +573,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
       RateLimiterMiddleware.rateLimit(rateLimiters.openDashboard),
       AsyncLocalStorage.middleware,
       domainCaptureTestSessionMiddleware,
-      PermissionsController.useCapabilities(),
+      PermissionsController.capabilitiesMiddleware(),
       ProjectListController.projectListPage
     )
   }
@@ -602,7 +602,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
         params: ['Project_id'],
       }),
       AsyncLocalStorage.middleware,
-      PermissionsController.useCapabilities(),
+      PermissionsController.capabilitiesMiddleware(),
       AuthorizationMiddleware.ensureUserCanReadProject,
       ProjectController.loadEditor
     )

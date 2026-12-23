@@ -27,7 +27,7 @@ export default {
       '/user/subscription',
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
-      PermissionsController.useCapabilities(),
+      PermissionsController.capabilitiesMiddleware(),
       SubscriptionController.userSubscriptionPage
     )
 
@@ -126,14 +126,14 @@ export default {
     webRouter.get(
       '/subscription/invites/:token/',
       RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
-      PermissionsController.useCapabilities(),
+      PermissionsController.capabilitiesMiddleware(),
       TeamInvitesController.viewInvite
     )
     webRouter.get(
       '/subscription/invites/',
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
-      PermissionsController.useCapabilities(),
+      PermissionsController.capabilitiesMiddleware(),
       TeamInvitesController.viewInvites
     )
     webRouter.put(
@@ -219,7 +219,7 @@ export default {
       '/user/subscription/reactivate',
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
-      PermissionsController.useCapabilities(),
+      PermissionsController.capabilitiesMiddleware(),
       SubscriptionController.reactivateSubscription
     )
 

@@ -249,7 +249,7 @@ shapes (so reference diffs stay machine-comparable). `download` sends
 
 ```
 GET /library          requireLogin, AsyncLocalStorage.middleware,
-                       PermissionsController.useCapabilities()
+                       PermissionsController.capabilitiesMiddleware()
                        → res.render('library/library', { libraryView: 'library' })
 GET /library/trashed  same → libraryView: 'trash'
 ```
