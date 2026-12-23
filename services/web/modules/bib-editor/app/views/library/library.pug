@@ -15,7 +15,7 @@ block append meta
 	meta(name="ol-libraryEnabled" data-type="boolean" content="true")
 	if userSettings
 		meta(name="ol-userSettings" data-type="json" content=userSettings)
-	meta(name="ol-overallThemes" data-type="json" content=overallThemes)
+	// ol-overallThemes comes from layout-react.pug, which this view extends.
 
 block content
 	#library-root
