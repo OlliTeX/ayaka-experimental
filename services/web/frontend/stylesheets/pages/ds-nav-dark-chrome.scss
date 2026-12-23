@@ -110,6 +110,8 @@ body.ds-nav-sidebar-page {
   --wf-row-hi: #ffffff;
   --wf-border-in: #dfe5ec;
   --wf-muted: #475569;
+  // owner r14: AA muted text token (--wf-muted is used for rules/borders)
+  --wf-muted-text: #566070;
   // owner r11 note 0: the space around a box equals the padding inside it
   --wf-box-pad: 1.5rem;
 
@@ -227,6 +229,8 @@ body[data-theme='default'].ds-nav-sidebar-page {
   --wf-row-hi: #38445a;
   --wf-border-in: #46536b;
   --wf-muted: #aab4c9;
+  // owner r14: AA muted text token for the dark card skins
+  --wf-muted-text: #aab4c9;
 }
 
 // owner review 2026-12-23 r10: the two server-rendered admin pages keep their
@@ -275,4 +279,13 @@ body[data-theme='default'].ds-nav-sidebar-page {
 // are not double-padded.
 body.ds-nav-sidebar-page:not(:has(main#main-content .container)) .project-ds-nav-content {
   padding: 0 24px;
+}
+
+// owner r14: bootstrap's .text-secondary utility resolves through
+// --bs-secondary-rgb, which this fork maps to pure white (#fff) — white on
+// white in the light theme on every ds-nav surface. Pin it to the AA muted
+// token in both themes (light #566070 = 6.4:1 on white, dark #aab4c9 =
+// 4.7:1 on the dark card skins).
+body.ds-nav-sidebar-page .text-secondary {
+  color: var(--wf-muted-text) !important;
 }

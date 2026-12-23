@@ -78,7 +78,11 @@ samp {
 }
 
 .text-muted {
-  color: var(--content-disabled) !important;
+  // owner r14: --content-disabled is a disabled-control token and fails
+  // AA (~2.0:1 on white in light, ~2.2:1 on the dark card skins); the
+  // ds-nav pages pin it to an AA muted token, other surfaces keep the
+  // historical value via the fallback
+  color: var(--wf-muted-text, var(--content-disabled)) !important;
 }
 
 .dm-mono {
