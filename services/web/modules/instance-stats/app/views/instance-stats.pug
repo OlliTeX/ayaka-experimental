@@ -15,6 +15,29 @@ block vars
 
 
 block content
+	script
+		| (function () {
+		| 	// the script tag precedes the title in the DOM, so look it up lazily
+		| 	function sync(link) {
+		| 		var title = document.getElementById('stats-active-title');
+		| 		if (!title || !link) { return; }
+		| 		var icons = window.__statsIcons || {};
+		| 		var id = (link.getAttribute('href') || '').slice(1);
+		| 		var icon = icons[id];
+		| 		title.innerHTML =
+		| 			(icon
+		| 				? '<span class="material-symbols" aria-hidden="true">' + icon + '</span>'
+		| 				: '') +
+		| 			(link.textContent || '');
+		| 	}
+		| 	function currentSubLink() {
+		| 		// the visible main pane carries the active sub-pill strip
+		| 		var pane = document.querySelector('.tab-pane.active');
+		| 		return pane ? pane.querySelector('.subnav .nav-link.active') : null;
+		| 	}
+		| 	document.addEventListener('shown.bs.tab', function () { sync(currentSubLink()); });
+		| 	document.addEventListener('DOMContentLoaded', function () { sync(currentSubLink()); });
+		| })();
 	style
 		| .ol-tabs[data-ol-bookmarkable-tabset] > .nav-tabs-container, .ol-tabs[data-ol-bookmarkable-tabset] ul.nav-pills { display: none; }
 	.project-ds-nav-page.website-redesign.ds-nav-hides-top-navbar
@@ -27,8 +50,14 @@ block content
 						| #instance-stats-root .ol-tabs .nav-tabs { min-width: 0; flex-wrap: wrap; }
 						| #instance-stats-root .stat-chart { height: 400px; }
 						| #instance-stats-root .subnav .nav-link { font-size: 0.9rem; }
+						| #instance-stats-root .stats-active-title-col { margin-right: auto; }
+						| .project-ds-nav-page .project-list-wrapper .project-list-sidebar-wrapper-react ul.project-list-filters .sidebar-filter-button-sub,
+						| .ds-nav-page .project-list-wrapper .project-list-sidebar-wrapper-react ul.project-list-filters .sidebar-filter-button-sub {
+						| 	padding-left: calc(var(--spacing-05) + var(--spacing-05));
+						| }
 						| #instance-stats-root .subnav .nav-link.active { font-weight: 600; }
 						| #instance-stats-root .stat-title { font-size: 1.15rem; font-weight: 600; margin: 0.5rem 0 0.75rem; }
+						| #instance-stats-root .stats-active-title-col .stat-title { margin: 0; display: flex; align-items: center; gap: 0.5rem; }
 						| #instance-stats-root .current-values .cv-card .cv-refresh { border: 1px solid #d0d0d0; border-radius: 4px; background: #fff; padding: 2px 8px; font-size: 0.8rem; cursor: pointer; }
 						| #instance-stats-root .current-values .cv-card .cv-refresh:hover { background: #f0f0f0; }
 
@@ -45,6 +74,10 @@ block content
 										.card-body
 
 											.row.justify-content-end
+												.col-auto.stats-active-title-col
+													h3.stat-title#stats-active-title
+														span.material-symbols(aria-hidden='true') person
+														| Active users
 												.col-2
 													label.form-label(for='timeFilter') Show:
 													select#timeFilter.form-select
@@ -76,19 +109,10 @@ block content
 																	a.nav-link#target-user-user-count(href='#user-user-count' role='tab' aria-selected='false' aria-controls='user-user-count' data-bs-toggle='pill' data-bs-target='#user-user-count') Registered users
 														.tab-content.mt-3
 															.tab-pane.active(role='tabpanel' id='user-active-users' aria-labelledby='target-user-active-users')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') person
-																	| Active users
 																#active-users.stat-chart
 															.tab-pane(role='tabpanel' id='user-user-count' aria-labelledby='target-user-user-count')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') group
-																	| Registered users
 																#user-count.stat-chart
 															.tab-pane(role='tabpanel' id='user-invitations' aria-labelledby='target-user-invitations')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') mail
-																	| Pending invitations
 																#invitations.stat-chart
 
 													.tab-pane(role='tabpanel' id='project')
@@ -106,29 +130,14 @@ block content
 																	a.nav-link#target-project-deleted-volume(href='#project-deleted-volume' role='tab' aria-selected='false' aria-controls='project-deleted-volume' data-bs-toggle='pill' data-bs-target='#project-deleted-volume') Trashed &amp; deleted
 														.tab-content.mt-3
 															.tab-pane.active(role='tabpanel' id='project-active-projects' aria-labelledby='target-project-active-projects')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') folder
-																	| Active projects
 																#active-projects.stat-chart
 															.tab-pane(role='tabpanel' id='project-project-count' aria-labelledby='target-project-project-count')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') archive
-																	| Projects
 																#project-count.stat-chart
 															.tab-pane(role='tabpanel' id='project-file-count' aria-labelledby='target-project-file-count')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') description
-																	| Files
 																#file-count.stat-chart
 															.tab-pane(role='tabpanel' id='project-dormant-projects' aria-labelledby='target-project-dormant-projects')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') block
-																	| Dormant projects
 																#dormant-projects.stat-chart
 															.tab-pane(role='tabpanel' id='project-deleted-volume' aria-labelledby='target-project-deleted-volume')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') delete_forever
-																	| Trashed &amp; deleted volume
 																#deleted-volume.stat-chart
 
 													.tab-pane(role='tabpanel' id='storage')
@@ -148,34 +157,16 @@ block content
 																	a.nav-link#target-storage-file-sizes(href='#storage-file-sizes' role='tab' aria-selected='false' aria-controls='storage-file-sizes' data-bs-toggle='pill' data-bs-target='#storage-file-sizes') Large files
 														.tab-content.mt-3
 															.tab-pane.active(role='tabpanel' id='storage-mongodb-storage' aria-labelledby='target-storage-mongodb-storage')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') storage
-																	| MongoDB storage
 																#mongodb-storage.stat-chart
 															.tab-pane(role='tabpanel' id='storage-overleaf-storage' aria-labelledby='target-storage-overleaf-storage')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') folder
-																	| Overleaf data directory
 																#overleaf-storage.stat-chart
 															.tab-pane(role='tabpanel' id='storage-redis-storage' aria-labelledby='target-storage-redis-storage')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') cached
-																	| Redis storage
 																#redis-storage.stat-chart
 															.tab-pane(role='tabpanel' id='storage-s3-storage' aria-labelledby='target-storage-s3-storage')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') cloud
-																	| S3 buckets
 																#s3-storage.stat-chart
 															.tab-pane(role='tabpanel' id='storage-top10-projects' aria-labelledby='target-storage-top10-projects')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') star
-																	| Top-10 projects
 																#top10-projects.stat-chart
 															.tab-pane(role='tabpanel' id='storage-file-sizes' aria-labelledby='target-storage-file-sizes')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') text_snippet
-																	| Large files
 																#file-sizes.stat-chart
 
 													.tab-pane(role='tabpanel' id='system')
@@ -199,39 +190,18 @@ block content
 																	a.nav-link#target-system-network-if-top(href='#system-network-if-top' role='tab' aria-selected='false' aria-controls='system-network-if-top' data-bs-toggle='pill' data-bs-target='#system-network-if-top') Busiest interface
 														.tab-content.mt-3
 															.tab-pane.active(role='tabpanel' id='system-system-memory' aria-labelledby='target-system-system-memory')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') memory
-																	| Memory (used, cache excluded)
 																#system-memory.stat-chart
 															.tab-pane(role='tabpanel' id='system-cpu-load' aria-labelledby='target-system-cpu-load')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') speed
-																	| CPU load (1 min)
 																#cpu-load.stat-chart
 															.tab-pane(role='tabpanel' id='system-uptime' aria-labelledby='target-system-uptime')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') timer
-																	| Uptime
 																#uptime.stat-chart
 															.tab-pane(role='tabpanel' id='system-disk-usage' aria-labelledby='target-system-disk-usage')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') storage
-																	| Disk usage
 																#disk-usage.stat-chart
 															.tab-pane(role='tabpanel' id='system-disk-io' aria-labelledby='target-system-disk-io')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') swap_horiz
-																	| Disk I/O
 																#disk-io.stat-chart
 															.tab-pane(role='tabpanel' id='system-network-io' aria-labelledby='target-system-network-io')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') globe
-																	| Network
 																#network-io.stat-chart
 															.tab-pane(role='tabpanel' id='system-network-if-top' aria-labelledby='target-system-network-if-top')
-																h3.stat-title
-																	span.material-symbols(aria-hidden='true') wifi
-																	| Busiest network interface
 																#network-if-top.stat-chart
 				</div>
 			</div>

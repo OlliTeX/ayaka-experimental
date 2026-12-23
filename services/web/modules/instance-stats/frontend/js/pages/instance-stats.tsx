@@ -269,9 +269,40 @@ if (rail) {
 // owner review 2026-12-22 (G): main tabs + the active pane's sub-pills
 // become rail switcher entries; the server-rendered strips are hidden.
 document.body.classList.add('ol-rail-replaces-tabs')
+const STATS_ICONS: Record<string, string> = {
+    user: 'person',
+    project: 'folder',
+    storage: 'save',
+    system: 'dns',
+    // owner r19: the same symbols as the card titles also on the rail sub-items
+    'user-active-users': 'person',
+    'user-user-count': 'group',
+    'user-invitations': 'mail',
+    'project-active-projects': 'folder',
+    'project-project-count': 'archive',
+    'project-file-count': 'description',
+    'project-dormant-projects': 'block',
+    'project-deleted-volume': 'delete_forever',
+    'storage-mongodb-storage': 'storage',
+    'storage-overleaf-storage': 'folder',
+    'storage-redis-storage': 'cached',
+    'storage-s3-storage': 'cloud',
+    'storage-top10-projects': 'star',
+    'storage-file-sizes': 'text_snippet',
+    'system-system-memory': 'memory',
+    'system-cpu-load': 'speed',
+    'system-uptime': 'timer',
+    'system-disk-usage': 'storage',
+    'system-disk-io': 'swap_horiz',
+    'system-network-io': 'globe',
+    'system-network-if-top': 'wifi',
+  }
 attachDomTabsetRail(
   '#instance-stats-root .ol-tabs ul.nav-tabs',
   '#instance-stats-root .ol-tabs ul.nav-pills',
   'Sections',
-  { user: 'person', project: 'folder', storage: 'save', system: 'dns' }
+  STATS_ICONS
 )
+// owner r19: the page's inline title-swap script reuses the same map
+;(window as unknown as { __statsIcons?: Record<string, string> }).__statsIcons =
+  STATS_ICONS
