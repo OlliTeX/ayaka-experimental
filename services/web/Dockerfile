@@ -110,13 +110,14 @@ RUN nice find /overleaf/services/web/public -name '*.js.map' -delete
 
 # copy source code and precompile pug images
 FROM deps-prod AS pug
-# Ship ALL library workspace sources. The deps stage copies only each
-# library manifest (for yarn resolution); the web runtime imports some of
-# them at boot, and a manifest-only workspace crash-loops PnP resolution
-# (notification-preferences, peer-observed 2026-12-23 on 6.3.4-cfbd74d606).
-# A curated per-library list kept missing one; a single COPY ends the class.
+# Ship ALL workspace sources. The deps stage copies only manifests (for yarn
+# resolution); the web runtime imports several of them at boot or on lazy
+# routes, and a manifest-only workspace crash-loops PnP resolution
+# (notification-preferences and services/nextcloud-sync, peer-observed
+# 2026-12-23 on 6.3.4-cfbd74d606). Curated per-package lists kept missing
+# one; single full copies end the class.
 COPY libraries/ /overleaf/libraries/
-COPY services/web/ /overleaf/services/web/
+COPY services/ /overleaf/services/
 COPY tools/migrations/ /overleaf/tools/migrations/
 
 # Omit Server Pro/CE specific scripts from SaaS image
