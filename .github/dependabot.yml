@@ -1,0 +1,25 @@
+# Supply-chain tracking (owner item C, 2026-12-23).
+# `yarn npm audit` is also run manually; dependabot keeps the dependency tree
+# moving against advisories between audits.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+      npm-major:
+        update-types: ["major"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+  - package-ecosystem: docker
+    directory: "/services/web"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
