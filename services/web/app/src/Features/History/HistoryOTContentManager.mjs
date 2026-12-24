@@ -1,11 +1,11 @@
 import { setTimeout } from 'node:timers/promises'
-import { Chunk } from 'overleaf-editor-core'
+import { Chunk } from '@overleaf/editor-core'
 import logger from '@overleaf/logger'
 import Metrics from '@overleaf/metrics'
 import HistoryManager from './HistoryManager.mjs'
 
 /**
- * @import { Snapshot } from 'overleaf-editor-core'
+ * @import { Snapshot } from '@overleaf/editor-core'
  */
 
 const READ_ATTEMPTS = 3

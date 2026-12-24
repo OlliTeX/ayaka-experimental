@@ -6,7 +6,7 @@ const commandLineArgs = require('command-line-args')
 const config = require('config')
 const fs = require('node:fs')
 const readline = require('node:readline')
-const { History } = require('overleaf-editor-core')
+const { History } = require('@overleaf/editor-core')
 const { knex, historyStore, persistor } = require('..')
 const projectKey = require('@overleaf/object-persistor/src/ProjectKey.js')
 

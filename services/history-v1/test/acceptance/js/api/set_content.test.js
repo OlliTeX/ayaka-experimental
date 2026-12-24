@@ -15,7 +15,7 @@ const storage = require('../../../../storage')
 const chunkStore = storage.chunkStore
 const BlobStore = storage.BlobStore
 
-const { Change, Operation, TextOperation } = require('overleaf-editor-core')
+const { Change, Operation, TextOperation } = require('@overleaf/editor-core')
 
 describe('set content', function () {
   beforeEach(cleanup.everything)

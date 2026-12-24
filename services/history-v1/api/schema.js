@@ -1,19 +1,19 @@
 'use strict'
 
 const { z, zz } = require('@overleaf/validation-tools')
-const Blob = require('overleaf-editor-core').Blob
+const Blob = require('@overleaf/editor-core').Blob
 const {
   rawSnapshot,
   rawChange,
   rawBlobHash,
   rawFileMetadata,
-} = require('overleaf-editor-core/lib/schemas')
+} = require('@overleaf/editor-core/lib/schemas')
 
 const hexHashPattern = new RegExp(Blob.HEX_HASH_RX_STRING)
 
 // Rollout-temporary fallback building blocks (main's pre-refinement shapes
 // for imported snapshots/changes, before they were validated against
-// overleaf-editor-core's raw* schemas); delete alongside the
+// @overleaf/editor-core's raw* schemas); delete alongside the
 // importSnapshotFallbackSchema/importChangesFallbackSchema opts below when
 // this route's REQ_VALIDATION_MODE instrumentation is removed.
 const fallbackFileSchema = z
@@ -434,7 +434,7 @@ const schemas = {
     body: rawSnapshot,
   }),
   // Rollout-temporary fallback (pre-refinement schema from main, before
-  // imported snapshots were validated against overleaf-editor-core's
+  // imported snapshots were validated against @overleaf/editor-core's
   // rawSnapshot); delete when this route's REQ_VALIDATION_MODE
   // instrumentation is removed.
   importSnapshotFallbackSchema: z.object({
@@ -455,7 +455,7 @@ const schemas = {
     body: z.array(rawChange),
   }),
   // Rollout-temporary fallback (pre-refinement schema from main, before
-  // imported changes were validated against overleaf-editor-core's
+  // imported changes were validated against @overleaf/editor-core's
   // rawChange); delete when this route's REQ_VALIDATION_MODE
   // instrumentation is removed.
   importChangesFallbackSchema: z.object({

@@ -5,8 +5,8 @@ import {
   Chunk,
   Snapshot,
   File,
-} from 'overleaf-editor-core'
-import type { RawChange, RawChunk } from 'overleaf-editor-core/lib/types'
+} from '@overleaf/editor-core'
+import type { RawChange, RawChunk } from '@overleaf/editor-core/lib/types'
 import { FetchError, getJSON, postJSON } from '@/infrastructure/fetch-json'
 import path from 'path-browserify'
 

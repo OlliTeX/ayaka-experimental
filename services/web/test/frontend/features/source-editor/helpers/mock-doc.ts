@@ -3,7 +3,7 @@ import {
   ShareLatexOTShareDoc,
 } from '../../../../../types/share-doc'
 import { EventEmitter } from 'events'
-import { StringFileData } from 'overleaf-editor-core'
+import { StringFileData } from '@overleaf/editor-core'
 
 export const docId = 'test-doc'
 

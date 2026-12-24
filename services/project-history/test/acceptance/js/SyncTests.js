@@ -9,7 +9,7 @@ import {
   FileMap,
   StringFileData,
   Change,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 import * as ProjectHistoryClient from './helpers/ProjectHistoryClient.js'
 import * as ProjectHistoryApp from './helpers/ProjectHistoryApp.js'
 import sinon from 'sinon'

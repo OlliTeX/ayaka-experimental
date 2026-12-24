@@ -15,7 +15,7 @@ const OError = require('@overleaf/o-error')
 
 /**
  * @import { Ranges } from './types'
- * @import { StringFileRawData } from 'overleaf-editor-core/lib/types'
+ * @import { StringFileRawData } from '@overleaf/editor-core/lib/types'
  */
 
 const ProjectHistoryRedisManager = {

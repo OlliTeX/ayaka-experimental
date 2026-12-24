@@ -3,7 +3,7 @@
 const OError = require('@overleaf/o-error')
 
 const check = require('check-types')
-const { Blob } = require('overleaf-editor-core')
+const { Blob } = require('@overleaf/editor-core')
 
 const assert = check.assert
 

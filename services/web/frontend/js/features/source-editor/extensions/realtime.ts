@@ -28,7 +28,7 @@ import {
   SetCommentStateOperation,
   StringFileData,
   TrackedChangeList,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 import { rangesUpdatedEffect, setTrackChangesUserId } from './history-ot'
 import {
   TrackedDeletes,

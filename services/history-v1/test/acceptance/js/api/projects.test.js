@@ -20,7 +20,7 @@ const {
 const {
   blobHashFromStream,
   blobHashFromString,
-} = require('overleaf-editor-core/lib/blob_utils')
+} = require('@overleaf/editor-core/lib/blob_utils')
 
 const { expectHttpError } = require('./support/expect_response')
 const testServer = require('./support/test_server')
@@ -34,7 +34,7 @@ const {
   EditFileOperation,
   TextOperation,
   Operation,
-} = require('overleaf-editor-core')
+} = require('@overleaf/editor-core')
 const testProjects = require('./support/test_projects')
 const { ObjectId } = require('mongodb')
 

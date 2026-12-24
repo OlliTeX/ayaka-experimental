@@ -7,7 +7,7 @@ const { expressify } = require('@overleaf/promise-utils')
 
 const HTTPStatus = require('http-status')
 
-const core = require('overleaf-editor-core')
+const core = require('@overleaf/editor-core')
 const Change = core.Change
 const Chunk = core.Chunk
 const File = core.File

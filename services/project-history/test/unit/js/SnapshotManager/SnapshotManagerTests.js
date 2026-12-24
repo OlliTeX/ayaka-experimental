@@ -1,7 +1,7 @@
 import sinon from 'sinon'
 import { expect } from 'chai'
 import { strict as esmock } from 'esmock'
-import Core from 'overleaf-editor-core'
+import Core from '@overleaf/editor-core'
 import * as Errors from '../../../../app/js/Errors.js'
 
 const MODULE_PATH = '../../../../app/js/SnapshotManager.js'
@@ -22,7 +22,7 @@ describe('SnapshotManager', function () {
       },
     }
     this.SnapshotManager = await esmock(MODULE_PATH, {
-      'overleaf-editor-core': Core,
+      '@overleaf/editor-core': Core,
       '../../../../app/js/HistoryStoreManager.js': this.HistoryStoreManager,
       '../../../../app/js/WebApiManager.js': this.WebApiManager,
       '../../../../app/js/Errors.js': Errors,

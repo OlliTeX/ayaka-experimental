@@ -26,14 +26,14 @@ import {
   Snapshot,
   History,
   Chunk,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 import path from 'node:path'
 import projectKey from '@overleaf/object-persistor/src/ProjectKey.js'
 import { historyStore } from '../../../../storage/lib/history_store.js'
 
 /**
  * @typedef {import("node-fetch").Response} Response
- * @typedef {import("overleaf-editor-core").Blob} Blob
+ * @typedef {import("@overleaf/editor-core").Blob} Blob
  */
 
 // Timeout for script execution, increased to avoid flaky tests

@@ -4,12 +4,12 @@ const config = require('config')
 const fs = require('node:fs')
 const { ReadableString } = require('@overleaf/stream-utils')
 
-const core = require('overleaf-editor-core')
+const core = require('@overleaf/editor-core')
 const {
   blobHashFromStream,
   blobHashFromString,
   getStringLengthOfFile,
-} = require('overleaf-editor-core/lib/blob_utils')
+} = require('@overleaf/editor-core/lib/blob_utils')
 const objectPersistor = require('@overleaf/object-persistor')
 const OError = require('@overleaf/o-error')
 const Blob = core.Blob

@@ -18,7 +18,7 @@ import * as LocalFileWriter from './LocalFileWriter.js'
 import * as HashManager from './HashManager.js'
 import * as HistoryBlobTranslator from './HistoryBlobTranslator.js'
 import { callbackify, promisifyMultiResult } from '@overleaf/promise-utils'
-import { BlobStoreBase } from 'overleaf-editor-core'
+import { BlobStoreBase } from '@overleaf/editor-core'
 
 const HTTP_REQUEST_TIMEOUT = Settings.overleaf.history.requestTimeout
 
@@ -640,7 +640,7 @@ function _requestHistoryService(options, callback) {
 export const cloneProject = callbackify(_cloneProject)
 
 export const promises = {
-  /** @type {(projectId: string, historyId: string) => Promise<{chunk: import('overleaf-editor-core/lib/types.js').RawChunk}>} */
+  /** @type {(projectId: string, historyId: string) => Promise<{chunk: import('@overleaf/editor-core/lib/types.js').RawChunk}>} */
   getMostRecentChunk: promisify(getMostRecentChunk),
   getChunkAtVersion: promisify(getChunkAtVersion),
   getMostRecentVersion: promisifyMultiResult(getMostRecentVersion, [

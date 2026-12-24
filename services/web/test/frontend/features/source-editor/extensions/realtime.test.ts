@@ -16,7 +16,7 @@ import {
   StringFileData,
   TextOperation,
   TrackingProps,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 import { historyOTType } from '../../../../../frontend/js/features/ide-react/editor/share-js-history-ot-type'
 
 describe('CodeMirror EditorFacade', function () {

@@ -1,5 +1,5 @@
 import { z, zz } from '@overleaf/validation-tools'
-import { rawBlobHash } from 'overleaf-editor-core/lib/schemas.js'
+import { rawBlobHash } from '@overleaf/editor-core/lib/schemas.js'
 
 // Mongo-linked or legacy v1 numeric project/history id (see
 // project-history's app/js/HttpController.js for the same historyIdSchema

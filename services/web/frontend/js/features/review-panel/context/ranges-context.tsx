@@ -21,9 +21,9 @@ import { useConnectionContext } from '@/features/ide-react/context/connection-co
 import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
 import { throttle } from 'lodash'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
-import { TextOperation, Range } from 'overleaf-editor-core'
+import { TextOperation, Range } from '@overleaf/editor-core'
 import { rangesUpdatedEffect } from '@/features/source-editor/extensions/history-ot'
-import ClearTrackingProps from 'overleaf-editor-core/lib/file_data/clear_tracking_props'
+import ClearTrackingProps from '@overleaf/editor-core/lib/file_data/clear_tracking_props'
 import { isInsertOperation } from '@/utils/operations'
 import {
   EditorSelection,

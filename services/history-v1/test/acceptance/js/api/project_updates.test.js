@@ -10,7 +10,7 @@ const testFiles = require('../storage/support/test_files')
 const expectResponse = require('./support/expect_response')
 const testServer = require('./support/test_server')
 
-const core = require('overleaf-editor-core')
+const core = require('@overleaf/editor-core')
 const testProjects = require('./support/test_projects')
 const Change = core.Change
 const ChunkResponse = core.ChunkResponse
@@ -22,7 +22,7 @@ const TextOperation = core.TextOperation
 const V2DocVersions = core.V2DocVersions
 
 const knex = require('../../../../storage').knex
-const { blobHashFromString } = require('overleaf-editor-core/lib/blob_utils')
+const { blobHashFromString } = require('@overleaf/editor-core/lib/blob_utils')
 
 describe('history import', function () {
   beforeEach(cleanup.everything)

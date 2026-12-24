@@ -6,7 +6,7 @@ import logger from '@overleaf/logger'
 import { expressify } from '@overleaf/promise-utils'
 import { fetchJson } from '@overleaf/fetch-utils'
 import { promises as fsPromises } from 'fs'
-import { Snapshot } from 'overleaf-editor-core'
+import { Snapshot } from '@overleaf/editor-core'
 import { dirname } from 'path/posix'
 import jwt from 'jsonwebtoken'
 

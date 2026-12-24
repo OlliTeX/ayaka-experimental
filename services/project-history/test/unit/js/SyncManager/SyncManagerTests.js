@@ -8,8 +8,8 @@ import {
   TrackedChange,
   Range,
   TrackingProps,
-} from 'overleaf-editor-core'
-import { UnprocessableError } from 'overleaf-editor-core/lib/errors.js'
+} from '@overleaf/editor-core'
+import { UnprocessableError } from '@overleaf/editor-core/lib/errors.js'
 import { strict as esmock } from 'esmock'
 import {
   FileContentEmptyError,
@@ -172,8 +172,8 @@ describe('SyncManager', function () {
         '@overleaf/settings': this.Settings,
       },
       {
-        'overleaf-editor-core/lib/errors.js':
-          await import('overleaf-editor-core/lib/errors.js'),
+        '@overleaf/editor-core/lib/errors.js':
+          await import('@overleaf/editor-core/lib/errors.js'),
         '../../../../app/js/Errors.js':
           await import('../../../../app/js/Errors.js'),
       }

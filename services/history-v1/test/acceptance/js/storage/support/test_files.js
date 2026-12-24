@@ -1,5 +1,5 @@
 const path = require('node:path')
-const { File } = require('overleaf-editor-core')
+const { File } = require('@overleaf/editor-core')
 
 exports.path = function (pathname) {
   return path.join(__dirname, '..', 'files', pathname)

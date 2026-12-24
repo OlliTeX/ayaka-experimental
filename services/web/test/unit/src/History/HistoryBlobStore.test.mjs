@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import { Readable } from 'node:stream'
-import { Blob } from 'overleaf-editor-core'
+import { Blob } from '@overleaf/editor-core'
 
 const modulePath = '../../../../app/src/Features/History/HistoryBlobStore.mjs'
 

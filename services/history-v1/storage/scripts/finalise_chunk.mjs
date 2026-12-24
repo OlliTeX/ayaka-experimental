@@ -9,7 +9,7 @@
 
 import logger from '@overleaf/logger'
 import commandLineArgs from 'command-line-args'
-import { Change, Chunk, History, NoOperation } from 'overleaf-editor-core'
+import { Change, Chunk, History, NoOperation } from '@overleaf/editor-core'
 import * as redis from '../lib/redis.js'
 import knex from '../lib/knex.js'
 import knexReadOnly from '../lib/knex_read_only.js'

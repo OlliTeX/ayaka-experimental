@@ -6,7 +6,7 @@ const {
   Change,
   AddFileOperation,
   File,
-} = require('overleaf-editor-core')
+} = require('@overleaf/editor-core')
 const cleanup = require('./support/cleanup')
 const redisBackend = require('../../../../storage/lib/chunk_store/redis')
 const {

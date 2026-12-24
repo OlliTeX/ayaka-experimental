@@ -1,7 +1,7 @@
 // @ts-check
 
 const { ObjectId, ReadPreference, MongoError } = require('mongodb')
-const { Chunk } = require('overleaf-editor-core')
+const { Chunk } = require('@overleaf/editor-core')
 const OError = require('@overleaf/o-error')
 const config = require('config')
 const assert = require('../assert')

@@ -3,10 +3,10 @@
 'use strict'
 
 const OError = require('@overleaf/o-error')
-const core = require('overleaf-editor-core')
+const core = require('@overleaf/editor-core')
 const {
   buildSetContentOperations,
-} = require('overleaf-editor-core/lib/build_set_content_operations')
+} = require('@overleaf/editor-core/lib/build_set_content_operations')
 const assert = require('./assert')
 const chunkStore = require('./chunk_store')
 const { BlobStore } = require('./blob_store')
@@ -14,7 +14,7 @@ const { BlobStore } = require('./blob_store')
 const { Change, TextOperation } = core
 
 /**
- * @import { Change, Origin } from 'overleaf-editor-core'
+ * @import { Change, Origin } from '@overleaf/editor-core'
  */
 
 class ContentTooLargeError extends OError {}

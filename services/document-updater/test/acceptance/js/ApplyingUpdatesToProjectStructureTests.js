@@ -540,7 +540,7 @@ describe("Applying updates to a project's structure", function () {
           provider: 'zotero',
           format: 'bibtex',
           // web persists the absent group as null, see the rawLinkedFileData
-          // comment in overleaf-editor-core
+          // comment in @overleaf/editor-core
           group_id: null,
           importer_id: this.user_id,
           importedAt: new Date().toISOString(),
@@ -722,7 +722,7 @@ describe("Applying updates to a project's structure", function () {
     // web's RestoreManager.mjs sends the richer Origin/RestoreProjectOrigin
     // raw shape (not a plain string) as the "source" of a project-structure
     // change when restoring a file or project from history -- see
-    // overleaf-editor-core/lib/origin/restore_project_origin.js. It carries
+    // @overleaf/editor-core/lib/origin/restore_project_origin.js. It carries
     // the version/timestamp of the restored version, needed downstream to
     // build a valid history Change origin.
     before(async function () {

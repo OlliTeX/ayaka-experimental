@@ -2,7 +2,7 @@
 
 import logger from '@overleaf/logger'
 import commandLineArgs from 'command-line-args'
-import { Chunk, History, Snapshot } from 'overleaf-editor-core'
+import { Chunk, History, Snapshot } from '@overleaf/editor-core'
 import {
   getProjectChunks,
   getLatestChunkMetadata,
@@ -50,7 +50,7 @@ import {
 } from '@overleaf/mongo-utils/batchedUpdate.js'
 import { createGunzip } from 'node:zlib'
 import { text } from 'node:stream/consumers'
-import { blobHashFromStream } from 'overleaf-editor-core/lib/blob_utils.js'
+import { blobHashFromStream } from '@overleaf/editor-core/lib/blob_utils.js'
 import { NotFoundError } from '@overleaf/object-persistor/src/Errors.js'
 
 // Create a singleton promise that loads global blobs once

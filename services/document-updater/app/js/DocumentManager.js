@@ -18,10 +18,10 @@ const {
   StringFileData,
   SetCommentStateOperation,
   DeleteCommentOperation,
-} = require('overleaf-editor-core')
+} = require('@overleaf/editor-core')
 const {
   diffAsTextOperation,
-} = require('overleaf-editor-core/lib/diff_as_text_operation')
+} = require('@overleaf/editor-core/lib/diff_as_text_operation')
 
 const MAX_UNFLUSHED_AGE = Settings.maxUnflushedAgeMs // document should be flushed to mongo this time after a change
 

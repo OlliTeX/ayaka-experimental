@@ -1,7 +1,7 @@
 const {
   DEFAULT_TEXT_EXTENSIONS,
   DEFAULT_EDITABLE_FILENAMES,
-} = require('overleaf-editor-core/lib/text_file_defaults')
+} = require('@overleaf/editor-core/lib/text_file_defaults')
 
 module.exports = {
   databaseUrl: process.env.HISTORY_CONNECTION_STRING,

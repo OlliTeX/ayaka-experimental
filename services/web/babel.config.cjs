@@ -34,7 +34,7 @@ module.exports = {
     { test: /\.cjs$/, sourceType: 'script' },
     {
       // Use [\\/] for cross-platform path separator compatibility
-      test: /[\\/]libraries[\\/]overleaf-editor-core[\\/].*\.js$/,
+      test: /[\\/]libraries[\\/]@overleaf/editor-core[\\/].*\.js$/,
       sourceType: 'script',
     },
   ],

@@ -10,7 +10,7 @@ const persistChanges = require('./persist_changes')
 const persistBuffer = require('./persist_buffer')
 
 /**
- * @typedef {import('overleaf-editor-core').Change} Change
+ * @typedef {import('@overleaf/editor-core').Change} Change
  */
 
 /**

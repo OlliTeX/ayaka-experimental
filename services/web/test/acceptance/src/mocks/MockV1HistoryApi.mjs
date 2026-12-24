@@ -4,7 +4,7 @@ import {
   zipAttachment,
   prepareZipAttachment,
 } from '../../../../app/src/infrastructure/Response.mjs'
-import { Blob } from 'overleaf-editor-core'
+import { Blob } from '@overleaf/editor-core'
 import { parseReq, z, zz } from '@overleaf/validation-tools'
 
 // Mirrors services/history-v1/api/schema.js (the canonical template for this

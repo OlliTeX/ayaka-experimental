@@ -11,7 +11,7 @@ import Errors from './Errors.js'
 import { z, zz } from '@overleaf/validation-tools'
 import { isZodErrorLike } from 'zod-validation-error'
 import os from 'node:os'
-import schemas from 'overleaf-editor-core/lib/schemas.js'
+import schemas from '@overleaf/editor-core/lib/schemas.js'
 
 const { UnexpectedArgumentsError } = Errors
 

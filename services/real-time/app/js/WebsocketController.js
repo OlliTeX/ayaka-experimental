@@ -8,7 +8,7 @@ import ConnectedUsersManager from './ConnectedUsersManager.js'
 import WebsocketLoadBalancer from './WebsocketLoadBalancer.js'
 import RoomManager from './RoomManager.js'
 import Errors from './Errors.js'
-import { EditOperationBuilder } from 'overleaf-editor-core'
+import { EditOperationBuilder } from '@overleaf/editor-core'
 
 const {
   CodedError,

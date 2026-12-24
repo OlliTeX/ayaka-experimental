@@ -15,7 +15,7 @@ const { buildSetContentChange, ContentTooLargeError, BlobNotFoundError } =
   storage
 const BlobStore = storage.BlobStore
 
-const core = require('overleaf-editor-core')
+const core = require('@overleaf/editor-core')
 const AddFileOperation = core.AddFileOperation
 const Change = core.Change
 const Chunk = core.Chunk

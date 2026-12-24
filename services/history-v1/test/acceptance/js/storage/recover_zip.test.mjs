@@ -3,7 +3,7 @@ import config from 'config'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import { promisify } from 'node:util'
-import { Change, Operation, File, TextOperation } from 'overleaf-editor-core'
+import { Change, Operation, File, TextOperation } from '@overleaf/editor-core'
 // We depend on this via object-persistor.
  
 import { Storage } from '@google-cloud/storage'

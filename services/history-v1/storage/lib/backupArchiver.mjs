@@ -7,7 +7,7 @@ import {
   projectBlobsBucket,
   globalBlobsBucket as backupGlobalBlobsBucket,
 } from './backupPersistor.mjs'
-import core, { Chunk, History } from 'overleaf-editor-core'
+import core, { Chunk, History } from '@overleaf/editor-core'
 import {
   GLOBAL_BLOBS,
   makeProjectKey,
@@ -186,7 +186,7 @@ class BackupBlobStore extends core.BlobStoreBase {
  */
 
 /**
- * @typedef {(import('overleaf-editor-core').FileMap)} FileMap
+ * @typedef {(import('@overleaf/editor-core').FileMap)} FileMap
  */
 
 /**

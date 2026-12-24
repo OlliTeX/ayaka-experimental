@@ -23,11 +23,11 @@ import {
   TrackedChangeList,
   EditOperationBuilder,
   CommentList,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 import type {
   StringFileRawData,
   RawEditOperation,
-} from 'overleaf-editor-core/lib/types'
+} from '@overleaf/editor-core/lib/types'
 import { HistoryOTShareDoc } from '../../../../../types/share-doc'
 import { isSplitTestEnabled } from '@/utils/splitTestUtils'
 import { OfflineDocBackupRecord } from './offline-doc-backup'

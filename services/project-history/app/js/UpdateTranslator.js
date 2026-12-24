@@ -1,7 +1,7 @@
 // @ts-check
 
 import _ from 'lodash'
-import Core from 'overleaf-editor-core'
+import Core from '@overleaf/editor-core'
 import * as Errors from './Errors.js'
 import * as OperationsCompressor from './OperationsCompressor.js'
 import { isInsert, isRetain, isDelete, isComment } from './Utils.js'
@@ -449,7 +449,7 @@ class OperationsBuilder {
    * @param {TrackingDirective} [opts.tracking]
    */
   retain(length, opts = {}) {
-    // A zero-length retain is a no-op, they are dropped in overleaf-editor-core.
+    // A zero-length retain is a no-op, they are dropped in @overleaf/editor-core.
     if (length === 0) {
       return
     }

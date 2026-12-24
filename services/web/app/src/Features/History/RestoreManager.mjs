@@ -20,7 +20,7 @@ import OError from '@overleaf/o-error'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
 import ProjectEntityHandler from '../Project/ProjectEntityHandler.mjs'
 import HistoryManager from './HistoryManager.mjs'
-import { Snapshot, getDocUpdaterCompatibleRanges } from 'overleaf-editor-core'
+import { Snapshot, getDocUpdaterCompatibleRanges } from '@overleaf/editor-core'
 
 async function getCommentThreadIds(projectId) {
   await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)

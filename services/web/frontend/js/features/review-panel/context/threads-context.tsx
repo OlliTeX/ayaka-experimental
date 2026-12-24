@@ -28,8 +28,8 @@ import {
   AddCommentOperation,
   DeleteCommentOperation,
   SetCommentStateOperation,
-} from 'overleaf-editor-core'
-import Range from 'overleaf-editor-core/lib/range'
+} from '@overleaf/editor-core'
+import Range from '@overleaf/editor-core/lib/range'
 import { trackedDeletesFromState } from '@/features/source-editor/utils/tracked-deletes'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import { rangesUpdatedEffect } from '@/features/source-editor/extensions/history-ot'

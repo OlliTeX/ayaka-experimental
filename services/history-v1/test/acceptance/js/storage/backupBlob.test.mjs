@@ -7,7 +7,7 @@ import {
   makeProjectKey,
   BlobStore,
 } from '../../../../storage/lib/blob_store/index.js'
-import { Blob } from 'overleaf-editor-core'
+import { Blob } from '@overleaf/editor-core'
 import { insertBlob } from '../../../../storage/lib/blob_store/mongo.js'
 import {
   backupBlob,

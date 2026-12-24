@@ -2,7 +2,7 @@
 'use strict'
 
 /**
- * @import { Snapshot } from 'overleaf-editor-core'
+ * @import { Snapshot } from '@overleaf/editor-core'
  * @import { BlobStore } from '../../storage/lib/blob_store/index'
  */
 
@@ -11,7 +11,7 @@ const BPromise = require('bluebird')
 const fs = require('node:fs')
 const { pipeline } = require('node:stream')
 
-const core = require('overleaf-editor-core')
+const core = require('@overleaf/editor-core')
 
 const Snapshot = core.Snapshot
 const OError = require('@overleaf/o-error')

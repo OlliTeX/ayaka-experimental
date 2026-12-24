@@ -21,7 +21,7 @@ const {
   AddFileOperation,
   EditFileOperation,
   TextOperation,
-} = require('overleaf-editor-core')
+} = require('@overleaf/editor-core')
 const { chunkStore, historyStore, BlobStore } = require('../../../../storage')
 const redisBackend = require('../../../../storage/lib/chunk_store/redis')
 

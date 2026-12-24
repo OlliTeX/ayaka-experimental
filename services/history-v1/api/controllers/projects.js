@@ -12,8 +12,8 @@ const { expressify } = require('@overleaf/promise-utils')
 const { parseReq } = require('@overleaf/validation-tools')
 
 const logger = require('@overleaf/logger')
-const { Chunk, ChunkResponse, Blob } = require('overleaf-editor-core')
-const { blobHashFromFile } = require('overleaf-editor-core/lib/blob_utils')
+const { Chunk, ChunkResponse, Blob } = require('@overleaf/editor-core')
+const { blobHashFromFile } = require('@overleaf/editor-core/lib/blob_utils')
 const {
   BlobStore,
   BatchBlobStore,

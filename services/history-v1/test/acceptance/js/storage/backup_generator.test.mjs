@@ -8,12 +8,12 @@ import {
   TextOperation,
   AddFileOperation,
   File,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 import { ObjectId } from 'mongodb'
 import testFiles from './support/test_files.js'
 import { BlobStore } from '../../../../storage/lib/blob_store/index.js'
 import fs from 'node:fs'
-import { blobHashFromString } from 'overleaf-editor-core/lib/blob_utils.js'
+import { blobHashFromString } from '@overleaf/editor-core/lib/blob_utils.js'
 
 const scenarios = [
   {

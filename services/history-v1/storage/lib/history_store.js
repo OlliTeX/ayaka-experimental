@@ -1,7 +1,7 @@
 // @ts-check
 'use strict'
 
-const core = require('overleaf-editor-core')
+const core = require('@overleaf/editor-core')
 
 const config = require('config')
 const path = require('node:path')
@@ -91,7 +91,7 @@ class HistoryStore {
    *
    * @param {string} projectId
    * @param {string} chunkId
-   * @return {Promise<import('overleaf-editor-core/lib/types').RawHistory>}
+   * @return {Promise<import('@overleaf/editor-core/lib/types').RawHistory>}
    */
   async loadRaw(projectId, chunkId) {
     assert.projectId(projectId, 'bad projectId')
@@ -146,7 +146,7 @@ class HistoryStore {
    *
    * @param {string} projectId
    * @param {string} chunkId
-   * @param {import('overleaf-editor-core/lib/types').RawHistory} rawHistory
+   * @param {import('@overleaf/editor-core/lib/types').RawHistory} rawHistory
    */
   async storeRaw(projectId, chunkId, rawHistory) {
     assert.projectId(projectId, 'bad projectId')

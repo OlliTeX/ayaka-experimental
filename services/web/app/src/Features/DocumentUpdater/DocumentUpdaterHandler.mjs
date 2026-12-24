@@ -508,7 +508,7 @@ function buildFileMetadataForHistory(file) {
     delete metadata.clsiServerId
   }
   // Display/refresh-state keys the web agents keep on the file model but
-  // that the history metadata schema does not accept (overleaf-editor-core
+  // that the history metadata schema does not accept (@overleaf/editor-core
   // rawLinkedFileData, which is strict per provider): importer_name
   // (display, resolvable from UserGetter) and collection_key (zotero
   // refresh state). Strip from history only — the file model keeps them.

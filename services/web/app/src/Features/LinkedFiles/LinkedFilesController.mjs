@@ -49,7 +49,7 @@ const {
 let LinkedFilesController
 
 // Per-provider shape of the client-submitted `data` object. This mirrors
-// overleaf-editor-core's `rawLinkedFileData` discriminated union (the
+// @overleaf/editor-core's `rawLinkedFileData` discriminated union (the
 // *stored* linkedFileData shape), but is not identical to it: `provider`
 // lives as a sibling of `data` here rather than inside it, `importedAt` is
 // never client-submitted (set server-side after validation), and a couple

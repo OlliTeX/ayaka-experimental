@@ -33,7 +33,7 @@ export default TikzManager = {
 
   /**
    * @param {string} compileDir
-   * @param {import('overleaf-editor-core').Snapshot} snapshot
+   * @param {import('@overleaf/editor-core').Snapshot} snapshot
    * @param {string} content
    * @return {Promise<void>}
    */

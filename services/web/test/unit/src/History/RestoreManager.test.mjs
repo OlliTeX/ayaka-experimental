@@ -213,7 +213,7 @@ describe('RestoreManager', function () {
       })
     )
 
-    vi.doMock('overleaf-editor-core', () => ({
+    vi.doMock('@overleaf/editor-core', () => ({
       Snapshot: {
         fromRaw: sinon.stub().callsFake(snapshotData => ({
           getFile: pathname => ({

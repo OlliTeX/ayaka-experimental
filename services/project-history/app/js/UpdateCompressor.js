@@ -3,7 +3,7 @@
 import Metrics from '@overleaf/metrics'
 import OError from '@overleaf/o-error'
 import DMP from 'diff-match-patch'
-import { EditOperationBuilder } from 'overleaf-editor-core'
+import { EditOperationBuilder } from '@overleaf/editor-core'
 import zlib from 'node:zlib'
 import { ReadableString, WritableBuffer } from '@overleaf/stream-utils'
 import Stream from 'node:stream'

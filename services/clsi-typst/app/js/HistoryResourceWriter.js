@@ -14,7 +14,7 @@ import {
   EditFileOperation,
   MoveFileOperation,
   Snapshot,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 import { fetchString, RequestFailedError } from '@overleaf/fetch-utils'
 import { setTimeout } from 'node:timers/promises'
 import ResourceWriter from './ResourceWriter.js'
@@ -137,7 +137,7 @@ function isENOENT(err) {
  * @param {string} cacheKey
  * @param {number} remoteBaseVersion
  * @param {boolean} populateClsiCache
- * @return {Promise<{rawSnapshot: import('overleaf-editor-core/lib/types.js').RawSnapshot, globalBlobs: string[], fullSync: boolean,localBaseVersion: number, dirty: string[], png2pdf: boolean}>}
+ * @return {Promise<{rawSnapshot: import('@overleaf/editor-core/lib/types.js').RawSnapshot, globalBlobs: string[], fullSync: boolean,localBaseVersion: number, dirty: string[], png2pdf: boolean}>}
  */
 async function loadSnapshot(
   projectId,
@@ -198,7 +198,7 @@ async function loadSnapshot(
  * @param {string} userId
  * @param {string} cacheKey
  * @param {number} remoteBaseVersion
- * @return {Promise<{rawSnapshot: import('overleaf-editor-core/lib/types.js').RawSnapshot, globalBlobs: string[], fullSync: boolean,localBaseVersion: number, dirty: string[], png2pdf: boolean}>}
+ * @return {Promise<{rawSnapshot: import('@overleaf/editor-core/lib/types.js').RawSnapshot, globalBlobs: string[], fullSync: boolean,localBaseVersion: number, dirty: string[], png2pdf: boolean}>}
  */
 async function loadSnapshotFromClsiCache(
   projectId,
@@ -229,7 +229,7 @@ async function loadSnapshotFromClsiCache(
  * @param {string} path
  * @param {number} remoteBaseVersion
  * @param {boolean} fullSync
- * @return {Promise<{rawSnapshot: import('overleaf-editor-core/lib/types.js').RawSnapshot, globalBlobs: string[], localBaseVersion: number, fullSync: boolean, dirty: string[], png2pdf: boolean}>}
+ * @return {Promise<{rawSnapshot: import('@overleaf/editor-core/lib/types.js').RawSnapshot, globalBlobs: string[], localBaseVersion: number, fullSync: boolean, dirty: string[], png2pdf: boolean}>}
  */
 async function loadSnapshotFromFile(path, remoteBaseVersion, fullSync) {
   let blob = await fs.promises.readFile(path)
@@ -422,7 +422,7 @@ async function ensureHasParentFolder(compileDir, path, entriesDepthFirst) {
 }
 
 /**
- * @param {import('overleaf-editor-core/lib/types.js').RawOperation[][]} raw
+ * @param {import('@overleaf/editor-core/lib/types.js').RawOperation[][]} raw
  * @return {Change[]}
  */
 function changesFromRawChangeOperations(raw) {

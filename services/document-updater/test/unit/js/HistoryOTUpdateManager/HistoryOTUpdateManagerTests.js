@@ -6,7 +6,7 @@ const {
   AddCommentOperation,
   Range,
   TextOperation,
-} = require('overleaf-editor-core')
+} = require('@overleaf/editor-core')
 
 const MODULE_PATH = '../../../../app/js/HistoryOTUpdateManager.js'
 

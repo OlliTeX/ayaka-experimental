@@ -922,8 +922,8 @@ async function getOutputFileStream(
 }
 
 /**
- * @param {import('overleaf-editor-core/lib/types.js').RawChange[]} changes
- * @return {import('overleaf-editor-core/lib/types.js').RawOperation[][]}
+ * @param {import('@overleaf/editor-core/lib/types.js').RawChange[]} changes
+ * @return {import('@overleaf/editor-core/lib/types.js').RawOperation[][]}
  * @private
  */
 function _rawChangeOperationsFromChanges(changes) {
@@ -937,7 +937,7 @@ function _rawChangeOperationsFromChanges(changes) {
 }
 
 /**
- * @param {import('overleaf-editor-core/lib/types.js').RawOperation[][]} rawChangeOperations
+ * @param {import('@overleaf/editor-core/lib/types.js').RawOperation[][]} rawChangeOperations
  * @return {Set<string>}
  * @private
  */

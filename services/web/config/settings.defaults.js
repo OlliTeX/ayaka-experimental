@@ -3,7 +3,7 @@ const { merge } = require('@overleaf/settings/merge')
 const {
   DEFAULT_TEXT_EXTENSIONS,
   DEFAULT_EDITABLE_FILENAMES,
-} = require('overleaf-editor-core/lib/text_file_defaults')
+} = require('@overleaf/editor-core/lib/text_file_defaults')
 
 let defaultFeatures, siteUrl
 
@@ -907,7 +907,7 @@ module.exports = {
 
   compileBodySizeLimitMb: process.env.COMPILE_BODY_SIZE_LIMIT_MB || 7,
 
-  // The defaults come from overleaf-editor-core so that every service that
+  // The defaults come from @overleaf/editor-core so that every service that
   // classifies a file as a doc or as a binary file works from the same list.
   textExtensions: DEFAULT_TEXT_EXTENSIONS.concat(
     parseTextExtensions(process.env.ADDITIONAL_TEXT_EXTENSIONS)

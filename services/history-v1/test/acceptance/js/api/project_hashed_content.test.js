@@ -7,12 +7,12 @@ const fixtures = require('../storage/support/fixtures')
 const testServer = require('./support/test_server')
 const testProjects = require('./support/test_projects')
 
-const core = require('overleaf-editor-core')
+const core = require('@overleaf/editor-core')
 const Change = core.Change
 const File = core.File
 const Operation = core.Operation
 
-const { blobHashFromString } = require('overleaf-editor-core/lib/blob_utils')
+const { blobHashFromString } = require('@overleaf/editor-core/lib/blob_utils')
 const persistChanges = require('../../../../storage/lib/persist_changes')
 
 describe('project hashed content', function () {

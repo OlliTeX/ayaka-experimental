@@ -6,13 +6,13 @@ const {
   File,
   StringFileData,
   getDocUpdaterCompatibleRanges,
-} = require('overleaf-editor-core')
+} = require('@overleaf/editor-core')
 const { addTrackedDeletesToContent, isDelete } = require('./Utils')
 
 /**
  * @import { Comment, HistoryComment, HistoryRanges, HistoryTrackedChange } from './types'
  * @import { Ranges, TrackedChange } from './types'
- * @import { CommentRawData, StringFileRawData, TrackedChangeRawData } from 'overleaf-editor-core/lib/types'
+ * @import { CommentRawData, StringFileRawData, TrackedChangeRawData } from '@overleaf/editor-core/lib/types'
  */
 
 /**

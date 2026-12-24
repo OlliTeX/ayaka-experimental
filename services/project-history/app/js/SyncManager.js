@@ -7,11 +7,11 @@ import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import Metrics from '@overleaf/metrics'
 import OError from '@overleaf/o-error'
-import { File, Range, TextOperation } from 'overleaf-editor-core'
+import { File, Range, TextOperation } from '@overleaf/editor-core'
 import {
   TooLongError,
   UnprocessableError,
-} from 'overleaf-editor-core/lib/errors.js'
+} from '@overleaf/editor-core/lib/errors.js'
 import {
   FileContentEmptyError,
   NeedFullProjectStructureResyncError,
@@ -32,8 +32,8 @@ import * as HashManager from './HashManager.js'
 import { isInsert, isDelete } from './Utils.js'
 
 /**
- * @import { Comment as HistoryComment, TrackedChange as HistoryTrackedChange } from 'overleaf-editor-core'
- * @import { CommentRawData, TrackedChangeRawData } from 'overleaf-editor-core/lib/types'
+ * @import { Comment as HistoryComment, TrackedChange as HistoryTrackedChange } from '@overleaf/editor-core'
+ * @import { CommentRawData, TrackedChangeRawData } from '@overleaf/editor-core/lib/types'
  * @import { Comment, Entity, ResyncDocContentUpdate, RetainOp, TrackedChange } from './types'
  * @import { TrackedChangeTransition, TrackingDirective, TrackingType, Update } from './types'
  * @import { ProjectStructureUpdate } from './types'
@@ -314,7 +314,7 @@ async function skipUpdatesDuringSync(projectId, updates) {
 /**
  * @param {string} projectId
  * @param {string} projectHistoryId
- * @param {{chunk: import('overleaf-editor-core/lib/types.js').RawChunk}} mostRecentChunk
+ * @param {{chunk: import('@overleaf/editor-core/lib/types.js').RawChunk}} mostRecentChunk
  * @param {Array<Update>} updates
  * @param {() => Promise<void>} extendLock
  * @return {Promise<Array<Update>>}
@@ -591,7 +591,7 @@ class SyncUpdateExpander {
    *
    * @param {string} projectId
    * @param {Record<string, File>} snapshotFiles
-   * @param {import('overleaf-editor-core/lib/types.js').RawOrigin} origin
+   * @param {import('@overleaf/editor-core/lib/types.js').RawOrigin} origin
    * @param {boolean} hardResync
    * @param {boolean} recoverCorruptedFiles
    */
@@ -1561,7 +1561,7 @@ function isDataCorruptionError(err) {
   }
 
   // Operation apply failures (op/content mismatch). This covers ApplyError,
-  // InvalidInsertionError, and TooLongError from overleaf-editor-core.
+  // InvalidInsertionError, and TooLongError from @overleaf/editor-core.
   if (err instanceof UnprocessableError) {
     return true
   }
@@ -1596,7 +1596,7 @@ const skipUpdatesDuringSyncCb = callbackifyMultiResult(skipUpdatesDuringSync, [
 /**
  * @param {string} projectId
  * @param {string} projectHistoryId
- * @param {{chunk: import('overleaf-editor-core/lib/types.js').RawChunk}} mostRecentChunk
+ * @param {{chunk: import('@overleaf/editor-core/lib/types.js').RawChunk}} mostRecentChunk
  * @param {Array<Update>} updates
  * @param {() => void} extendLock
  * @param {(err: Error | null, updates?: Array<Update>) => void} callback

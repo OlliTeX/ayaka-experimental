@@ -11,10 +11,10 @@ import {
   RetainOp,
   Range,
   TrackedChangeList,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 
 /**
- * @import { RawEditOperation, TrackedChangeRawData } from 'overleaf-editor-core/lib/types'
+ * @import { RawEditOperation, TrackedChangeRawData } from '@overleaf/editor-core/lib/types'
  */
 
 export function convertToSummarizedUpdates(chunk, callback) {

@@ -24,7 +24,7 @@
 // intentionally not part of the schema: every request field is expected to
 // be modeled, and nothing sends or reads this one.
 import { z, zz } from '@overleaf/validation-tools'
-import editorCoreSchemas from 'overleaf-editor-core/lib/schemas.js'
+import editorCoreSchemas from '@overleaf/editor-core/lib/schemas.js'
 
 // Kept in sync explicitly with RequestParser's VALID_COMPILERS: importing it
 // from there isn't viable, as many unit tests mock the RequestParser module

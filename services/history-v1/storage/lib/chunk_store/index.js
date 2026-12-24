@@ -25,7 +25,7 @@
 const config = require('config')
 const OError = require('@overleaf/o-error')
 const metrics = require('@overleaf/metrics')
-const { Chunk, History, Snapshot } = require('overleaf-editor-core')
+const { Chunk, History, Snapshot } = require('@overleaf/editor-core')
 
 const assert = require('../assert')
 const BatchBlobStore = require('../batch_blob_store')
@@ -41,7 +41,7 @@ const {
 const { promiseMapWithLimit } = require('@overleaf/promise-utils')
 
 /**
- * @import { Change } from 'overleaf-editor-core'
+ * @import { Change } from '@overleaf/editor-core'
  */
 
 const DEFAULT_DELETE_BATCH_SIZE = parseInt(config.get('maxDeleteKeys'), 10)

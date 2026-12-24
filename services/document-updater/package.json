@@ -16,6 +16,7 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
+    "@overleaf/editor-core": "workspace:*",
     "@overleaf/fetch-utils": "workspace:*",
     "@overleaf/logger": "workspace:*",
     "@overleaf/metrics": "workspace:*",
@@ -35,8 +36,7 @@
     "lodash": "^4.18.1",
     "minimist": "^1.2.8",
     "mongodb": "6.12.0",
-    "mongodb-legacy": "6.1.3",
-    "overleaf-editor-core": "workspace:*"
+    "mongodb-legacy": "6.1.3"
   },
   "devDependencies": {
     "@overleaf/migrations": "workspace:*",

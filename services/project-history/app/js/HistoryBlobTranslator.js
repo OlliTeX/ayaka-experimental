@@ -7,13 +7,13 @@ import {
   CommentList,
   Comment,
   TrackingProps,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
 
 /**
  * @import { AddDocUpdate } from './types'
- * @import { CommentRawData, TrackedChangeRawData } from 'overleaf-editor-core/lib/types'
+ * @import { CommentRawData, TrackedChangeRawData } from '@overleaf/editor-core/lib/types'
  */
 
 /**

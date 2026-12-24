@@ -1,6 +1,6 @@
 const { expressify } = require('@overleaf/promise-utils')
 const { parseReq, z, zz } = require('@overleaf/validation-tools')
-const editorCoreSchemas = require('overleaf-editor-core/lib/schemas')
+const editorCoreSchemas = require('@overleaf/editor-core/lib/schemas')
 const rangesSchemas = require('@overleaf/ranges-tracker/schemas')
 const DocumentManager = require('./DocumentManager')
 const HistoryManager = require('./HistoryManager')
@@ -12,7 +12,7 @@ const Settings = require('@overleaf/settings')
 const Metrics = require('./Metrics')
 const DeleteQueueManager = require('./DeleteQueueManager')
 const { getTotalSizeOfLines } = require('./Limits')
-const { StringFileData } = require('overleaf-editor-core')
+const { StringFileData } = require('@overleaf/editor-core')
 const HistoryConversions = require('./HistoryConversions')
 
 const projectParamsSchema = z.strictObject({
@@ -687,7 +687,7 @@ const updateProjectSchema = z.object({
     // `source` is polymorphic (see Utils.extractOriginOrSource): either a
     // plain descriptive string (e.g. 'editor' for live user edits) or the
     // richer Origin/RestoreOrigin/RestoreFileOrigin/RestoreProjectOrigin
-    // raw shape (see overleaf-editor-core/lib/origin/) that
+    // raw shape (see @overleaf/editor-core/lib/origin/) that
     // RestoreManager.mjs sends when reverting a file/project from history --
     // it carries the version/timestamp of the restored version, which is
     // needed to build a valid history Change origin downstream. web also

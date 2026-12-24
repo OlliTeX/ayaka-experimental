@@ -2,7 +2,7 @@ import {
   TrackingPropsRawData,
   ClearTrackingPropsRawData,
   RawEditOperation,
-} from 'overleaf-editor-core/lib/types'
+} from '@overleaf/editor-core/lib/types'
 import type { z } from '@overleaf/validation-tools'
 import type rangesSchemas from '@overleaf/ranges-tracker/schemas'
 

@@ -103,13 +103,13 @@ describe('HistoryResourceWriter', function () {
         snapshotLoadEagerDurationSeconds: { observe: sinon.stub() },
       },
     }))
-    // Use the real overleaf-editor-core Snapshot/File; the fixtures below are
+    // Use the real @overleaf/editor-core Snapshot/File; the fixtures below are
     // representable without any blob loading (an inline string file and a
     // hash+byteLength binary file), so no blobStore access is needed.
 
     ctx.HistoryResourceWriter = await import(MODULE_PATH)
 
-    // Real overleaf-editor-core raw FileMap: an object keyed by pathname.
+    // Real @overleaf/editor-core raw FileMap: an object keyed by pathname.
     // { hash, byteLength } -> BinaryFileData (the PNG); { content } ->
     // StringFileData (the root doc). The hash must be a 40-char hex string.
     ctx.pngHash = '0123456789012345678901234567890123456789'

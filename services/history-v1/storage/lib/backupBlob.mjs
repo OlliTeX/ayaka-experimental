@@ -15,7 +15,7 @@ import Path from 'node:path'
 const HIGHWATER_MARK = 1024 * 1024
 
 /**
- * @typedef {import("overleaf-editor-core").Blob} Blob
+ * @typedef {import("@overleaf/editor-core").Blob} Blob
  */
 
 /**

@@ -1,10 +1,10 @@
-import Core from 'overleaf-editor-core'
-import { buildFileTreeDiff } from 'overleaf-editor-core/lib/file_tree_diff.js'
+import Core from '@overleaf/editor-core'
+import { buildFileTreeDiff } from '@overleaf/editor-core/lib/file_tree_diff.js'
 import * as Errors from './Errors.js'
 
 /**
- * @import { FileTreeDiffEntry } from 'overleaf-editor-core/lib/file_tree_diff'
- * @import { Snapshot } from 'overleaf-editor-core'
+ * @import { FileTreeDiffEntry } from '@overleaf/editor-core/lib/file_tree_diff'
+ * @import { Snapshot } from '@overleaf/editor-core'
  */
 
 /**

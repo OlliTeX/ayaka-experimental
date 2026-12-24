@@ -6,9 +6,9 @@ import {
   chunksBucket,
   projectBlobsBucket,
 } from './backupPersistor.mjs'
-import { Blob, Chunk, History } from 'overleaf-editor-core'
+import { Blob, Chunk, History } from '@overleaf/editor-core'
 import { BlobStore, GLOBAL_BLOBS, makeProjectKey } from './blob_store/index.js'
-import { blobHashFromStream } from 'overleaf-editor-core/lib/blob_utils.js'
+import { blobHashFromStream } from '@overleaf/editor-core/lib/blob_utils.js'
 import { NotFoundError } from '@overleaf/object-persistor/src/Errors.js'
 import logger from '@overleaf/logger'
 import path from 'node:path'

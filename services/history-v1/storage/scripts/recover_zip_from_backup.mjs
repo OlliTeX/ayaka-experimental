@@ -13,7 +13,7 @@ import {
 import knex from '../lib/knex.js'
 import { client } from '../lib/mongodb.js'
 import ZipStream from 'zip-stream'
-import { Chunk } from 'overleaf-editor-core'
+import { Chunk } from '@overleaf/editor-core'
 import _ from 'lodash'
 
 const SUPPORTED_MODES = ['raw', 'latest']

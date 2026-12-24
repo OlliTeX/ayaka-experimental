@@ -1,6 +1,6 @@
 import AbstractMockApi from './AbstractMockApi.mjs'
 import { parseReq, z, zz } from '@overleaf/validation-tools'
-import editorCoreSchemas from 'overleaf-editor-core/lib/schemas.js'
+import editorCoreSchemas from '@overleaf/editor-core/lib/schemas.js'
 import rangesSchemas from '@overleaf/ranges-tracker/schemas.js'
 
 const docParamsSchema = z.strictObject({

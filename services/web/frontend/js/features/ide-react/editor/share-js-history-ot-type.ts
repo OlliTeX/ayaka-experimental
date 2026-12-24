@@ -2,7 +2,7 @@ import {
   EditOperation,
   EditOperationTransformer,
   StringFileData,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 import { ShareDoc } from '../../../../../types/share-doc'
 
 type Api = {

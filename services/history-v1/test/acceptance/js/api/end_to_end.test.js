@@ -12,7 +12,7 @@ const testFiles = require('../storage/support/test_files')
 const testProjects = require('./support/test_projects')
 const testServer = require('./support/test_server')
 
-const core = require('overleaf-editor-core')
+const core = require('@overleaf/editor-core')
 const Change = core.Change
 const ChunkResponse = core.ChunkResponse
 const File = core.File
@@ -20,7 +20,7 @@ const Operation = core.Operation
 const Snapshot = core.Snapshot
 const TextOperation = core.TextOperation
 
-const { blobHashFromString } = require('overleaf-editor-core/lib/blob_utils')
+const { blobHashFromString } = require('@overleaf/editor-core/lib/blob_utils')
 
 describe('overleaf ot', function () {
   beforeEach(cleanup.everything)

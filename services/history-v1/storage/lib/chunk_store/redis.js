@@ -2,7 +2,7 @@
 
 const metrics = require('@overleaf/metrics')
 const OError = require('@overleaf/o-error')
-const { Change, Snapshot } = require('overleaf-editor-core')
+const { Change, Snapshot } = require('@overleaf/editor-core')
 const redis = require('../redis')
 const rclient = redis.rclientHistory
 const {

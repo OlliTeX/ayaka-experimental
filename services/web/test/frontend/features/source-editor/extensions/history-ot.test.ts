@@ -6,7 +6,7 @@ import {
   StringFileData,
   TextOperation,
   TrackingProps,
-} from 'overleaf-editor-core'
+} from '@overleaf/editor-core'
 import {
   historyOT,
   rangesState,
