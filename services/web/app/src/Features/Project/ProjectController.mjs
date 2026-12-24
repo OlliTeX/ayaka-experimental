@@ -814,6 +814,10 @@ const _ProjectController = {
       'pdf-caching-prefetching',
       'revert-file',
       'revert-project',
+      // Fork addition: Focus mode (upstream 6.4.1 frontend gates it behind
+      // useFeatureFlag('focus-mode') but no CE server list assigns it; wiring
+      // it here lets deployments enable it via the split-test store).
+      'focus-mode',
       !anonymous && 'ro-mirror-on-client',
       'track-pdf-download',
       !anonymous && 'writefull-oauth-promotion',

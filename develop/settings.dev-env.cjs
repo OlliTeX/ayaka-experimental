@@ -52,4 +52,13 @@ settings.projectInviteEncryptorOptions = {
   cipherPasswords: { '2026.3-v3': process.env.OVERLEAF_INVITE_TOKEN_SECRET },
 }
 
+// Focus mode (upstream 6.4.1 frontend feature): CE gates split tests through
+// Settings.splitTestOverrides (non-saas path), not the mongo store, so enable
+// it here for the dev stack. Production deployments set the same key in their
+// instance config.
+settings.splitTestOverrides = {
+  ...(settings.splitTestOverrides || {}),
+  'focus-mode': 'enabled',
+}
+
 module.exports = settings
