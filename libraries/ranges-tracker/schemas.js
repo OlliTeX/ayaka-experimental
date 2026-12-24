@@ -16,7 +16,7 @@ const { z, zz } = require('@overleaf/validation-tools')
 // - history restores send id-less changes and comment ops with a `resolved`
 //   flag (stripped again by RangeManager), and detached comments (a zero
 //   length comment range at position 0), see
-//   overleaf-editor-core/lib/doc_updater_compatible_ranges.js
+//   @overleaf/editor-core/lib/doc_updater_compatible_ranges.js
 // - old tracked changes created while the fixedRemoveChange flag existed
 //   (removed in https://github.com/overleaf/internal/pull/23993) still carry
 //   it in their op until accepted/rejected

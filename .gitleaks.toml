@@ -57,6 +57,10 @@ description = "Test fixtures use obvious placeholder/fake secrets"
 paths = [
   '''/test/''',
   '''/tests/''',
+  # The repo-root e2e tree: controlled fake identities (e2e-admin/e2e-user
+  # @e2e.test), intentional SAML test keypairs, disposable-stack compose.
+  # Test-only by owner rule; never carries a real credential.
+  '''^tests/e2e/''',
   '''\.test\.(mjs|js|ts|tsx|cjs)$''',
   '''\.spec\.(mjs|js|ts|tsx)$''',
   '''_test\.(js|mjs|ts)$''',

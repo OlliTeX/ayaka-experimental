@@ -205,7 +205,9 @@
     "lint:ratchet:update": "node tools/lint-ratchet.mjs --update",
     "secrets": "gitleaks dir . --config .gitleaks.toml --no-banner --exit-code 1",
     "typecheck:ratchet": "node tools/typecheck-ratchet.mjs",
-    "typecheck:ratchet:update": "node tools/typecheck-ratchet.mjs --update"
+    "typecheck:ratchet:update": "node tools/typecheck-ratchet.mjs --update",
+    "test:e2e": "cd tests/e2e && npm install --no-audit --no-fund && npm test",
+    "test:e2e:tail": "cd tests/e2e && npm run test:tail"
   },
   "workspaces": [
     "jobs/mirror-documentation",

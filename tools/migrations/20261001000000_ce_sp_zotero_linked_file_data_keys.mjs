@@ -8,7 +8,7 @@ const WRITE_CONCURRENCY = parseInt(process.env.WRITE_CONCURRENCY, 10) || 10
 
 // The Zotero module used to store linkedFileData with its own key names.
 // "Zotero: fix for 6.3.0" switched to the names accepted by the
-// overleaf-editor-core schema, but files imported before that still carry the
+// @overleaf/editor-core schema, but files imported before that still carry the
 // old keys, which document-updater rejects (e.g. when cloning the project).
 const LEGACY_KEYS = [
   'zoteroGroupId',

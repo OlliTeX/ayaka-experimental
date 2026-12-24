@@ -1,5 +1,5 @@
 {
-  "name": "overleaf-editor-core",
+  "name": "@overleaf/editor-core",
   "version": "1.0.0",
   "description": "Library shared between the editor server and clients.",
   "main": "index.js",

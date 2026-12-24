@@ -21,11 +21,11 @@
  * @overleaf/settings dependency and must not gain one.
  *
  * This module is Node-only: it reads files and validates UTF-8 with a native
- * addon. It must never be reachable from index.js, because overleaf-editor-core
+ * addon. It must never be reachable from index.js, because @overleaf/editor-core
  * is bundled for the browser. Consumers deep import it, which the package
  * exports allow:
  *
- *     require('overleaf-editor-core/lib/file_type_detector')
+ *     require('@overleaf/editor-core/lib/file_type_detector')
  */
 
 const fs = require('node:fs')

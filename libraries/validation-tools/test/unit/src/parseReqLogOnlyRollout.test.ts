@@ -671,7 +671,7 @@ describe('parseReq log-only rollout', () => {
         })
 
         it('expands a union nested 3 levels deep inside other unions', () => {
-          // Mirrors overleaf-editor-core's rawOperation -> rawFile ->
+          // Mirrors @overleaf/editor-core's rawOperation -> rawFile ->
           // rawFileMetadata shape: a union of objects, one of whose fields is
           // itself a union of objects, one of whose fields is itself a union.
           const level3 = z.union([

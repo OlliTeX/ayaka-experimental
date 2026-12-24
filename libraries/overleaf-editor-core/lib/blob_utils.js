@@ -8,10 +8,10 @@
  *
  * This module is Node-only: it hashes with node:crypto, reads files and
  * validates UTF-8 with a native addon. It must never be reachable from
- * index.js, because overleaf-editor-core is bundled for the browser. Consumers
+ * index.js, because @overleaf/editor-core is bundled for the browser. Consumers
  * deep import it, which the package exports allow:
  *
- *     require('overleaf-editor-core/lib/blob_utils')
+ *     require('@overleaf/editor-core/lib/blob_utils')
  */
 
 const crypto = require('node:crypto')
