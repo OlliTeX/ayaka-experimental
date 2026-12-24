@@ -149,7 +149,11 @@ if (SANDBOXED_COMPILES_ENABLED) {
       image:
         process.env.TEXLIVE_IMAGE ||
         process.env.TEX_LIVE_DOCKER_IMAGE ||
-        'quay.io/sharelatex/texlive-full:2017.1',
+        // Fork default: our own 2026 family (server-ce/Makefile texlive-2026
+        // tags ollitex/ayaka-experimental-texlive:<year>.1-png2pdf). The
+        // upstream quay.io 2017.1 default would pull a stale image on any
+        // deployment that does not set TEXLIVE_IMAGE from .env.
+        'ollitex/ayaka-experimental-texlive:2026.1-png2pdf',
       env: {
         HOME: '/tmp',
         CLSI: 1,
