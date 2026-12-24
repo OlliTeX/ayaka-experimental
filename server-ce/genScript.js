@@ -17,6 +17,13 @@ switch (process.argv.pop()) {
 
           // install webpack and frontend dependencies
           console.log('yarn install || yarn install || yarn install')
+          // After install exists, every subsequent node process (pug
+          // precompile, i18next scanner, webpack) must run under PnP or it
+          // cannot resolve workspace packages (@overleaf/editor-core etc.)
+          // under nodeLinker=pnp.
+          console.log(
+            'export NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs"'
+          )
           // precompile pug AFTER install: running it in the background raced
           // the install and failed with ERR_MODULE_NOT_FOUND (no .pnp.cjs yet)
           console.log('yarn run precompile-pug')

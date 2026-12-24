@@ -396,6 +396,15 @@ module.exports = {
       // the bundler does not honour resolve.tsconfig here); alias it to the
       // services/web/shared tree so the .mts modules resolve.
       '@shared': path.resolve(__dirname, 'shared'),
+      // Workspace package @overleaf/editor-core lives in the unscoped
+      // directory libraries/overleaf-editor-core; under Yarn PnP the
+      // bundler's enhanced-resolve has no node_modules to walk, so alias
+      // the package name to its directory explicitly (prefix match also
+      // covers '@overleaf/editor-core/lib/…' subpath imports).
+      '@overleaf/editor-core': path.resolve(
+        __dirname,
+        '../../libraries/overleaf-editor-core'
+      ),
     },
     // symlinks: false, // enable this while using `npm link`
     extensions: ['.js', '.jsx', '.ts', '.tsx', '.mjs', '.mts', '.cjs', '.json'],

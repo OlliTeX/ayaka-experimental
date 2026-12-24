@@ -82,6 +82,10 @@ ENV SENTRY_RELEASE=$SENTRY_RELEASE
 # (e.g. @overleaf/settings), so dev needs the full library sources too.
 COPY libraries/ /overleaf/libraries/
 COPY services/web/ /overleaf/services/web/
+# PnP loader env for the webpack production build below: yarn runs node with
+# nodeLinker=pnp, so WITHOUT --require .pnp.cjs / --import .pnp.register.mjs
+# the bundler cannot resolve workspace packages (@overleaf/editor-core etc.).
+ENV NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs"
 # Top-level service sources the web runtime imports (legacy top-level paths
 # that are yarn workspaces deps of services/web); the dev stage previously
 # omitted them, so module resolution crashed at runtime.
@@ -101,7 +105,6 @@ USER node
 FROM dev AS webpack
 USER root
 RUN OVERLEAF_CONFIG=/overleaf/services/web/config/settings.webpack.js nice yarn run webpack:production
-
 
 # intermediate image for removing source maps ahead of copying into final production image
 FROM webpack AS webpack-no-sourcemaps

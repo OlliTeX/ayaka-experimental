@@ -23,8 +23,8 @@
       "@overleaf/o-error": ["../../libraries/o-error"],
       "@overleaf/ranges-tracker": ["../../libraries/ranges-tracker"],
       "@overleaf/validation-tools": ["../../libraries/validation-tools"],
-      "@overleaf/editor-core": ["../../libraries/@overleaf/editor-core"],
-      "@overleaf/editor-core/*": ["../../libraries/@overleaf/editor-core/*"],
+      "@overleaf/editor-core": ["../../libraries/overleaf-editor-core"],
+      "@overleaf/editor-core/*": ["../../libraries/overleaf-editor-core/*"],
 
       "@ol-types/*": ["./types/*"],
       "@wf/*": ["./modules/writefull/frontend/js/integration/src/*"],
