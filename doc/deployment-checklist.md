@@ -104,9 +104,26 @@ interpolation is top-down (define before first use); edge nginx needs the web
 port (3000), a `/socket.io/` route to real-time 3026, and the clsi-nginx conf
 extracted from the image templates.
 
-Git-bridge (ON HOLD, owner decision 2026-12-24 — see TODO-523ff4d4): upstream
-6.4.1 splits the internal API to `GIT_BRIDGE_INTERNAL_PORT` (8001); postback
-base URL must target 8001 and the `/git/` proxy stays on 8000. Our replacement
-is the owner's Go implementation; until it lands, single-port 8000 with
-`GIT_BRIDGE_POSTBACK_BASE_URL=http://git-bridge:8000` remains the working
-contract (texpreview field-verified).
+Git-bridge: the Java service has been REPLACED by the owner's Golang
+implementation (in-repo: go/ + cmd/gitbridge at the repo root,
+`services/git-bridge/` holds only the Dockerfile). Contract changes vs the Java
+service:
+
+- config is a JSON file at `/conf/runtime.json` (mount it), NOT `GIT_BRIDGE_*`
+  env vars; schema per `develop/gitbridge-runtime.json` /
+  `tests/e2e/gitbridge-runtime.json` (`apiBaseUrl`, `postbackBaseUrl`,
+  `oauth2Server`, `rootGitDirectory`, `repoStore`, `swapStore`,
+  `sqliteHeapLimitBytes`, optional `internalPort` default 8001);
+- two listeners: public 8000 (smart-HTTP + gated observability) and internal
+  8001 (open `/metrics`, `/diags` only) — do not publish 8001 on the host;
+- public observability is basic-auth gated (anon 401), matching the Java grid;
+- write-path gating uses an on-disk proc-receive hook: `serve()` installs the
+  shim (`#!/bin/sh\nexec <binary> hook`) plus `receive.procreceiverefs` (the
+  snake-case spell; `receive.procReceiveRefs` is a no-op on git 2.53) and
+  `receive.denyCurrentBranch=ignore` on every resolved repo. A deployment that
+  serves git over a transport that bypasses the bridge (e.g. direct ssh) needs
+  the same shim installed manually.
+
+Build: `make build-git-bridge` from `server-ce/` (context = monorepo root).
+Develop stack: `develop/docker-compose.yml` builds it from the root context and
+mounts `develop/gitbridge-runtime.json`.
