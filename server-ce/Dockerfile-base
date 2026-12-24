@@ -2,7 +2,11 @@
 # Overleaf Base Image (sharelatex/sharelatex-base)
 # --------------------------------------------------
 
-FROM phusion/baseimage:noble-1.0.3
+# Ubuntu 26.04 ("resolute") base per upstream 6.4.1 (owner decision 2026-12-24:
+# base AND main move to 26.04; companion services keep their own bases).
+# phusion publishes resolute tags; upstream builds the same bd_build stack on a
+# bare ubuntu:26.04, so the prebuilt phusion tag is the supported route here.
+FROM phusion/baseimage:resolute-1.0.30
 
 # Makes sure LuaTex cache is writable
 # -----------------------------------
@@ -10,7 +14,7 @@ ENV TEXMFVAR=/var/lib/overleaf/tmp/texmf-var
 
 # Update to ensure dependencies are updated
 # ------------------------------------------
-ENV REBUILT_AFTER="2026-11-27"
+ENV REBUILT_AFTER="2026-12-24"
 
 # Install dependencies
 # --------------------
@@ -23,7 +27,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 &&  apt-get update \
 &&  apt-get install -y \
       unattended-upgrades \
-      build-essential wget net-tools unzip time poppler-utils optipng strace nginx git python3 python-is-python3 zlib1g-dev libpcre3-dev gettext-base libwww-perl ca-certificates curl gnupg \
+      build-essential wget net-tools unzip time poppler-utils optipng strace nginx git python3 python-is-python3 zlib1g-dev libpcre2-dev bsdextrautils gettext-base libwww-perl ca-certificates curl gnupg \
 # overleaf-lab (2026-11, owner request): server-side text extraction / OCR so
 # text-only LLM lanes can still understand image and PDF attachments.
 # poppler-utils (above) provides pdftotext; ocrmypdf adds the OCR stage for
@@ -48,13 +52,14 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # raise the resource limits, matching services/filestore/install_deps.sh
 # (which only runs when building the standalone filestore image).
 # ----------------------------------------------------
-RUN sed -i -E \
-      -e '/<policy domain="coder" rights="none" pattern="PDF" \/>/d' \
-      -e 's/(<policy[^>]*domain="resource"[^>]*name="memory"[^>]*value=")[^"]*(")/\12GiB\2/' \
-      -e 's/(<policy[^>]*domain="resource"[^>]*name="map"[^>]*value=")[^"]*(")/\14GiB\2/' \
-      -e 's/(<policy[^>]*domain="resource"[^>]*name="area"[^>]*value=")[^"]*(")/\14GP\2/' \
-      -e 's/(<policy[^>]*domain="resource"[^>]*name="disk"[^>]*value=")[^"]*(")/\11GiB\2/' \
-    /etc/ImageMagick-6/policy.xml
+RUN set -eux; for f in /etc/ImageMagick-*/policy.xml; do [ -f "$f" ] || continue; \
+      sed -i -E \
+        -e '/<policy domain="coder" rights="none" pattern="PDF" \/>/d' \
+        -e 's/(<policy[^>]*domain="resource"[^>]*name="memory"[^>]*value=")[^"]*(")/\12GiB\2/' \
+        -e 's/(<policy[^>]*domain="resource"[^>]*name="map"[^>]*value=")[^"]*(")/\14GiB\2/' \
+        -e 's/(<policy[^>]*domain="resource"[^>]*name="area"[^>]*value=")[^"]*(")/\14GP\2/' \
+        -e 's/(<policy[^>]*domain="resource"[^>]*name="disk"[^>]*value=")[^"]*(")/\11GiB\2/' \
+        "$f"; done; [ -n "$(ls /etc/ImageMagick-*/policy.xml 2>/dev/null)" ]
 
 # Install TexLive
 # ---------------

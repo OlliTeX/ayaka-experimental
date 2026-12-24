@@ -13,6 +13,7 @@ rm -rf /var/lib/apt/lists/*
 # use the production images for tests, this will apply to production as well.
 # (The former hardcoded-line-number `patch` broke when the base image's
 # policy.xml shifted; sed on the exact policy line is shift-proof.)
-if [ -f /etc/ImageMagick-6/policy.xml ]; then
-  sed -i '/<policy domain="coder" rights="none" pattern="PDF" \/>/d' /etc/ImageMagick-6/policy.xml
-fi
+for policy in /etc/ImageMagick-*/policy.xml; do
+  [ -f "$policy" ] || continue
+  sed -i '/<policy domain="coder" rights="none" pattern="PDF" \/>/d' "$policy"
+done
