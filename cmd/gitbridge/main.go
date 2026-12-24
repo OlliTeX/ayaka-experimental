@@ -81,6 +81,13 @@ func serve() {
 	if err != nil {
 		self = "git_bridge"
 	}
+	// Option 3a: materialise the proc-receive hook on disk for every resolved
+	// repo (bridge.ensureHook installs shim + receive.procreceiverefs +
+	// denyCurrentBranch). Without it, pushes are plain ref updates and the
+	// bridge write path (candidate snapshot -> Overleaf postback) is bypassed.
+	br.SetProcReceiveHook(func() (string, error) {
+		return "#!/bin/sh\nexec " + self + " hook\n", nil
+	})
 	handler := server.NewServer(cfg, br, "git", self)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
