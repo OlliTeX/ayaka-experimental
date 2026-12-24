@@ -5,16 +5,20 @@ import { fetchStream, RequestFailedError } from '@overleaf/fetch-utils'
 import { URL } from 'node:url'
 import { pipeline } from 'node:stream/promises'
 import Metrics from '@overleaf/metrics'
+import { limitDownload } from './DownloadLimit.js'
 
 async function pipeUrlToFileWithRetry(url, fallbackURL, filePath) {
   let remainingAttempts = 3
   let lastErr
   while (remainingAttempts-- > 0) {
-    const timer = new Metrics.Timer('url_fetcher', {
-      path: lastErr ? ' retry' : 'fetch',
-    })
+    const path = lastErr ? ' retry' : 'fetch'
+    let timer
     try {
-      await pipeUrlToFile(url, fallbackURL, filePath)
+      await limitDownload(() => {
+        // the time of the download, not of its wait for a slot
+        timer = new Metrics.Timer('url_fetcher', { path })
+        return pipeUrlToFile(url, fallbackURL, filePath)
+      })
       timer.done({ status: 'success' })
       return
     } catch (err) {

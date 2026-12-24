@@ -25,14 +25,34 @@ const joinProjectRequestSchema = z.object({
   }),
 })
 
+// Mirrors the request shape of web's internal wait-for-compile route (see WebApiManager.waitForCompile).
+const waitForCompileRequestSchema = z.object({
+  params: z.strictObject({
+    project_id: zz.objectId(),
+    build_id: zz.buildId(),
+  }),
+  body: z.strictObject({
+    userId: zz.objectId().or(z.literal('anonymous-user')),
+    remoteIp: z.string(),
+    compileGroup: zz.compileGroup(),
+    compileBackendClass: zz.compileBackendClass().nullish(),
+    clsiServerId: zz.clsiServerId().nullish(),
+    stateVersion: z.number().int().nonnegative().optional(),
+  }),
+})
+
 export default MockWebServer = {
   projects: {},
   privileges: {},
   userMetadata: {},
+  projectHistory: {},
 
-  createMockProject(projectId, privileges, project, metadataByUser) {
+  createMockProject(projectId, privileges, project, metadataByUser, history) {
     MockWebServer.privileges[projectId] = privileges
     MockWebServer.userMetadata[projectId] = metadataByUser
+    // Kept beside `project`, as web returns it: the history id is not
+    // forwarded to the browser.
+    MockWebServer.projectHistory[projectId] = history
     return (MockWebServer.projects[projectId] = project)
   },
 
@@ -52,6 +72,20 @@ export default MockWebServer = {
     const userMetadata = MockWebServer.userMetadata[projectId]?.[userId]
     return callback(null, project, privilegeLevel, userMetadata)
   },
+
+  waitForCompileRequest(req, res) {
+    const { params, body } = parseReq(req, waitForCompileRequestSchema)
+    MockWebServer.waitForCompileRequests.push({ params, body })
+    if (params.build_id === MockWebServer.runningBuildId) {
+      // as web answers once its wait on clsi timed out
+      return setTimeout(() => res.json({ status: 'pending' }), 50)
+    }
+    res.json({ status: 'success', buildId: params.build_id, outputFiles: [] })
+  },
+
+  waitForCompileRequests: [],
+
+  runningBuildId: '1a18ef60069-0000000000000000',
 
   joinProjectRequest(req, res, next) {
     const { params, body } = parseReq(req, joinProjectRequestSchema)
@@ -80,12 +114,15 @@ export default MockWebServer = {
           if (!project) {
             return res.sendStatus(404)
           }
+          const history = MockWebServer.projectHistory[projectId]
           return res.json({
             project,
             privilegeLevel,
             isRestrictedUser: !!userMetadata?.isRestrictedUser,
             isTokenMember: !!userMetadata?.isTokenMember,
             isInvitedMember: !!userMetadata?.isInvitedMember,
+            historyId: history?.historyId,
+            otMigrationStage: history?.otMigrationStage ?? 0,
           })
         }
       )
@@ -103,6 +140,10 @@ export default MockWebServer = {
     const app = express()
     app.use(express.json())
     app.post('/project/:project_id/join', MockWebServer.joinProjectRequest)
+    app.post(
+      '/internal/project/:project_id/build/:build_id/wait-for-compile',
+      MockWebServer.waitForCompileRequest
+    )
     return app
       .listen(3000, error => {
         MockWebServer.running = true

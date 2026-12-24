@@ -1,0 +1,32 @@
+{
+  "_comment": "Per-hunk picks for the engine-area 3-way merge (base=upstream-6.3.4, ours=HEAD, theirs=delta 6.4.1). Applied by scripts/engine-merge-resolve.mjs against /tmp/engine3way/out. Area rule: engine -> upstream 6.4.1 wholesale, re-apply fork deltas post-apply (see _reapply_after_apply).",
+  "services/clsi/app/js/CommandRunner.js": ["ours"],
+  "services/clsi/app/js/LocalCommandRunner.js": ["ours"],
+  "services/clsi/app/js/CompileManager.js": ["theirs", "theirs"],
+  "services/clsi/app/js/LatexRunner.js": ["theirs", "theirs"],
+  "services/clsi/app/js/OutputCacheManager.js": ["ours"],
+  "services/clsi/app/js/SafeReader.js": ["theirs"],
+  "services/clsi/config/settings.defaults.cjs": ["ours", "theirs"],
+  "services/clsi/package.json": ["named:clsi-deps"],
+  "services/document-updater/app.js": ["theirs"],
+  "services/document-updater/package.json": ["theirs", "theirs"],
+  "services/history-v1/package.json": ["theirs", "theirs"],
+  "services/history-v1/storage/scripts/check_chunk.mjs": ["ours"],
+  "services/history-v1/storage/scripts/finalise_chunk.mjs": ["ours"],
+  "services/history-v1/storage/scripts/recover_zip_from_backup.mjs": ["ours"],
+  "services/history-v1/storage/scripts/recover_zip.js": ["ours", "ours"],
+  "services/history-v1/storage/scripts/verify_sampled_projects.mjs": ["ours"],
+  "services/real-time/app/js/ConnectedUsersManager.js": ["theirs"],
+  "services/real-time/app/js/WebApiManager.js": ["theirs", "theirs", "both"],
+  "services/real-time/app/js/WebsocketController.js": ["theirs", "theirs"],
+  "services/history-v1/test/acceptance/js/api/projects.test.js": ["ours", "theirs"],
+  "services/history-v1/test/acceptance/js/storage/backupBlob.test.mjs": ["ours"],
+  "services/history-v1/test/acceptance/js/storage/backup.test.mjs": ["ours"],
+  "_reapply_after_apply": [
+    "clsi LatexRunner: fork fdb_latexmk unlink cleanup inside the _writeLogOutput callback (port of yu-i-i/overleaf-cep 3bbcb9f113c4) — theirs restructured that callback; re-insert after apply.",
+    "clsi LatexRunner: re-apply the fork's exitCode-based failed expression (ours hunk-1) inside theirs' let+applySync block after apply.",
+    "clsi CompileManager: verify upstream 6.4.1 diskCleanup covers fork clearExpiredProjects; if not, re-add.",
+    "clsi CommandRunner/LocalCommandRunner: sandbox-only enforcement is fork policy (owner item F) — ours picked; confirm no importer of LocalCommandRunner remains.",
+    "real-time WebsocketController: theirs drops fork nextcloudSync line; confirm nextcloud feature is intentionally off in fork before accepting."
+  ]
+}

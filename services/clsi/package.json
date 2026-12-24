@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node app.js",
-    "test:acceptance:_run": "mocha --recursive --timeout 15000 --exit --retries=$RETRIES $@ test/acceptance/js",
+    "test:acceptance:_run": "bash bin/acceptance_test",
     "test:acceptance": "yarn run test:acceptance:_run -- --grep=$TEST_NAME_PATTERN",
     "test:unit:_run": "vitest --config ./vitest.config.unit.cjs",
     "test:unit": "yarn run test:unit:_run",
@@ -31,7 +31,7 @@
     "dockerode": "^4.0.9",
     "express": "4.22.1",
     "lodash": "^4.18.1",
-    "minimatch": "^10.2.5",
+    "minimatch": "^11.0.1",
     "multer": "patch:multer@npm%3A2.5.0#~/.yarn/patches/multer-npm-2.5.0-ffc16bae32.patch",
     "p-limit": "^3.1.0",
     "send": "^0.19.0",
@@ -39,8 +39,15 @@
     "workerpool": "^6.1.5"
   },
   "devDependencies": {
+    "@babel/core": "^7.8.7",
+    "@babel/plugin-syntax-decorators": "^7.25.9",
+    "@babel/preset-typescript": "^7.26.0",
     "@istanbuljs/esm-loader-hook": "^0.3.0",
+    "@types/babel__core": "^7",
     "@types/node": "^24.5.2",
+    "@vitest/coverage-istanbul": "4.1.12",
+    "babel-plugin-istanbul": "^6.0.0",
+    "c8": "^7.2.0",
     "chai": "^4.3.6",
     "chai-as-promised": "^8.0.2",
     "eslint": "^10.4.0",
@@ -54,7 +61,7 @@
     "sinon-chai": "^3.7.0",
     "timekeeper": "2.2.0",
     "typescript": "^5.0.4",
-    "vitest": "4.1.5",
+    "vitest": "4.1.12",
     "yauzl": "^3.4.0"
   }
 }

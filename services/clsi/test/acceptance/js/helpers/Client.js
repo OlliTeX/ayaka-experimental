@@ -5,8 +5,13 @@ import {
   fetchStream,
   fetchString,
 } from '@overleaf/fetch-utils'
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import fsPromises from 'node:fs/promises'
+import os from 'node:os'
+import Path from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { promisify } from 'node:util'
 import Settings from '@overleaf/settings'
 import FormData from 'form-data'
 
@@ -119,6 +124,23 @@ function getOutputFile(response, type) {
   return null
 }
 
+// the text of the compile's output.pdf, as pdftotext extracts it
+async function getPdfText(response) {
+  const file = getOutputFile(response, 'pdf')
+  if (!file) {
+    throw new Error('the compile produced no output.pdf')
+  }
+  const dir = await fsPromises.mkdtemp(Path.join(os.tmpdir(), 'clsi-pdf-'))
+  try {
+    const path = Path.join(dir, 'output.pdf')
+    await pipeline(await fetchStream(file.url), fs.createWriteStream(path))
+    const { stdout } = await promisify(execFile)('pdftotext', [path, '-'])
+    return stdout
+  } finally {
+    await fsPromises.rm(dir, { recursive: true, force: true })
+  }
+}
+
 function runFakeFilestoreService(directory) {
   const app = express()
   app.use(express.static(directory))
@@ -147,9 +169,20 @@ function syncFromCode(projectId, file, line, column) {
   return syncFromCodeWithImage(projectId, file, line, column, '')
 }
 
-async function syncFromCodeWithImage(projectId, file, line, column, imageName) {
+// with a buildId, sync against that build rather than the compile dir
+async function syncFromCodeWithImage(
+  projectId,
+  file,
+  line,
+  column,
+  imageName,
+  buildId
+) {
   const url = new URL(`${host}/project/${projectId}/sync/code`)
   url.searchParams.append('imageName', imageName)
+  if (buildId) {
+    url.searchParams.append('buildId', buildId)
+  }
   url.searchParams.append('file', file)
   url.searchParams.append('line', line)
   url.searchParams.append('column', column)
@@ -160,9 +193,12 @@ function syncFromPdf(projectId, page, h, v) {
   return syncFromPdfWithImage(projectId, page, h, v, '')
 }
 
-function syncFromPdfWithImage(projectId, page, h, v, imageName) {
+function syncFromPdfWithImage(projectId, page, h, v, imageName, buildId) {
   const url = new URL(`${host}/project/${projectId}/sync/pdf`)
   url.searchParams.append('imageName', imageName)
+  if (buildId) {
+    url.searchParams.append('buildId', buildId)
+  }
   url.searchParams.append('page', page)
   url.searchParams.append('h', h)
   url.searchParams.append('v', v)
@@ -273,6 +309,7 @@ export default {
   stopCompile,
   clearCache,
   getOutputFile,
+  getPdfText,
   smokeTest,
   runFakeFilestoreService,
   startFakeFilestoreApp,

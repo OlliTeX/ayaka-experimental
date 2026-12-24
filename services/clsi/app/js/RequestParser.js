@@ -1,11 +1,17 @@
 import { promisify } from 'node:util'
 import settings from '@overleaf/settings'
 import OutputCacheManager from './OutputCacheManager.js'
+import Modules from './Modules.js'
 
 const VALID_COMPILERS = ['pdflatex', 'latex', 'xelatex', 'lualatex']
 const MAX_TIMEOUT = 600
+// The longest a compile takes end-to-end: MAX_TIMEOUT for LaTeX, plus 2 minutes
+// for syncing the resources and saving the output.
+const MAX_COMPILE_DURATION_MS = MAX_TIMEOUT * 1000 + 2 * 60 * 1000
 const EDITOR_ID_REGEX = /^[a-f0-9-]{36}$/ // UUID
 const HISTORY_ID_REGEX = /^([0-9a-f]{24}|[1-9][0-9]{0,9})$/ // mongo id or postgres id
+const MAX_ASYNC_CONTEXT_SIZE = 4096
+const MAX_WAIT_OVERRIDE_MS = 60_000
 
 function parse(body, callback) {
   const response = {}
@@ -64,11 +70,6 @@ function parse(body, callback) {
         default: settings.pdfCachingMinChunkSize,
         type: 'number',
       }
-    )
-    response.enableCheckpoint = _parseAttribute(
-      'enableCheckpoint',
-      compile.options.enableCheckpoint,
-      { default: false, type: 'boolean' }
     )
     response.timeout = _parseAttribute('timeout', compile.options.timeout, {
       default: MAX_TIMEOUT,
@@ -203,6 +204,31 @@ function parse(body, callback) {
       type: 'string',
       regex: OutputCacheManager.BUILD_REGEX,
     })
+    // nothing can wait for the answer of a build without an id, and only a
+    // compile from history names the version that another compile can join
+    response.async =
+      response.buildId != null &&
+      response.isCompileFromHistory &&
+      Number.isInteger(response.baseHistoryVersion) &&
+      _parseAttribute('async', compile.options.async, {
+        default: false,
+        type: 'boolean',
+      })
+    if (response.async && compile.options.asyncContext != null) {
+      response.asyncContext = _parseAsyncContext(compile.options.asyncContext)
+    }
+    if (response.async && compile.options.waitOverrideMs != null) {
+      response.waitOverrideMs = _parseWaitOverrideMs(
+        compile.options.waitOverrideMs
+      )
+    }
+    // last, so that a module sees the request fully parsed
+    Object.assign(
+      response,
+      Modules.applySync('compileRequest', response, {
+        options: compile.options,
+      })
+    )
   } catch (error1) {
     const error = error1
     return callback(error)
@@ -248,6 +274,32 @@ function _parseResource(resource) {
     fallbackURL: resource.fallbackURL,
     content: resource.content,
   }
+}
+
+// for tests: the build waits this long before it queues to run, see
+// CompileManager.startCompile
+function _parseWaitOverrideMs(waitOverrideMs) {
+  if (
+    !Number.isInteger(waitOverrideMs) ||
+    waitOverrideMs < 0 ||
+    waitOverrideMs > MAX_WAIT_OVERRIDE_MS
+  ) {
+    throw new Error('waitOverrideMs attribute is out of range')
+  }
+  return waitOverrideMs
+}
+
+function _parseAsyncContext(asyncContext) {
+  if (
+    typeof asyncContext !== 'object' ||
+    Array.isArray(asyncContext) ||
+    JSON.stringify(asyncContext).length > MAX_ASYNC_CONTEXT_SIZE
+  ) {
+    throw new Error(
+      `asyncContext attribute should be an object of at most ${MAX_ASYNC_CONTEXT_SIZE} bytes`
+    )
+  }
+  return asyncContext
 }
 
 function _parseAttribute(name, attribute, options) {
@@ -296,4 +348,9 @@ function _checkPath(path) {
   return path
 }
 
-export default { parse, MAX_TIMEOUT, promises: { parse: promisify(parse) } }
+export default {
+  parse,
+  MAX_TIMEOUT,
+  MAX_COMPILE_DURATION_MS,
+  promises: { parse: promisify(parse) },
+}

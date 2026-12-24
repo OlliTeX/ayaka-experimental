@@ -1,5 +1,5 @@
 import { expect } from 'chai'
-import config from 'config'
+import Settings from '@overleaf/settings'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import { promisify } from 'node:util'
@@ -10,10 +10,10 @@ import { Storage } from '@google-cloud/storage'
 import {
   loadGlobalBlobs,
   BlobStore,
-} from '../../../../storage/lib/blob_store/index.js'
-import ChunkStore from '../../../../storage/lib/chunk_store/index.js'
-import persistChanges from '../../../../storage/lib/persist_changes.js'
-import testFiles from '../storage/support/test_files.js'
+} from '../../../../storage/lib/blob_store/index.ts'
+import * as ChunkStore from '../../../../storage/lib/chunk_store/index.ts'
+import persistChanges from '../../../../storage/lib/persist_changes.ts'
+import * as testFiles from '../storage/support/test_files.js'
 import cleanup from './support/cleanup.js'
 import { getZipEntries, getZipEntryContents } from './support/unzip.js'
 
@@ -31,12 +31,12 @@ describe('recover_zip script', function () {
       maxChunkChanges: 10,
     }
 
-    const gcsEndpoint = config.get('persistor.gcs.endpoint')
+    const gcsEndpoint = Settings.persistor.gcs.endpoint
     const storage = new Storage({
       apiEndpoint: gcsEndpoint.apiEndpoint,
       projectId: gcsEndpoint.projectId,
     })
-    const bucketName = config.get('zipStore.bucket')
+    const bucketName = Settings.zipStore.bucket
     try {
       const [exists] = await storage.bucket(bucketName).exists()
       if (!exists) {
@@ -188,7 +188,13 @@ async function runRecoverZipScript(args) {
   try {
     result = await promisify(execFile)(
       'node',
-      ['--no-deprecation', 'storage/scripts/recover_zip.js', ...args],
+      [
+        '--no-deprecation',
+        // PnP's ESM loader resolves @overleaf/editor-core via a __virtual__ path that Node's package type lookup cannot see
+        '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
+        'storage/scripts/recover_zip.js',
+        ...args,
+      ],
       {
         encoding: 'utf-8',
         timeout: TIMEOUT,

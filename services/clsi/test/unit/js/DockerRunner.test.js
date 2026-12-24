@@ -57,13 +57,11 @@ describe('DockerRunner', () => {
       },
     }))
 
-    ctx.LastProjectAccess = {
-      getLastProjectAccessTime: sinon
-        .stub()
-        .returns(Date.now() - 24 * 60 * 60 * 1000),
+    ctx.CompileState = {
+      getLastUse: sinon.stub().returns(Date.now() - 24 * 60 * 60 * 1000),
     }
 
-    vi.doMock('../../../app/js/LastProjectAccess', () => ctx.LastProjectAccess)
+    vi.doMock('../../../app/js/CompileState', () => ctx.CompileState)
 
     vi.doMock('../../../app/js/LockManager', () => ({
       default: {
@@ -88,6 +86,7 @@ describe('DockerRunner', () => {
     ctx.project_id = 'project-id-123'
     ctx.volumes = { '/some/host/dir/compiles/directory': '/compile' }
     ctx.Settings.clsi.docker.image = ctx.defaultImage = 'default-image'
+    ctx.Settings.clsi.docker.memoryLimitBytes = 10 * 1024 * 1024 * 1024
     ctx.Settings.path.sandboxedCompilesHostDirCompiles =
       '/some/host/dir/compiles'
     ctx.Settings.path.sandboxedCompilesHostDirOutput = '/some/host/dir/output'
@@ -538,6 +537,8 @@ describe('DockerRunner', () => {
         const options =
           ctx.DockerRunner._runAndWaitForContainer.lastCall.args[0]
         expect(options.HostConfig).to.deep.include({
+          Memory: 10 * 1024 * 1024 * 1024,
+          MemorySwap: 10 * 1024 * 1024 * 1024,
           Binds: ['/some/host/dir/compiles/directory:/compile:rw'],
           LogConfig: { Type: 'none', Config: {} },
           CapDrop: ['ALL'],
@@ -548,6 +549,77 @@ describe('DockerRunner', () => {
 
       it('should call the callback', ctx => {
         ctx.callback.calledWith(null, ctx.output).should.equal(true)
+      })
+    })
+
+    describe('module hooks', () => {
+      beforeEach(async ctx => {
+        ctx.Modules = (await import('../../../app/js/Modules.js')).default
+        ctx.applySync = sinon.stub(ctx.Modules, 'applySync')
+        ctx.applySync
+          .withArgs('containerEnvironment')
+          .callsFake((hook, env) => ({ ...env, EXTRA: 'extra' }))
+        ctx.applySync
+          .withArgs('containerOptions')
+          .callsFake((hook, options) => ({ ...options, Extra: 'extra' }))
+        ctx.Settings.clsi.docker.compileGroupConfig = {
+          'compile-group': { Extra: 'compile-group' },
+        }
+        ctx.DockerRunner._runAndWaitForContainer = sinon
+          .stub()
+          .callsArgWith(3, null, { stdout: 'mock-output' })
+        ctx.DockerRunner.run(
+          ctx.project_id,
+          ctx.command,
+          ctx.directory,
+          ctx.image,
+          ctx.timeout,
+          { FOO: 'foo' },
+          'other-group',
+          null,
+          ctx.callback
+        )
+        ctx.options = ctx.DockerRunner._runAndWaitForContainer.lastCall.args[0]
+      })
+
+      afterEach(ctx => {
+        ctx.applySync.restore()
+      })
+
+      it('should pass the environment, with its PATH set, through containerEnvironment', ctx => {
+        const [, env, context] = ctx.applySync
+          .getCalls()
+          .find(call => call.args[0] === 'containerEnvironment').args
+        expect(env).to.include({ FOO: 'foo' })
+        expect(env.PATH).to.match(/texlive\/2016\/bin/)
+        expect(context).to.deep.equal({ image: ctx.image })
+        expect(ctx.options.Env).to.include('EXTRA=extra')
+      })
+
+      it('should pass the options and the environment through containerOptions', ctx => {
+        const [, options, context] = ctx.applySync
+          .getCalls()
+          .find(call => call.args[0] === 'containerOptions').args
+        expect(options.Image).to.equal(ctx.image)
+        expect(context.env).to.include({ FOO: 'foo', EXTRA: 'extra' })
+        expect(ctx.options.Extra).to.equal('extra')
+      })
+
+      it('should apply the compile group overrides after containerOptions', ctx => {
+        ctx.DockerRunner.run(
+          ctx.project_id,
+          ctx.command,
+          ctx.directory,
+          ctx.image,
+          ctx.timeout,
+          {},
+          'compile-group',
+          null,
+          ctx.callback
+        )
+        const options =
+          ctx.DockerRunner._runAndWaitForContainer.lastCall.args[0]
+        expect(options.Extra).to.equal('compile-group')
       })
     })
 
@@ -590,6 +662,32 @@ describe('DockerRunner', () => {
         const options =
           ctx.DockerRunner._runAndWaitForContainer.lastCall.args[0]
         expect(options.WorkingDir).to.equal('/compile/subdir/nested')
+      })
+    })
+
+    describe('network isolation', () => {
+      beforeEach(ctx => {
+        ctx.DockerRunner._runAndWaitForContainer = sinon
+          .stub()
+          .callsArgWith(3, null, (ctx.output = { stdout: 'mock-output' }))
+        ctx.DockerRunner.run(
+          ctx.project_id,
+          ctx.command,
+          ctx.directory,
+          ctx.image,
+          ctx.timeout,
+          ctx.env,
+          ctx.compileGroup,
+          null,
+          ctx.callback
+        )
+      })
+
+      it('should disable networking and set the network mode to none', ctx => {
+        const options =
+          ctx.DockerRunner._runAndWaitForContainer.lastCall.args[0]
+        expect(options.NetworkDisabled).to.equal(true)
+        expect(options.HostConfig.NetworkMode).to.equal('none')
       })
     })
   })
@@ -877,8 +975,12 @@ describe('DockerRunner', () => {
         const oneHourInMilliseconds = oneHourInSeconds * 1000
         const nowInSeconds = Date.now() / 1000
         ctx.recentlyAccessProjectId = '68494e7daa5c3680ee7182b1'
-        ctx.LastProjectAccess.getLastProjectAccessTime
+        ctx.recentlyAccessCompileName = `${ctx.recentlyAccessProjectId}-${'b'.repeat(24)}`
+        ctx.CompileState.getLastUse
           .withArgs(ctx.recentlyAccessProjectId)
+          .returns(Date.now() - 1)
+        ctx.CompileState.getLastUse
+          .withArgs(ctx.recentlyAccessCompileName)
           .returns(Date.now() - 1)
         ctx.containers = [
           {
@@ -894,6 +996,11 @@ describe('DockerRunner', () => {
           {
             Name: `/project-${ctx.recentlyAccessProjectId}-container-name`,
             Id: 'recent-access-container-id',
+            Created: nowInSeconds - 2 * oneHourInSeconds,
+          },
+          {
+            Name: `/project-${ctx.recentlyAccessCompileName}-container-name`,
+            Id: 'recent-access-user-container-id',
             Created: nowInSeconds - 2 * oneHourInSeconds,
           },
           {
@@ -1055,6 +1162,40 @@ describe('DockerRunner', () => {
           })
         })
       })
+    })
+  })
+
+  describe('computeLoadFactor', () => {
+    beforeEach(ctx => {
+      ctx.Settings.clsi.docker.compileGroupConfig = {
+        standard: {
+          'HostConfig.CpuPeriod': 100_000,
+          'HostConfig.CpuQuota': 40_000,
+        },
+        priority: { 'HostConfig.CpuQuota': 150_000 },
+        alpha: { 'HostConfig.Memory': 1024 },
+      }
+    })
+
+    it('should give a throttled compile the share of a CPU of its quota', ctx => {
+      expect(
+        ctx.DockerRunner.computeLoadFactor({ compileGroup: 'standard' })
+      ).to.equal(0.4)
+    })
+
+    it('should give a compile a whole CPU at most', ctx => {
+      expect(
+        ctx.DockerRunner.computeLoadFactor({ compileGroup: 'priority' })
+      ).to.equal(1)
+    })
+
+    it('should give a compile without a quota a whole CPU', ctx => {
+      expect(
+        ctx.DockerRunner.computeLoadFactor({ compileGroup: 'alpha' })
+      ).to.equal(1)
+      expect(
+        ctx.DockerRunner.computeLoadFactor({ compileGroup: 'other' })
+      ).to.equal(1)
     })
   })
 

@@ -53,7 +53,9 @@ module.exports = MockWebApi = {
     if (doc.lines == null) {
       doc.lines = []
     }
-    doc.pathname = '/a/b/c.tex'
+    if (doc.pathname == null) {
+      doc.pathname = '/a/b/c.tex'
+    }
     return (this.docs[`${projectId}:${docId}`] = doc)
   },
 
@@ -73,7 +75,6 @@ module.exports = MockWebApi = {
     doc.lines = lines
     doc.version = version
     doc.ranges = ranges
-    doc.pathname = '/a/b/c.tex'
     doc.lastUpdatedAt = lastUpdatedAt
     doc.lastUpdatedBy = lastUpdatedBy
     return true

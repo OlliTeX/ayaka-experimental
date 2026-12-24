@@ -4,11 +4,12 @@ const _ = require('lodash')
 const logger = require('@overleaf/logger')
 const OError = require('@overleaf/o-error')
 const Errors = require('../app/js/Errors')
-const ProjectLockManager = require('../app/js/ProjectLockManager')
 const PersistenceManager = require('../app/js/PersistenceManager')
+const Profiler = require('../app/js/Profiler')
 const ProjectFlusher = require('../app/js/ProjectFlusher')
 const ProjectManager = require('../app/js/ProjectManager')
 const RedisManager = require('../app/js/RedisManager')
+const UpdateManager = require('../app/js/UpdateManager')
 const Settings = require('@overleaf/settings')
 const { fetchNothing, fetchJson } = require('@overleaf/fetch-utils')
 
@@ -50,29 +51,37 @@ class TryAgainError extends Error {}
  * @return {Promise<void>}
  */
 async function updateDocVersionInRedis(projectId, docId, redisDoc, mongoDoc) {
-  // Take the project lock to serialise with document-updater, which now
-  // processes all of a project's docs under the project lock.
-  const lockValue = await ProjectLockManager.promises.getLock(projectId)
-  try {
-    const key = Settings.redis.documentupdater.key_schema.docVersion({
-      doc_id: docId,
-    })
-    const numberOfKeys = 1
-    const ok = await RedisManager.rclient.eval(
-      COMPARE_AND_SET,
-      numberOfKeys,
-      key,
-      redisDoc.version,
-      mongoDoc.version
-    )
-    if (!ok) {
-      throw new TryAgainError(
-        'document has been updated, aborting overwrite. Try again.'
+  // Take the project lock to serialise with document-updater, which processes
+  // all of a project's docs under the project lock. Go through withProjectLock
+  // so that the updates queued while we hold it get applied on release:
+  // dispatchers that find the lock taken drop their update markers.
+  const profile = new Profiler('updateDocVersionInRedis', {
+    project_id: projectId,
+    doc_id: docId,
+  })
+  await UpdateManager.promises.withProjectLock(
+    projectId,
+    profile,
+    { waitForLock: true, drainInBackground: false },
+    async () => {
+      const key = Settings.redis.documentupdater.key_schema.docVersion({
+        doc_id: docId,
+      })
+      const numberOfKeys = 1
+      const ok = await RedisManager.rclient.eval(
+        COMPARE_AND_SET,
+        numberOfKeys,
+        key,
+        redisDoc.version,
+        mongoDoc.version
       )
+      if (!ok) {
+        throw new TryAgainError(
+          'document has been updated, aborting overwrite. Try again.'
+        )
+      }
     }
-  } finally {
-    await ProjectLockManager.promises.releaseLock(projectId, lockValue)
-  }
+  )
 }
 
 async function fixPartiallyDeletedDocMetadata(projectId, docId, pathname) {

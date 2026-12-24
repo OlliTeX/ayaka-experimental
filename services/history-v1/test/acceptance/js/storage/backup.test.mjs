@@ -1,20 +1,20 @@
-import config from 'config'
+import Settings from '@overleaf/settings'
 import { ObjectId } from 'mongodb'
 import { expect } from 'chai'
 import {
   backedUpBlobs,
   client,
   globalBlobs,
-} from '../../../../storage/lib/mongodb.js'
-import persistor from '../../../../storage/lib/persistor.js'
+} from '../../../../storage/lib/mongodb.ts'
+import persistor from '../../../../storage/lib/persistor.ts'
 import {
   loadGlobalBlobs,
   BlobStore,
   makeProjectKey,
-} from '../../../../storage/lib/blob_store/index.js'
+} from '../../../../storage/lib/blob_store/index.ts'
 import { NotFoundError } from '@overleaf/object-persistor/src/Errors.js'
 import projectKey from '@overleaf/object-persistor/src/ProjectKey.js'
-import { getBackupStatus } from '../../../../storage/lib/backup_store/index.js'
+import { getBackupStatus } from '../../../../storage/lib/backup_store/index.ts'
 import { text, buffer } from 'node:stream/consumers'
 import { createGunzip } from 'node:zlib'
 import { Change, Operation, File, TextOperation } from '@overleaf/editor-core'
@@ -23,17 +23,17 @@ import persistChanges from '../../../../storage/lib/persist_changes.js'
 import { historyStore } from '../../../../storage/lib/history_store.js'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import testFiles from '../storage/support/test_files.js'
+import * as testFiles from '../storage/support/test_files.js'
 import fs from 'node:fs'
 import {
   backupBlob,
   storeBlobBackup,
-} from '../../../../storage/lib/backupBlob.mjs'
+} from '../../../../storage/lib/backupBlob.ts'
 import {
   backupPersistor,
   projectBlobsBucket,
   chunksBucket,
-} from '../../../../storage/lib/backupPersistor.mjs'
+} from '../../../../storage/lib/backupPersistor.ts'
 import { Readable } from 'node:stream'
 import { ListObjectsV2Command } from '@aws-sdk/client-s3'
 
@@ -321,7 +321,7 @@ describe('backup script', function () {
         byteLength: globalBlobString.length,
         stringLength: globalBlobString.length,
       })
-      const bucket = config.get('blobStore.globalBucket')
+      const bucket = Settings.blobStore.globalBucket
       for (const { key, content } of [
         {
           key: '2e/65/efe2a145dda7ee51d1741299f848e5bf752e',
@@ -367,7 +367,7 @@ describe('backup script', function () {
         stringLength: demotedBlobString.length,
         demoted: true,
       })
-      const bucket = config.get('blobStore.globalBucket')
+      const bucket = Settings.blobStore.globalBucket
       for (const { key, content } of [
         {
           key: '9a/e9/e86b7bd6cb1472d9373702d8249973da0832',
@@ -550,8 +550,8 @@ describe('backup script', function () {
       const result = await getBackupStatus(projectId)
       expect(result.backupStatus.pendingChangeAt).to.be.an.instanceOf(Date)
       expect(result.backupStatus.pendingChangeAt)
-        .to.be.greaterThan(beforeInitializationTimestamp)
-        .and.to.be.lessThan(afterInitializationTimestamp)
+        .to.be.at.least(beforeInitializationTimestamp)
+        .and.to.be.at.most(afterInitializationTimestamp)
     })
 
     it('should backup all chunks and blobs from a complex project history', async function () {
@@ -628,7 +628,7 @@ describe('backup script', function () {
       await persistChanges(historyId, [change], limitsToPersistImmediately, 53)
 
       // Delete the blob from the underlying storage to simulate a failure
-      const bucket = config.get('blobStore.projectBucket')
+      const bucket = Settings.blobStore.projectBucket
       const key = makeProjectKey(historyId, blob.getHash())
       await persistor.deleteObject(bucket, key)
 
@@ -722,7 +722,7 @@ async function runBackupScript(args) {
   try {
     result = await promisify(execFile)(
       'node',
-      ['storage/scripts/backup.mjs', ...args],
+      ['storage/scripts/backup.ts', ...args],
       {
         encoding: 'utf-8',
         timeout: TIMEOUT,

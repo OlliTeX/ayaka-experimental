@@ -123,6 +123,43 @@ describe('WebsocketLoadBalancer', function () {
       })
     })
 
+    describe('link sharing access changed', function () {
+      const messageName = 'project:membership:changed'
+      it('should return true for a link-sharing member when the linkSharing flag is set', function (ctx) {
+        const client = {
+          ol_context: { user_id: 'abcd', is_link_sharing_member: true },
+        }
+        const message = {
+          message: messageName,
+          payload: [{ linkSharing: true }],
+        }
+        expect(
+          ctx.WebsocketLoadBalancer.shouldDisconnectClient(client, message)
+        ).to.equal(true)
+      })
+      it('should return false for a non link-sharing member', function (ctx) {
+        const client = {
+          ol_context: { user_id: 'abcd', is_link_sharing_member: false },
+        }
+        const message = {
+          message: messageName,
+          payload: [{ linkSharing: true }],
+        }
+        expect(
+          ctx.WebsocketLoadBalancer.shouldDisconnectClient(client, message)
+        ).to.equal(false)
+      })
+      it('should return false for an ordinary membership change without the linkSharing flag', function (ctx) {
+        const client = {
+          ol_context: { user_id: 'abcd', is_link_sharing_member: true },
+        }
+        const message = { message: messageName, payload: [{ members: true }] }
+        expect(
+          ctx.WebsocketLoadBalancer.shouldDisconnectClient(client, message)
+        ).to.equal(false)
+      })
+    })
+
     describe('user removed from project', function () {
       const messageName = 'userRemovedFromProject'
       const client = {

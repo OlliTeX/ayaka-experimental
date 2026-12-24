@@ -9,6 +9,7 @@ import RoomManager from './RoomManager.js'
 import ChannelManager from './ChannelManager.js'
 import ConnectedUsersManager from './ConnectedUsersManager.js'
 import DocumentUpdaterController from './DocumentUpdaterController.js'
+import HistoryOtController from './HistoryOtController.js'
 
 const RESTRICTED_USER_MESSAGE_TYPE_PASS_LIST = [
   'otUpdateApplied',
@@ -49,6 +50,14 @@ export default WebsocketLoadBalancer = {
     } else if (message?.message === 'project:collaboratorAccessLevel:changed') {
       const changedUserId = message.payload[0].userId
       return userId === changedUserId
+    } else if (message?.message === 'project:membership:changed') {
+      const [info] = message.payload
+      // When the sharing-link privilege changed (or it was turned off),
+      // disconnect link-sharing members so they re-derive access on reconnect.
+      // Ordinary membership/invite changes leave this flag unset.
+      if (info?.linkSharing && client.ol_context.is_link_sharing_member) {
+        return true
+      }
     }
     return false
   },
@@ -189,12 +198,27 @@ export default WebsocketLoadBalancer = {
             message.project_id
           )
         }
+      } else if (message.message === 'historyOtUpdateApplied') {
+        // A change history-v1 wrote. Like applied-ops, it carries project_id
+        // rather than room_id, so it needs its own branch.
+        Metrics.inc('history-ot-applied-via-editor-events', 1, { status: 'op' })
+        if (!message.project_id) {
+          logger.error(
+            { channel, message },
+            'history-ot applied message without project_id'
+          )
+        } else {
+          HistoryOtController.handleAppliedChangeMessage(
+            io,
+            message,
+            message.project_id
+          )
+        }
       } else if (message.room_id) {
         if (message._id && Settings.checkEventOrder) {
           const status = EventLogger.checkEventOrder(
             'editor-events',
-            message._id,
-            message
+            message._id
           )
           if (status === 'duplicate') {
             return // skip duplicate events
@@ -235,7 +259,9 @@ export default WebsocketLoadBalancer = {
                 'disconnecting client'
               )
               if (
-                message?.message !== 'project:collaboratorAccessLevel:changed'
+                message?.message !==
+                  'project:collaboratorAccessLevel:changed' &&
+                message?.message !== 'project:membership:changed'
               ) {
                 client.emit('project:access:revoked')
               }

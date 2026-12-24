@@ -1,7 +1,7 @@
 // @ts-check
-import { loadGlobalBlobs } from '../lib/blob_store/index.js'
+import { loadGlobalBlobs } from '../lib/blob_store/index.ts'
 import commandLineArgs from 'command-line-args'
-import assert from '../lib/assert.js'
+import assert from '../lib/assert.ts'
 import fs from 'node:fs'
 import { setTimeout } from 'node:timers/promises'
 import { pipeline } from 'node:stream/promises'
@@ -9,9 +9,9 @@ import {
   archiveLatestChunk,
   archiveRawProject,
   BackupPersistorError,
-} from '../lib/backupArchiver.mjs'
-import knex from '../lib/knex.js'
-import { client } from '../lib/mongodb.js'
+} from '../lib/backupArchiver.ts'
+import knex from '../lib/knex.ts'
+import { client } from '../lib/mongodb.ts'
 import ZipStream from 'zip-stream'
 import { Chunk } from '@overleaf/editor-core'
 import _ from 'lodash'
@@ -24,6 +24,7 @@ const padModeName = _.partialRight(
   Math.max(...SUPPORTED_MODES.map(mode => mode.length))
 )
 
+/** @type {Record<string, string>} */
 const SUPPORTED_MODES_HELP = {
   raw: 'Retrieve all chunk and blob files from the project backup.',
   latest: 'Retrieves the last backed up state of the project.',
@@ -116,7 +117,7 @@ outputFile = fs.createWriteStream(output)
 
 const archive = new ZipStream()
 
-archive.on('error', function (e) {
+archive.on('error', function (/** @type {Error} */ e) {
   console.error(`Error writing archive: ${e.message}`)
 })
 

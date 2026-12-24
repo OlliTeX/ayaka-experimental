@@ -16,7 +16,6 @@ const Errors = require('./app/js/Errors')
 const { handleValidationError } = require('@overleaf/validation-tools')
 const HttpController = require('./app/js/HttpController')
 const mongodb = require('./app/js/mongodb')
-const async = require('async')
 
 Metrics.event_loop.monitor(logger, 100)
 Metrics.open_sockets.monitor()
@@ -35,70 +34,8 @@ app.get('/status', (req, res) => {
   }
 })
 
-const pubsubClient = require('@overleaf/redis-wrapper').createClient(
-  Settings.redis.pubsub
-)
-app.get('/health_check/redis', (req, res, next) => {
-  pubsubClient.healthCheck(error => {
-    if (error) {
-      logger.err({ err: error }, 'failed redis health check')
-      return res.sendStatus(500)
-    } else {
-      return res.sendStatus(200)
-    }
-  })
-})
-
-const docUpdaterRedisClient = require('@overleaf/redis-wrapper').createClient(
-  Settings.redis.documentupdater
-)
-app.get('/health_check/redis_cluster', (req, res, next) => {
-  docUpdaterRedisClient.healthCheck(error => {
-    if (error) {
-      logger.err({ err: error }, 'failed redis cluster health check')
-      return res.sendStatus(500)
-    } else {
-      return res.sendStatus(200)
-    }
-  })
-})
-
-app.get('/health_check', (req, res, next) => {
-  async.series(
-    [
-      cb => {
-        pubsubClient.healthCheck(error => {
-          if (error) {
-            logger.err({ err: error }, 'failed redis health check')
-          }
-          cb(error)
-        })
-      },
-      cb => {
-        docUpdaterRedisClient.healthCheck(error => {
-          if (error) {
-            logger.err({ err: error }, 'failed redis cluster health check')
-          }
-          cb(error)
-        })
-      },
-      cb => {
-        mongodb.healthCheck(error => {
-          if (error) {
-            logger.err({ err: error }, 'failed mongo health check')
-          }
-          cb(error)
-        })
-      },
-    ],
-    error => {
-      if (error) {
-        return res.sendStatus(500)
-      } else {
-        return res.sendStatus(200)
-      }
-    }
-  )
+app.get('/health_check', (req, res) => {
+  res.send('document updater is alive')
 })
 
 // record http metrics for the routes below this point
@@ -140,6 +77,26 @@ app.post('/project/:project_id/clearState', HttpController.clearProjectState)
 app.post('/project/:project_id/doc/:doc_id', HttpController.setDoc)
 app.post('/project/:project_id/doc/:doc_id/append', HttpController.appendToDoc)
 app.post(
+  '/project/:project_id/doc/:doc_id/add-bibtex-entries',
+  HttpController.addBibtexEntries
+)
+app.post(
+  '/project/:project_id/doc/:doc_id/replace',
+  HttpController.replaceInDoc
+)
+app.post(
+  '/project/:project_id/doc/:doc_id/set-if-version',
+  HttpController.setDocIfVersion
+)
+app.post(
+  '/project/:project_id/doc/:doc_id/edit-bibtex-entry',
+  HttpController.editBibtexEntry
+)
+app.post(
+  '/project/:project_id/doc/:doc_id/delete-bibtex-entries',
+  HttpController.deleteBibtexEntries
+)
+app.post(
   '/project/:project_id/doc/:doc_id/flush',
   HttpController.flushDocIfLoaded
 )
@@ -161,7 +118,6 @@ app.post(
   '/project/:project_id/doc/:doc_id/change/accept',
   HttpController.acceptChanges
 )
-app.post('/project/:project_id/doc/:doc_id/comment', HttpController.addComment)
 app.post(
   '/project/:project_id/doc/:doc_id/comment/:comment_id/resolve',
   HttpController.resolveComment
@@ -228,8 +184,8 @@ const shutdownCleanly = signal => () => {
 }
 
 const watchForEvent = eventName => {
-  docUpdaterRedisClient.on(eventName, e => {
-    console.log(`redis event: ${eventName} ${e}`)  
+  RedisManager.rclient.on(eventName, e => {
+    console.log(`redis event: ${eventName} ${e}`) // eslint-disable-line no-console
   })
 }
 
@@ -251,11 +207,7 @@ if (!module.parent) {
   mongodb.mongoClient
     .connect()
     .then(() => {
-      app.listen(port, host, function (err) {
-        if (err) {
-          logger.fatal({ err }, `Cannot bind to ${host}:${port}. Exiting.`)
-          process.exit(1)
-        }
+      app.listen(port, host, function () {
         logger.info(
           `Document-updater starting up, listening on ${host}:${port}`
         )

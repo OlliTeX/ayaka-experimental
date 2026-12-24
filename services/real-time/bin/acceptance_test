@@ -1,0 +1,11 @@
+#!/bin/bash
+
+declare -a mocha_prefix=()
+
+if [[ "$COVERAGE_ACCEPTANCE_TESTS" == "true" ]]; then
+  dir=data/coverage/mocha-acceptance
+  echo "Enabling coverage. Writing into ${dir}"
+  mocha_prefix+=("c8" "--reporter=json" "--all" "--include={app.js,app/js/**/*.{js,cjs,mjs,ts,mts}}" "--report-dir=${dir}")
+fi
+
+"${mocha_prefix[@]}" mocha --recursive --timeout 15000 --exit --retries="${RETRIES:-0}" "$@" test/acceptance/js

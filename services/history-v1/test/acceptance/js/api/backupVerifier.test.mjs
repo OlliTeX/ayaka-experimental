@@ -3,22 +3,22 @@ import cleanup from '../storage/support/cleanup.js'
 import fetch from 'node-fetch'
 import testServer from './support/test_backup_verifier_server.mjs'
 import { expect } from 'chai'
-import testProjects from './support/test_projects.js'
+import * as testProjects from './support/test_projects.js'
 import {
   backupPersistor,
   chunksBucket,
   projectBlobsBucket,
-} from '../../../../storage/lib/backupPersistor.mjs'
+} from '../../../../storage/lib/backupPersistor.ts'
 import {
   BlobStore,
   makeProjectKey,
-} from '../../../../storage/lib/blob_store/index.js'
+} from '../../../../storage/lib/blob_store/index.ts'
 import Stream from 'node:stream'
 import * as zlib from 'node:zlib'
 import { promisify } from 'node:util'
 import { execFile } from 'node:child_process'
 import { NotFoundError } from '@overleaf/object-persistor/src/Errors.js'
-import { chunkStore } from '../../../../storage/index.js'
+import { chunkStore } from '../../../../storage/index.ts'
 import {
   Change,
   File,
@@ -29,9 +29,10 @@ import {
 } from '@overleaf/editor-core'
 import path from 'node:path'
 import projectKey from '@overleaf/object-persistor/src/ProjectKey.js'
-import { historyStore } from '../../../../storage/lib/history_store.js'
+import { historyStore } from '../../../../storage/lib/history_store.ts'
 
 /**
+ * @typedef {Awaited<ReturnType<typeof verifyProjectScript>>} VerifyProjectScriptResult
  * @typedef {import("node-fetch").Response} Response
  * @typedef {import("@overleaf/editor-core").Blob} Blob
  */
@@ -39,6 +40,10 @@ import { historyStore } from '../../../../storage/lib/history_store.js'
 // Timeout for script execution, increased to avoid flaky tests
 const SCRIPT_TIMEOUT = 15_000
 
+/**
+ * @param {string} historyId
+ * @param {boolean} [expectFail]
+ */
 async function verifyProjectScript(historyId, expectFail = true) {
   try {
     const result = await promisify(execFile)(
@@ -124,6 +129,9 @@ async function verifyBlobHTTP(historyId, hash) {
   )
 }
 
+/**
+ * @param {string} historyId
+ */
 async function backupChunk(historyId) {
   const newChunkMetadata = await chunkStore.getLatestChunkMetadata(historyId)
   const { buffer: chunkBuffer } = await historyStore.loadRawWithBuffer(
@@ -147,6 +155,12 @@ async function backupChunk(historyId) {
 
 const FIFTEEN_MINUTES_IN_MS = 900_000
 
+/**
+ * @param {string} fileContents
+ * @param {string} filePath
+ * @param {string} historyId
+ * @param {{ creationDate?: Date }} options
+ */
 async function addFileInNewChunk(
   fileContents,
   filePath,
@@ -163,6 +177,11 @@ async function addFileInNewChunk(
 /**
  * @param {string} historyId
  * @param {Object} [backup]
+ * @param {boolean} [backup.shouldBackupBlob]
+ * @param {boolean} [backup.shouldBackupChunk]
+ * @param {boolean} [backup.shouldCreateChunk]
+ * @param {number} [backup.extraChunks]
+ * @param {boolean} [backup.skipBackupForLastChunk]
  * @return {Promise<string>}
  */
 async function prepareProjectAndBlob(
@@ -264,7 +283,12 @@ describe('backupVerifier', function () {
   this.timeout(5_000 + SCRIPT_TIMEOUT) // allow time for external scripts to run
   const historyIdPostgres = '42'
   const historyIdMongo = '000000000000000000000042'
-  let blobHashPG, blobHashMongo, blobPathPG
+  /** @type {string} */
+  let blobHashPG
+  /** @type {string} */
+  let blobHashMongo
+  /** @type {string} */
+  let blobPathPG
 
   beforeEach(cleanup.everything)
   beforeEach('create health check projects', async function () {
@@ -285,6 +309,11 @@ describe('backupVerifier', function () {
     const response = await fetch(testServer.testUrl('/health_check'))
     expect(response.status).to.equal(200)
   })
+
+  it('renders 200 on /smoke_test', async function () {
+    const response = await fetch(testServer.testUrl('/smoke_test'))
+    expect(response.status).to.equal(200)
+  })
   describe('storage/scripts/verify_project.mjs', function () {
     describe('when the project is appropriately backed up', function () {
       it('should return 0', async function () {
@@ -293,6 +322,7 @@ describe('backupVerifier', function () {
       })
     })
     describe('when the project chunk is not backed up', function () {
+      /** @type {VerifyProjectScriptResult} */
       let response
       beforeEach(async function () {
         await prepareProjectAndBlob('000000000000000000000043', {
@@ -311,6 +341,7 @@ describe('backupVerifier', function () {
       })
     })
     describe('when a project blob is not backed up', function () {
+      /** @type {VerifyProjectScriptResult} */
       let response
       beforeEach(async function () {
         await prepareProjectAndBlob('43', {
@@ -334,7 +365,9 @@ describe('backupVerifier', function () {
     describe('for a project with multiple chunks', function () {
       const multiHistoryIdOk = '100'
       const multiHistoryIdMissingLast = '101'
+      /** @type {VerifyProjectScriptResult} */
       let okResponse
+      /** @type {VerifyProjectScriptResult} */
       let missingLastResponse
 
       describe('when multiple chunks are fully backed up', function () {

@@ -1,0 +1,28 @@
+\documentclass{article}
+% Multiple indexes (easy mode): imakeidx
+\usepackage{imakeidx}
+% Define as many indexes as you want:
+\makeindex[name=subjects,title=Subject Index]
+\makeindex[name=authors, title=Author Index]
+%
+\begin{document}
+\section{Demo}
+This document has two separate indexes.
+
+We can index terms into the \emph{subject} index:
+algebra\index[subjects]{algebra},
+matrices\index[subjects]{matrices},
+and eigenvalues\index[subjects]{eigenvalues}.
+
+We can also index names into the \emph{author} index:
+Euler\index[authors]{Euler, Leonhard},
+Gauss\index[authors]{Gauss, Carl Friedrich},
+and Noether\index[authors]{Noether, Emmy}.
+
+\clearpage
+
+% Print each index where you want it:
+\printindex[subjects]
+\printindex[authors]
+
+\end{document}

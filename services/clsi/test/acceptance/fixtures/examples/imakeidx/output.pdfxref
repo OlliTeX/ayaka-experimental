@@ -1,0 +1,32 @@
+1/0: uncompressed; offset = 40658
+2/0: uncompressed; offset = 40773
+3/0: uncompressed; offset = 41012
+4/0: uncompressed; offset = 41127
+5/0: uncompressed; offset = 41396
+6/0: uncompressed; offset = 41646
+7/0: uncompressed; offset = 15
+8/0: uncompressed; offset = 216
+9/0: uncompressed; offset = 713
+10/0: uncompressed; offset = 763
+11/0: uncompressed; offset = 918
+12/0: uncompressed; offset = 1035
+13/0: uncompressed; offset = 1442
+14/0: uncompressed; offset = 11077
+15/0: uncompressed; offset = 11900
+16/0: uncompressed; offset = 12934
+17/0: uncompressed; offset = 23065
+18/0: uncompressed; offset = 39030
+19/0: uncompressed; offset = 39845
+20/0: compressed; stream = 15, index = 0
+21/0: compressed; stream = 15, index = 1
+22/0: compressed; stream = 15, index = 2
+23/0: compressed; stream = 15, index = 3
+24/0: compressed; stream = 15, index = 4
+25/0: compressed; stream = 15, index = 5
+26/0: compressed; stream = 15, index = 6
+27/0: compressed; stream = 15, index = 7
+28/0: compressed; stream = 15, index = 8
+29/0: compressed; stream = 15, index = 9
+30/0: compressed; stream = 15, index = 10
+31/0: compressed; stream = 15, index = 11
+32/0: compressed; stream = 15, index = 12

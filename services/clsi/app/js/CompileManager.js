@@ -1,7 +1,9 @@
 import fsPromises from 'node:fs/promises'
 import os from 'node:os'
 import Path from 'node:path'
-import { callbackify } from 'node:util'
+import { once } from 'node:events'
+import { callbackify, isDeepStrictEqual } from 'node:util'
+import { setTimeout as sleep } from 'node:timers/promises'
 import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import Metrics from '@overleaf/metrics'
@@ -25,12 +27,16 @@ import LatexMetrics from './LatexMetrics.js'
 import { callbackifyMultiResult } from '@overleaf/promise-utils'
 import * as HistoryResourceWriter from './HistoryResourceWriter.js'
 import Png2Pdf from './Png2Pdf.js'
+import Modules from './Modules.js'
+import * as CompileState from './CompileState.js'
+import { SMOKE_TEST_PROJECT_ID } from './SmokeTestProject.js'
 
 const { downloadLatestCompileCache, downloadOutputDotSynctexFromCompileCache } =
   CLSICacheHandler
 const { emitPdfStats } = ContentCacheMetrics
 const { enableLatexMkMetrics, addLatexFdbMetrics } = LatexMetrics
 const { shouldSkipMetrics } = ClsiMetrics
+const { getCompileName } = CompileState
 
 const KNOWN_LATEXMK_RULES = new Set([
   'biber',
@@ -46,14 +52,6 @@ const KNOWN_LATEXMK_RULES = new Set([
 
 const LATEX_PASSES_RULES = new Set(['latex', 'lualatex', 'xelatex', 'pdflatex'])
 
-function getCompileName(projectId, userId) {
-  if (userId != null) {
-    return `${projectId}-${userId}`
-  } else {
-    return projectId
-  }
-}
-
 function getCompileDir(projectId, userId) {
   return Path.join(Settings.path.compilesDir, getCompileName(projectId, userId))
 }
@@ -62,20 +60,239 @@ function getOutputDir(projectId, userId) {
   return Path.join(Settings.path.outputDir, getCompileName(projectId, userId))
 }
 
-async function doCompileWithLock(request, stats, timings) {
+function getBuildDir(projectId, userId, buildId) {
+  return Path.join(
+    getOutputDir(projectId, userId),
+    OutputCacheManager.CACHE_SUBDIR,
+    buildId
+  )
+}
+
+let lastSuccessfulCompileTimestamp = 0
+
+function timeSinceLastSuccessfulCompile() {
+  return Date.now() - lastSuccessfulCompileTimestamp
+}
+
+/**
+ * What an async compile builds: the version of the project and the options
+ * of the compile. Null for a sync compile, which joins no build.
+ */
+function getBuild(request) {
+  if (!request.async) return null
+  const {
+    async,
+    buildId,
+    editorId,
+    metricsOpts,
+    asyncContext,
+    compileFromClsiCache,
+    syncType,
+    syncState,
+    baseHistoryVersion,
+    rawSnapshot,
+    rawChangeOperations,
+    globalBlobs,
+    ...options
+  } = request
+  return JSON.parse(
+    JSON.stringify({
+      ...options,
+      historyVersion: baseHistoryVersion + rawChangeOperations.length,
+    })
+  )
+}
+
+// An async compile that finds the lock of a build of the same version and
+// options joins that build: it answers pending with its id. The build saves
+// an answer, also when it fails to sync.
+async function joinSameBuild(request, build) {
   const compileDir = getCompileDir(request.project_id, request.user_id)
-  request.isInitialCompile =
-    (await fsPromises.mkdir(compileDir, { recursive: true })) === compileDir
-  // prevent simultaneous compiles
-  const lock = LockManager.acquire(compileDir)
-  try {
-    return await doCompile(request, stats, timings)
-  } finally {
-    lock.release()
+  const lock = LockManager.getExistingLock(compileDir)
+  if (!isDeepStrictEqual(lock?.build, build)) return null
+  // a stopped build does not run
+  if (lock.runState === 'stopped') return null
+  return {
+    status: 'pending',
+    buildId: lock.buildId,
+    baseHistoryVersion: build.historyVersion,
+    stateVersion: lock.stateVersion,
   }
 }
 
-async function doCompile(request, stats, timings) {
+// The answer of a compile that got the saved answer of a build
+function answerWithBuild(answer, buildId, baseHistoryVersion, stats, timings) {
+  Object.assign(stats, answer.stats)
+  Object.assign(timings, answer.timings)
+  return {
+    status: answer.status,
+    outputFiles: answer.outputFiles,
+    buildId,
+    baseHistoryVersion: answer.baseHistoryVersion ?? baseHistoryVersion,
+    clsiCacheShard: answer.clsiCacheShard,
+    first: answer.first,
+    asyncContext: answer.asyncContext,
+    stateVersion: answer.stateVersion,
+  }
+}
+
+// Wait until the build is done, or the signal aborted
+async function waitForBuild(projectId, userId, buildId, signal, stateVersion) {
+  let answer
+  do {
+    answer = await waitForCompile(
+      projectId,
+      userId,
+      buildId,
+      signal,
+      stateVersion
+    )
+    stateVersion = answer.stateVersion
+  } while (answer.status === 'pending' && !signal.aborted)
+  return answer
+}
+
+async function doCompileWithLock(request, stats, timings, signal) {
+  const result = await compileOrJoinBuild(request, stats, timings, signal)
+  if (result.status !== 'pending') return result
+  return await waitForFastBuild(request, result, stats, timings, signal)
+}
+
+// An async compile waits a little for its build: a build that is done by then
+// answers the compile, sparing the caller the waits for it.
+async function waitForFastBuild(request, pending, stats, timings, signal) {
+  const timeoutMs = Settings.asyncCompileInitialWaitMs
+  if (!(timeoutMs > 0)) return pending
+  const { buildId, baseHistoryVersion, stateVersion } = pending
+  const answer = await waitForBuild(
+    request.project_id,
+    request.user_id,
+    buildId,
+    AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+    stateVersion
+  )
+  return answerWithBuild(answer, buildId, baseHistoryVersion, stats, timings)
+}
+
+async function compileOrJoinBuild(request, stats, timings, signal) {
+  const compileDir = getCompileDir(request.project_id, request.user_id)
+  const build = getBuild(request)
+  const lockOptions = {
+    isSmokeTest: request.project_id === SMOKE_TEST_PROJECT_ID,
+    loadFactor: CommandRunner.computeLoadFactor(request),
+  }
+  // prevent simultaneous compiles; a compile that finds the lock can join
+  // only a build that saves its answer
+  let lock
+  try {
+    lock = await LockManager.acquire(compileDir, lockOptions)
+  } catch (error) {
+    if (!build || !(error instanceof Errors.AlreadyCompilingError)) throw error
+    const answer = await joinSameBuild(request, build)
+    if (answer) return answer
+    if (signal.aborted) throw error
+    // compile, unless a build holds the lock
+    lock = await LockManager.acquire(compileDir, lockOptions)
+  }
+  // a build saves its answer, for the compiles that join it
+  if (build) Object.assign(lock, { buildId: request.buildId, build })
+  let prepared
+  try {
+    // Create the dir under the lock, a cleanup may have removed it meanwhile.
+    request.isInitialCompile =
+      (await fsPromises.mkdir(compileDir, { recursive: true })) === compileDir
+    prepared = await prepareCompile(request, stats, timings)
+  } catch (error) {
+    try {
+      // for the compiles that joined the build, as for its caller
+      const missingUpdates = error instanceof Errors.MissingUpdatesError
+      await saveAsyncCompileResponse({
+        lock,
+        request,
+        status: missingUpdates ? 'missing-updates' : 'error',
+        baseHistoryVersion: missingUpdates
+          ? error.info.baseHistoryVersion
+          : undefined,
+        stats,
+        timings,
+        outputFiles: [],
+      })
+    } catch (err) {
+      logger.warn({ err, buildId: request.buildId }, 'failed to save answer')
+    } finally {
+      releaseLock(request, lock)
+    }
+    throw error
+  }
+  const finished = startCompile(request, stats, timings, prepared, lock)
+  if (!request.async) {
+    return await finished
+  }
+  // nothing awaits the run: log a failure to finish it, the waiter then
+  // finds the build expired
+  finished.catch(err => {
+    logger.error(
+      {
+        err,
+        projectId: request.project_id,
+        userId: request.user_id,
+        buildId: request.buildId,
+      },
+      'failed to finish an async compile'
+    )
+  })
+  return {
+    status: 'pending',
+    buildId: request.buildId,
+    baseHistoryVersion: prepared.baseHistoryVersion,
+    stateVersion: lock.stateVersion,
+  }
+}
+
+function releaseLock(request, lock) {
+  // The compile dir ages from its last use, the end of the compile.
+  CompileState.recordUse(getCompileName(request.project_id, request.user_id))
+  lock.release()
+}
+
+/**
+ * Once the files are on disk, wait for a run slot, compile, and release the
+ * lock. Under high load, a compile waits for its run.
+ */
+async function startCompile(request, stats, timings, prepared, lock) {
+  try {
+    const queuedAt = Date.now()
+    // for tests: the build waits for this long, as under high load, unless
+    // stopped
+    if (request.waitOverrideMs > 0 && lock.runState === 'syncing') {
+      await Promise.race([
+        sleep(request.waitOverrideMs),
+        once(lock, 'stateChanged'),
+      ])
+    }
+    const runs = await lock.queueToRun()
+    timings.waitToRun = Date.now() - queuedAt
+    if (runs) {
+      return await finishCompile(request, stats, timings, prepared, lock)
+    }
+    // stopped before it ran
+    await _emitMetrics(request, 'terminated', stats, timings)
+    await saveAsyncCompileResponse({
+      lock,
+      request,
+      status: 'terminated',
+      stats,
+      timings,
+      outputFiles: [],
+    })
+    const { baseHistoryVersion } = prepared
+    return { status: 'terminated', outputFiles: [], baseHistoryVersion }
+  } finally {
+    releaseLock(request, lock)
+  }
+}
+
+async function prepareCompile(request, stats, timings) {
   const { project_id: projectId, user_id: userId } = request
   const compileDir = getCompileDir(request.project_id, request.user_id)
 
@@ -159,7 +376,7 @@ async function doCompile(request, stats, timings) {
     }
     throw error
   }
-
+  // a compile may wait to run after the sync
   timings.sync = Date.now() - syncStart
   logger.debug(
     {
@@ -169,6 +386,137 @@ async function doCompile(request, stats, timings) {
     },
     'written files to disk'
   )
+  return {
+    compileDir,
+    resourceList,
+    e2eCompileStart,
+    baseHistoryVersion,
+  }
+}
+
+async function finishCompile(request, stats, timings, prepared, lock) {
+  const { baseHistoryVersion } = prepared
+  let status, error, outputFiles, buildId
+  try {
+    ;({ status, outputFiles, buildId } = await runCompile(
+      request,
+      stats,
+      timings,
+      prepared
+    ))
+  } catch (err) {
+    error = err.message
+    if (err?.code === 'EPIPE') {
+      // docker returns EPIPE when shutting down
+      status = 'unavailable'
+    } else if (err?.terminated) {
+      status = 'terminated'
+    } else if (err?.validate) {
+      status = `validation-${err.validate}`
+    } else if (err?.timedout) {
+      status = 'timedout'
+      logger.debug(
+        { err, projectId: request.project_id },
+        'timeout running compile'
+      )
+    } else {
+      status = 'error'
+      logger.error(
+        { err, projectId: request.project_id },
+        'error running compile'
+      )
+    }
+    outputFiles = err.outputFiles || []
+    buildId = err.buildId
+  }
+
+  if (status === 'success') {
+    lastSuccessfulCompileTimestamp = Date.now()
+  }
+
+  let clsiCacheShard
+  if (status === 'success' && request.editorId && request.populateClsiCache) {
+    let cacheOptions
+    try {
+      cacheOptions = Modules.applySync(
+        'compileCacheOptions',
+        {
+          compiler: request.compiler,
+          draft: request.draft,
+          png2pdf: request.png2pdf,
+          imageName: request.imageName
+            ? Path.basename(request.imageName)
+            : undefined,
+          rootResourcePath: request.rootResourcePath,
+          stopOnFirstError: request.stopOnFirstError,
+          baseHistoryVersion,
+        },
+        { request }
+      )
+    } catch (err) {
+      // the cache is best effort: don't fail a finished compile
+      logger.error(
+        { err, projectId: request.project_id },
+        'failed to compute CLSI cache options'
+      )
+    }
+    if (cacheOptions) {
+      clsiCacheShard = CLSICacheHandler.notifyCLSICacheAboutBuild({
+        projectId: request.project_id,
+        userId: request.user_id,
+        buildId: outputFiles[0].build,
+        editorId: request.editorId,
+        outputFiles,
+        compileGroup: request.compileGroup,
+        stats,
+        timings,
+        options: cacheOptions,
+        metricsOpts: request.metricsOpts,
+      })
+    }
+  }
+
+  outputFiles = outputFiles.map(file => ({
+    url:
+      `${Settings.apis.clsi.downloadHost}/project/${request.project_id}` +
+      (request.user_id != null ? `/user/${request.user_id}` : '') +
+      `/build/${file.build}/output/${file.path}`,
+    ...file,
+  }))
+
+  await saveAsyncCompileResponse({
+    lock,
+    request,
+    status,
+    stats,
+    timings,
+    outputFiles,
+    clsiCacheShard,
+  })
+
+  return {
+    status,
+    error,
+    outputFiles,
+    buildId,
+    baseHistoryVersion,
+    clsiCacheShard,
+  }
+}
+
+async function runCompile(
+  request,
+  stats,
+  timings,
+  { compileDir, resourceList, e2eCompileStart }
+) {
+  const { project_id: projectId, user_id: userId } = request
+
+  await Modules.notify('compileStarting', {
+    request,
+    compileDir,
+    compileName: getCompileName(projectId, userId),
+  })
 
   // set up environment variables for chktex
   let env = {
@@ -196,10 +544,15 @@ async function doCompile(request, stats, timings) {
   }
 
   // the requested compile options may need a variant of the requested image,
-  // which brings its own environment
-  const imageVariantSettings = _getImageVariantSettings(request)
-  request.imageName = imageVariantSettings.imageName
+  // which brings its own environment.
+  const imageVariantSettings = await Modules.apply(
+    'compileImage',
+    { imageName: request.imageName, env: {} },
+    { request }
+  )
+  request.runImageName = imageVariantSettings.imageName
   env = { ...env, ...imageVariantSettings.env }
+  env = await Modules.apply('compileEnvironment', env, { request, compileDir })
 
   // Resolve bare image names (e.g. "texlive-full:2026.1") against the
   // configured registry prefix so Docker can find the image.
@@ -219,20 +572,30 @@ async function doCompile(request, stats, timings) {
   // to collect latexmk -time stats.
   enableLatexMkMetrics(stats)
 
-  try {
-    await LatexRunner.promises.runLatex(compileName, {
+  const latexOptions = await Modules.apply(
+    'latexOptions',
+    {
       directory: compileDir,
       mainFile: request.rootResourcePath,
       compiler: request.compiler,
       timeout: request.timeout,
-      image: request.imageName,
+      image: request.runImageName,
       flags: request.flags,
       environment: env,
       compileGroup: request.compileGroup,
       stopOnFirstError: request.stopOnFirstError,
       stats,
       timings,
-    })
+    },
+    { request, env }
+  )
+
+  try {
+    try {
+      await LatexRunner.promises.runLatex(compileName, latexOptions)
+    } finally {
+      timings.compile = Date.now() - compileStart
+    }
 
     // We use errors to return the validation state. It would be nice to use a
     // more appropriate mechanism.
@@ -255,13 +618,14 @@ async function doCompile(request, stats, timings) {
       error.validate = 'fail'
     }
 
-    const { outputFiles, allEntries, buildId } = await _saveOutputFiles({
-      request,
-      compileDir,
-      resourceList,
-      stats,
-      timings,
-    })
+    const { outputFiles, allEntries, entriesDir, buildId } =
+      await _saveOutputFiles({
+        request,
+        compileDir,
+        resourceList,
+        stats,
+        timings,
+      })
     error.outputFiles = outputFiles // return output files so user can check logs
     error.buildId = buildId
     // Clear project if this compile was abruptly terminated
@@ -269,7 +633,8 @@ async function doCompile(request, stats, timings) {
       await clearProjectWithListing(
         request.project_id,
         request.user_id,
-        allEntries
+        allEntries,
+        entriesDir
       )
     }
 
@@ -279,13 +644,10 @@ async function doCompile(request, stats, timings) {
         : error.terminated
           ? 'terminated'
           : 'failure'
-      timings.compile = Date.now() - compileStart
-      _emitMetrics(request, status, stats, timings)
+      await _emitMetrics(request, status, stats, timings)
     }
     throw error
   }
-
-  timings.compile = Date.now() - compileStart
 
   // Record the PNGs this compile flagged as "slow" so the next sync can convert
   // them to PDFs (see HistoryResourceWriter).
@@ -325,8 +687,8 @@ async function doCompile(request, stats, timings) {
   })
   timings.compileE2E = Date.now() - e2eCompileStart
 
-  const status = stats['latexmk-errors'] ? 'error' : 'success'
-  _emitMetrics(request, status, stats, timings)
+  const metricsStatus = stats['latexmk-errors'] ? 'error' : 'success'
+  await _emitMetrics(request, metricsStatus, stats, timings)
 
   if (stats['pdf-size'] && !shouldSkipMetrics(request)) {
     emitPdfStats(stats, timings, request)
@@ -368,7 +730,29 @@ async function doCompile(request, stats, timings) {
       'sampled performance log'
     )
   }
-  return { outputFiles, buildId, baseHistoryVersion }
+
+  let status
+  if (outputFiles.some(file => file.path === 'output.pdf' && file.size > 0)) {
+    status = 'success'
+  } else if (request.stopOnFirstError) {
+    status = 'stopped-on-first-error'
+  } else {
+    status = 'failure'
+    logger.warn(
+      { projectId: request.project_id, outputFiles },
+      'project failed to compile successfully, no output.pdf generated'
+    )
+  }
+
+  // log an error if any core files are found
+  if (outputFiles.some(file => file.path === 'core')) {
+    logger.error(
+      { projectId: request.project_id, outputFiles },
+      'core file found in output'
+    )
+  }
+
+  return { status, outputFiles, buildId }
 }
 
 async function _saveOutputFiles({
@@ -380,20 +764,44 @@ async function _saveOutputFiles({
 }) {
   const start = Date.now()
   const outputDir = getOutputDir(request.project_id, request.user_id)
+  const computedCompileDir = await Modules.apply(
+    'computedCompileDir',
+    compileDir,
+    {
+      request,
+      stats,
+      compileName: getCompileName(request.project_id, request.user_id),
+    }
+  )
 
   const { outputFiles: rawOutputFiles, allEntries } =
-    await OutputFileFinder.promises.findOutputFiles(resourceList, compileDir)
+    await OutputFileFinder.promises.findOutputFiles(
+      resourceList,
+      computedCompileDir
+    )
 
-  const { buildId, outputFiles } =
+  const { buildId, outputFiles: savedOutputFiles } =
     await OutputCacheManager.promises.saveOutputFiles(
       { request, stats, timings },
       rawOutputFiles,
-      compileDir,
+      computedCompileDir,
       outputDir
     )
+  const outputFiles = await Modules.apply(
+    'outputFilesSaved',
+    savedOutputFiles,
+    {
+      request,
+      stats,
+      buildId,
+      buildDir: Path.join(outputDir, OutputCacheManager.CACHE_SUBDIR, buildId),
+    }
+  )
 
   timings.output = Date.now() - start
-  return { outputFiles, allEntries, buildId }
+  // `allEntries` is relative to the directory the files were collected from
+  // (`entriesDir`): the compile dir itself unless a module redirected the run
+  return { outputFiles, allEntries, entriesDir: computedCompileDir, buildId }
 }
 
 // Set a maximum size for reading output.fdb_latexmk files
@@ -402,9 +810,9 @@ async function _saveOutputFiles({
 const MAX_FDB_FILE_SIZE = 1024 * 1024 // 1 MB
 
 async function _readFdbFile(compileDir) {
-  const fdbFile = Path.join(compileDir, 'output.fdb_latexmk')
   const { result } = await SafeReader.promises.readFile(
-    fdbFile,
+    compileDir,
+    'output.fdb_latexmk',
     MAX_FDB_FILE_SIZE,
     'utf8'
   )
@@ -414,67 +822,184 @@ async function _readFdbFile(compileDir) {
 async function stopCompile(projectId, userId) {
   const compileName = getCompileName(projectId, userId)
   const lock = LockManager.getExistingLock(getCompileDir(projectId, userId))
-  let lockReleased
   if (lock) {
-    lockReleased = lock.waitForRelease()
+    // a build that waits to run stops without running
+    lock.stopWaiting()
   } else {
     if (!LatexRunner.isRunning(compileName)) return
     logger.warn({ projectId, userId }, 'found running compile without lock')
-    lockReleased = Promise.resolve()
   }
   await LatexRunner.promises.killLatex(compileName)
-  await lockReleased
+  while (lock && lock.runState !== 'released') {
+    await once(lock, 'stateChanged')
+  }
 }
 
-async function clearProject(projectId, userId) {
-  const compileDir = getCompileDir(projectId, userId)
+/**
+ * @param {string} projectId
+ * @param {string} userId
+ * @param {string} buildId
+ * @param {AbortSignal} signal ends the wait with a pending answer: as
+ *   AbortSignal.timeout once the time is up, or once the caller left
+ * @param {number} [stateVersion] the state of the build that the caller saw
+ */
+async function waitForCompile(
+  projectId,
+  userId,
+  buildId,
+  signal,
+  stateVersion
+) {
+  const lock = LockManager.getExistingLock(getCompileDir(projectId, userId))
+  let savedAnswer
+  // a run that outlived its lock hangs: answer without waiting for it
+  if (lock?.buildId === buildId && !lock.isExpired()) {
+    // a caller that missed a change of the build hears of it at once
+    if (stateVersion == null || stateVersion === lock.stateVersion) {
+      try {
+        await once(lock, 'stateChanged', { signal })
+      } catch {} // aborted: it answers pending
+    }
+    if (lock.runState !== 'released') {
+      return { status: 'pending', stateVersion: lock.stateVersion }
+    }
+    savedAnswer = lock.answer
+  }
+  // the first answer is for a caller that is still there
+  if (signal.aborted) return { status: 'pending' }
+  let answer
+  try {
+    answer = JSON.parse(
+      savedAnswer ??
+        (await fsPromises.readFile(
+          Path.join(
+            getBuildDir(projectId, userId, buildId),
+            OutputFileFinder.ASYNC_ANSWER_FILE
+          ),
+          'utf-8'
+        ))
+    )
+  } catch (err) {
+    // no answer, or a part of one that clsi stopped saving
+    if (err.code === 'ENOENT' || err instanceof SyntaxError) {
+      return { status: 'expired' }
+    }
+    throw err
+  }
+  answer.first = await markAnswerAsHandedOut(projectId, userId, buildId)
+  return answer
+}
+
+async function markAnswerAsHandedOut(projectId, userId, buildId) {
+  try {
+    await fsPromises.writeFile(
+      Path.join(
+        getBuildDir(projectId, userId, buildId),
+        OutputFileFinder.ASYNC_MARKER_FILE
+      ),
+      '',
+      { flag: 'wx' }
+    )
+    return true
+  } catch (err) {
+    if (err.code !== 'EEXIST') {
+      // better to record the build never than twice
+      logger.warn(
+        { err, projectId, userId, buildId },
+        'failed to mark the answer of an async compile as handed out'
+      )
+    }
+    return false
+  }
+}
+
+async function saveAsyncCompileResponse({
+  lock,
+  request,
+  status,
+  baseHistoryVersion,
+  stats,
+  timings,
+  outputFiles,
+  clsiCacheShard,
+}) {
+  // only an async build can be waited for
+  if (!request.async) return
+  const {
+    project_id: projectId,
+    user_id: userId,
+    buildId,
+    asyncContext,
+  } = request
+  const answer = JSON.stringify({
+    status,
+    baseHistoryVersion,
+    stats,
+    timings,
+    outputFiles,
+    clsiCacheShard,
+    outputUrlPrefix: Settings.apis.clsi.outputUrlPrefix,
+    instanceType: Settings.apis.clsi.instanceType,
+    asyncContext,
+  })
+  // the waits that see the run end read it from the lock, also when saving
+  // it fails
+  lock.answer = answer
+  const buildDir = getBuildDir(projectId, userId, buildId)
+  // a run that failed before saving its output has no build dir yet
+  if (await fsPromises.mkdir(buildDir, { recursive: true })) {
+    CompileState.addBuild(getCompileName(projectId, userId), buildId)
+  }
+  await fsPromises.writeFile(
+    Path.join(buildDir, OutputFileFinder.ASYNC_ANSWER_FILE),
+    answer,
+    'utf-8'
+  )
+}
+
+/**
+ * @param {string} compileName
+ * @param {number} lastUse as seen before removing the compile
+ */
+async function clearProject(compileName, lastUse) {
+  const compileDir = Path.join(Settings.path.compilesDir, compileName)
   await fsPromises.rm(compileDir, { force: true, recursive: true })
+  await Modules.notify('compileDirRemoved', { compileName })
+  CompileState.clearUse(compileName, lastUse)
 }
 
-async function clearProjectWithListing(projectId, userId, allEntries) {
+// Removes the listed entries of `directory`, the compile dir unless a module
+// redirected the run to another directory (see computedCompileDir).  Only a
+// listing of the compile dir clears the project: the files of a redirected run
+// are all that is removed then, and the rest of the compile dir is left alone.
+async function clearProjectWithListing(
+  projectId,
+  userId,
+  allEntries,
+  directory = getCompileDir(projectId, userId)
+) {
   const compileDir = getCompileDir(projectId, userId)
+  const clearsProject = directory === compileDir
 
-  const exists = await _checkDirectory(compileDir)
+  const exists = await _checkDirectory(directory)
   if (!exists) {
     // skip removal if no directory present
     return
   }
 
   for (const pathInProject of allEntries) {
-    const path = Path.join(compileDir, pathInProject)
+    const path = Path.join(directory, pathInProject)
     if (path.endsWith('/')) {
       await fsPromises.rmdir(path)
     } else {
       await fsPromises.unlink(path)
     }
   }
-  await fsPromises.rmdir(compileDir)
-}
-
-async function _findAllDirs() {
-  const root = Settings.path.compilesDir
-  const files = await fsPromises.readdir(root)
-  const allDirs = files.map(file => Path.join(root, file))
-  return allDirs
-}
-
-async function clearExpiredProjects(maxCacheAgeMs) {
-  const now = Date.now()
-  const dirs = await _findAllDirs()
-  for (const dir of dirs) {
-    let stats
-    try {
-      stats = await fsPromises.stat(dir)
-    } catch (_err) {
-      // ignore errors checking directory
-      continue
-    }
-
-    const age = now - stats.mtime
-    const hasExpired = age > maxCacheAgeMs
-    if (hasExpired) {
-      await fsPromises.rm(dir, { force: true, recursive: true })
-    }
+  await fsPromises.rmdir(directory)
+  if (clearsProject) {
+    await Modules.notify('compileDirRemoved', {
+      compileName: getCompileName(projectId, userId),
+    })
   }
 }
 
@@ -505,38 +1030,58 @@ async function syncFromCode(projectId, userId, filename, line, column, opts) {
   // If LaTeX was run in a virtual environment, the file path that synctex expects
   // might not match the file path on the host. The .synctex.gz file however, will be accessed
   // wherever it is on the host.
-  const compileName = getCompileName(projectId, userId)
-  const baseDir = Settings.path.synctexBaseDir(compileName)
+  const syncContext = _resolveSyncContext(projectId, userId, opts)
+  const { baseDir } = syncContext
   const inputFilePath = Path.join(baseDir, filename)
-  const outputFilePath = Path.join(baseDir, 'output.pdf')
-  const command = [
-    'synctex',
-    'view',
-    '-i',
-    `${line}:${column}:${inputFilePath}`,
-    '-o',
-    outputFilePath,
-  ]
-  const { stdout, downloadedFromCache } = await _runSynctex(
-    projectId,
-    userId,
-    command,
-    opts
-  )
-  logger.debug(
-    { projectId, userId, filename, line, column, command, stdout },
-    'synctex code output'
-  )
-  return {
-    codePositions: SynctexOutputParser.parseViewOutput(stdout),
-    downloadedFromCache,
+
+  // the positions of the source location in the named PDF of the build
+  const viewPositions = async pdfName => {
+    const command = [
+      'synctex',
+      'view',
+      '-i',
+      `${line}:${column}:${inputFilePath}`,
+      '-o',
+      Path.join(baseDir, pdfName),
+    ]
+    const { stdout, downloadedFromCache } = await _runSynctex(
+      projectId,
+      userId,
+      command,
+      opts,
+      syncContext
+    )
+    logger.debug(
+      { projectId, userId, filename, line, column, command, stdout },
+      'synctex code output'
+    )
+    return {
+      positions: SynctexOutputParser.parseViewOutput(stdout),
+      downloadedFromCache,
+    }
   }
+
+  const output = await viewPositions('output.pdf')
+  const codePositions = await Modules.apply(
+    'syncFromCodePositions',
+    output.positions,
+    {
+      directory: syncContext.directory,
+      viewPositions: async pdfName => (await viewPositions(pdfName)).positions,
+      logContext: { projectId, userId, filename, line },
+    }
+  )
+  return { codePositions, downloadedFromCache: output.downloadedFromCache }
 }
 
 async function syncFromPdf(projectId, userId, page, h, v, opts) {
-  const compileName = getCompileName(projectId, userId)
-  const baseDir = Settings.path.synctexBaseDir(compileName)
-  const outputFilePath = `${baseDir}/output.pdf`
+  const syncContext = _resolveSyncContext(projectId, userId, opts)
+  const { baseDir } = syncContext
+  const pdfFile = await Modules.apply('syncFromPdfFile', 'output.pdf', {
+    directory: syncContext.directory,
+    page,
+  })
+  const outputFilePath = `${baseDir}/${pdfFile}`
   const command = [
     'synctex',
     'edit',
@@ -547,7 +1092,8 @@ async function syncFromPdf(projectId, userId, page, h, v, opts) {
     projectId,
     userId,
     command,
-    opts
+    opts,
+    syncContext
   )
   logger.debug({ projectId, userId, page, h, v, stdout }, 'synctex pdf output')
   return {
@@ -581,9 +1127,11 @@ async function _checkFileExists(dir, filename) {
   }
 }
 
-async function _runSynctex(projectId, userId, command, opts) {
-  const { imageName, editorId, buildId, compileFromClsiCache } = opts
-
+// validates a sync request's options and works out where its synctex file
+// lives: the build's output dir when the runner can work there, else the
+// compile dir.  Has to run before the options reach a path or a hook.
+function _resolveSyncContext(projectId, userId, opts) {
+  const { imageName, editorId, buildId } = opts
   if (imageName && !_isImageNameAllowed(imageName)) {
     throw new Errors.InvalidParameter('invalid image')
   }
@@ -593,13 +1141,42 @@ async function _runSynctex(projectId, userId, command, opts) {
   if (buildId && !OutputCacheManager.BUILD_REGEX.test(buildId)) {
     throw new Errors.InvalidParameter('invalid buildId')
   }
+  const runInOutputDir = Boolean(
+    buildId && CommandRunner.canRunSyncTeXInOutputDir()
+  )
+  const directory = runInOutputDir
+    ? Path.join(
+        getOutputDir(projectId, userId),
+        OutputCacheManager.CACHE_SUBDIR,
+        buildId
+      )
+    : getCompileDir(projectId, userId)
+  const restoredBuildDir =
+    runInOutputDir && editorId
+      ? Path.join(
+          Path.dirname(directory),
+          OutputCacheManager.getRestoredBuildId(editorId, buildId)
+        )
+      : null
+  const compileName = getCompileName(projectId, userId)
+  return {
+    directory,
+    restoredBuildDir,
+    runInOutputDir,
+    baseDir: Settings.path.synctexBaseDir(compileName),
+  }
+}
+
+async function _runSynctex(
+  projectId,
+  userId,
+  command,
+  opts,
+  { directory, restoredBuildDir, runInOutputDir }
+) {
+  const { imageName, editorId, buildId, compileFromClsiCache } = opts
 
   const outputDir = getOutputDir(projectId, userId)
-  const runInOutputDir = buildId && CommandRunner.canRunSyncTeXInOutputDir()
-
-  const directory = runInOutputDir
-    ? Path.join(outputDir, OutputCacheManager.CACHE_SUBDIR, buildId)
-    : getCompileDir(projectId, userId)
   const timeout = 60 * 1000 // increased to allow for large projects
   const compileName = getCompileName(projectId, userId)
   const compileGroup = runInOutputDir ? 'synctex-output' : 'synctex'
@@ -613,7 +1190,15 @@ async function _runSynctex(projectId, userId, command, opts) {
     async () => {
       let downloadedFromCache = false
       try {
-        await _checkFileExists(directory, 'output.synctex.gz')
+        try {
+          await _checkFileExists(directory, 'output.synctex.gz')
+        } catch (err) {
+          if (!(err instanceof Errors.NotFoundError) || !restoredBuildDir) {
+            throw err
+          }
+          await _checkFileExists(restoredBuildDir, 'output.synctex.gz')
+          directory = restoredBuildDir
+        }
         if (compileFromClsiCache) {
           try {
             await _checkFileExists(directory, 'output.log')
@@ -628,6 +1213,17 @@ async function _runSynctex(projectId, userId, command, opts) {
           editorId &&
           buildId
         ) {
+          // Record the build or the compile before the download makes its
+          // dir, for the disk cleanup to find what a failed download leaves.
+          if (runInOutputDir) {
+            directory = restoredBuildDir
+            await OutputCacheManager.promises.addRestoredBuildUnqueued(
+              outputDir,
+              Path.basename(directory)
+            )
+          } else {
+            CompileState.recordUse(compileName)
+          }
           try {
             downloadedFromCache =
               await downloadOutputDotSynctexFromCompileCache(
@@ -674,6 +1270,20 @@ async function _runSynctex(projectId, userId, command, opts) {
   )
 }
 
+async function _ensureWordcountDir(projectId, userId, filename, compileDir) {
+  try {
+    return (
+      (await fsPromises.mkdir(compileDir, { recursive: true })) === compileDir
+    )
+  } catch (err) {
+    throw OError.tag(err, 'error ensuring dir for wordcount', {
+      projectId,
+      userId,
+      filename,
+    })
+  }
+}
+
 async function _syncResourcesForWordcount(
   projectId,
   userId,
@@ -683,8 +1293,27 @@ async function _syncResourcesForWordcount(
 ) {
   // Always write, rather than skipping when the root file is already there:
   // texcount reads every included file, so they all have to be current.
-  const lock = LockManager.acquire(compileDir)
+  const lock = await LockManager.acquire(compileDir)
   try {
+    // Create the dir under the lock, a cleanup may have removed it meanwhile.
+    const isNewCompileDir = await _ensureWordcountDir(
+      projectId,
+      userId,
+      filename,
+      compileDir
+    )
+    if (isNewCompileDir && request.compileFromClsiCache) {
+      // We are bootstrapping the compile dir on this clsi. Restore the cached
+      // outputs too, so the next compile does not start from scratch.
+      try {
+        await downloadLatestCompileCache(projectId, userId, compileDir)
+      } catch (err) {
+        logger.warn(
+          { err, projectId, userId },
+          'failed to populate compile dir from cache'
+        )
+      }
+    }
     Metrics.inc('wordcount_sync_resources')
     if (request.isCompileFromHistory) {
       await HistoryResourceWriter.syncResourcesToDisk(
@@ -723,31 +1352,6 @@ async function wordcount(projectId, userId, filename, image, request) {
     throw new Errors.InvalidParameter('invalid image')
   }
 
-  let isNewCompileDir
-  try {
-    isNewCompileDir =
-      (await fsPromises.mkdir(compileDir, { recursive: true })) === compileDir
-  } catch (err) {
-    throw OError.tag(err, 'error ensuring dir for wordcount', {
-      projectId,
-      userId,
-      filename,
-    })
-  }
-
-  if (isNewCompileDir && request?.compileFromClsiCache) {
-    // We are bootstrapping the compile dir on this clsi. Restore the cached
-    // outputs too, so the next compile does not start from scratch.
-    try {
-      await downloadLatestCompileCache(projectId, userId, compileDir)
-    } catch (err) {
-      logger.warn(
-        { err, projectId, userId },
-        'failed to populate compile dir from cache'
-      )
-    }
-  }
-
   if (request) {
     await _syncResourcesForWordcount(
       projectId,
@@ -756,6 +1360,8 @@ async function wordcount(projectId, userId, filename, image, request) {
       compileDir,
       request
     )
+  } else {
+    await _ensureWordcountDir(projectId, userId, filename, compileDir)
   }
 
   try {
@@ -845,58 +1451,7 @@ function _isImageNameAllowed(imageName) {
   return !allowedImages || allowedImages.includes(imageName)
 }
 
-// Resolve a bare image name (e.g. "texlive-full:2026.1") against the
-// configured default image's registry prefix. If the name already contains
-// a registry (has a dot or colon before the first slash), return as-is.
-function _resolveImageName(imageName) {
-  if (!imageName) return imageName
-  const name = imageName.replace(/^\/+/, '') // strip leading slashes
-  // If it already has a registry prefix (contains a dot before the first
-  // slash, or no slash at all and the default image has one), resolve it.
-  const defaultImage =
-    (Settings.clsi && Settings.clsi.docker && Settings.clsi.docker.image) || ''
-  const registry = defaultImage.split('/').slice(0, -1).join('/')
-  // If the name has no slash (bare name like "texlive-full:2026.1") and
-  // the default image has a registry, prefix it.
-  if (!name.includes('/') && registry) {
-    return `${registry}/${name}`
-  }
-  return name
-}
-
-// Variants are images built on top of a base image, tagged with a suffix, eg
-// texlive-full:2026.1.checkpointing is the checkpointing variant of
-// texlive-full:2026.1. Returns the settings needed to compile the request on
-// the variant its options call for: the image to run and the environment that
-// image needs. Falls back to the requested image when no variant applies, or
-// when the variant is not available on this host.
-function _getImageVariantSettings(request) {
-  const { imageName } = request
-
-  // checkpointing compiles run on the checkpointing variant of the image
-  if (request.enableCheckpoint) {
-    const checkpointingImageName = `${imageName}.checkpointing`
-    if (imageName && _getAllowedImages()?.includes(checkpointingImageName)) {
-      return {
-        imageName: checkpointingImageName,
-        env: { ENABLE_CHECKPOINT: '1' },
-      }
-    }
-    // variant either doesnt exist when it should, or user was able to make a request they shouldnt be able to
-    logger.error(
-      {
-        projectId: request.project_id,
-        userId: request.user_id,
-        imageName,
-      },
-      'no checkpointing variant available for image, compiling without it'
-    )
-  }
-
-  return { imageName, env: {} }
-}
-
-function _emitMetrics(request, status, stats, timings) {
+async function _emitMetrics(request, status, stats, timings) {
   if (request.metricsOpts.path === 'clsi-perf') {
     ClsiMetrics.e2eCompileDurationClsiPerfSeconds.set(
       { variant: request.metricsOpts.method },
@@ -907,10 +1462,12 @@ function _emitMetrics(request, status, stats, timings) {
     return
   }
 
-  // find the image tag to log it as a metric, e.g. 2015.1
+  // find the image tag to log it as a metric, e.g. 2015.1. This reports the
+  // image the compile actually ran on, including any variant.
   let tag = 'default'
-  if (request.imageName != null) {
-    const match = request.imageName.match(/:(.*)/)
+  const metricsImageName = request.runImageName ?? request.imageName
+  if (metricsImageName != null) {
+    const match = metricsImageName.match(/:(.*)/)
     if (match != null) {
       tag = match[1]
     }
@@ -982,6 +1539,13 @@ function _emitMetrics(request, status, stats, timings) {
     )
   }
 
+  if (timings.waitToRun != null) {
+    ClsiMetrics.waitToRunDurationSeconds.observe(
+      { compile: request.metricsOpts.compile, group: request.compileGroup },
+      timings.waitToRun / 1000
+    )
+  }
+
   if (timings.compile != null) {
     ClsiMetrics.compileDurationSeconds.observe(
       {
@@ -1015,11 +1579,94 @@ function _emitMetrics(request, status, stats, timings) {
       timings.compileE2E / 1000
     )
   }
+
+  if (timings['max-rss'] != null) {
+    const maxRssBytes = timings['max-rss'] * 1024 // convert kbytes to bytes
+    ClsiMetrics.compileMaxRssBytes.observe(
+      {
+        engine: request.compiler,
+        compile: request.metricsOpts.compile,
+        group: request.compileGroup,
+      },
+      maxRssBytes
+    )
+    if (maxRssBytes > Settings.maxRssLogThresholdBytes) {
+      logger.warn(
+        {
+          projectId: request.project_id,
+          userId: request.user_id,
+          maxRssBytes,
+          engine: request.compiler,
+          compile: request.metricsOpts.compile,
+          group: request.compileGroup,
+          imageName: request.imageName,
+        },
+        'compile exceeded max rss threshold'
+      )
+    }
+  }
+
+  await Modules.notify('compileMetrics', {
+    request,
+    stats,
+    timings,
+    status,
+    compileName: getCompileName(request.project_id, request.user_id),
+  })
+}
+
+// Fork delta (re-applied over upstream 6.4.1): compiles-dir expiry sweep.
+// Upstream's diskCleanup setting covers cache outputs, but the fork's
+// ProjectPersistenceManager calls CompileManager.clearExpiredProjects on the
+// compiles dir; keep it exported so that call path keeps working.
+async function _findAllDirs() {
+  const root = Settings.path.compilesDir
+  const files = await fsPromises.readdir(root)
+  const allDirs = files.map(file => Path.join(root, file))
+  return allDirs
+}
+
+async function clearExpiredProjects(maxCacheAgeMs) {
+  const now = Date.now()
+  const dirs = await _findAllDirs()
+  for (const dir of dirs) {
+    let stats
+    try {
+      stats = await fsPromises.stat(dir)
+    } catch (_err) {
+      // ignore errors checking directory
+      continue
+    }
+
+    const age = now - stats.mtime
+    const hasExpired = age > maxCacheAgeMs
+    if (hasExpired) {
+      await fsPromises.rm(dir, { force: true, recursive: true })
+    }
+  }
+}
+
+function _resolveImageName(imageName) {
+  if (!imageName) return imageName
+  const name = imageName.replace(/^\/+/, '') // strip leading slashes
+  // If it already has a registry prefix (contains a dot before the first
+  // slash, or no slash at all and the default image has one), resolve it.
+  const defaultImage =
+    (Settings.clsi && Settings.clsi.docker && Settings.clsi.docker.image) || ''
+  const registry = defaultImage.split('/').slice(0, -1).join('/')
+  // If the name has no slash (bare name like "texlive-full:2026.1") and
+  // the default image has a registry, prefix it.
+  if (!name.includes('/') && registry) {
+    return `${registry}/${name}`
+  }
+  return name
 }
 
 export default {
+  timeSinceLastSuccessfulCompile,
   doCompileWithLock: callbackify(doCompileWithLock),
   stopCompile: callbackify(stopCompile),
+  waitForCompile: callbackify(waitForCompile),
   clearProject: callbackify(clearProject),
   clearExpiredProjects: callbackify(clearExpiredProjects),
   syncFromCode: callbackifyMultiResult(syncFromCode, [
@@ -1034,6 +1681,7 @@ export default {
   promises: {
     doCompileWithLock,
     stopCompile,
+    waitForCompile,
     clearProject,
     clearExpiredProjects,
     syncFromCode,

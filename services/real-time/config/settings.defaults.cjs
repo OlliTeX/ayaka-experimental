@@ -110,6 +110,20 @@ const settings = {
         '127.0.0.1'
       }:3003`,
     },
+    historyv1: {
+      url:
+        process.env.V1_HISTORY_URL ||
+        `http://${
+          process.env.V1_HISTORY_HOST ||
+          process.env.HISTORY_V1_HOST ||
+          '127.0.0.1'
+        }:${process.env.V1_HISTORY_PORT || '3100'}/api`,
+      user: process.env.V1_HISTORY_USER || 'staging',
+      pass:
+        process.env.V1_HISTORY_PASS ||
+        process.env.V1_HISTORY_PASSWORD ||
+        'password',
+    },
   },
 
   security: {
@@ -138,6 +152,11 @@ const settings = {
   maxUpdateSize:
     parseInt(process.env.MAX_UPDATE_SIZE) || 7 * 1024 * 1024 + 64 * 1024,
 
+  // The whole budget for one applyHistoryOt rpc, retries included. A frontend
+  // resend overlapping it is harmless, as history-v1 dedupes.
+  applyHistoryOtTimeoutMs:
+    parseInt(process.env.APPLY_HISTORY_OT_TIMEOUT_MS, 10) || 10_000,
+
   shutdownDrainTimeWindow: process.env.SHUTDOWN_DRAIN_TIME_WINDOW || 9,
 
   // The shutdown procedure asks clients to reconnect gracefully.
@@ -146,7 +165,7 @@ const settings = {
   gracefulReconnectTimeoutMs:
     parseInt(process.env.GRACEFUL_RECONNECT_TIMEOUT_MS, 10) ||
     // The frontend allows actively editing users to keep the connection open
-    //  for up-to ConnectionManager.MAX_RECONNECT_GRACEFULLY_INTERVAL=45s
+    //  for up-to web's maxReconnectGracefullyIntervalMs (30s by default).
     // Permit an extra delay to account for slow/flaky connections.
     (45 + 30) * 1000,
 

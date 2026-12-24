@@ -16,18 +16,25 @@ The CLSI can be configured through the following environment variables:
 
 - `ALLOWED_COMPILE_GROUPS` - Space separated list of allowed compile groups
 - `ALLOWED_IMAGES` - Space separated list of allowed Docker TeX Live images
+- `ASYNC_COMPILE_INITIAL_WAIT_MS` - How long in milliseconds an async compile waits for its build before it answers `pending`. A build that is done by then answers the compile. Defaults to `0`
 - `CATCH_ERRORS` - Set to `true` to log uncaught exceptions
 - `COMPILE_GROUP_DOCKER_CONFIGS` - JSON string of Docker configs for compile groups
 - `SANDBOXED_COMPILES` - Set to true to use sibling containers
 - `SANDBOXED_COMPILES_HOST_DIR_COMPILES` - Working directory for LaTeX compiles
 - `SANDBOXED_COMPILES_HOST_DIR_OUTPUT` - Output directory for LaTeX compiles
+- `COMPILE_MEMORY_LIMIT_BYTES` - Memory limit for each compile container, with no swap allowed. Defaults to 10 GiB
 - `COMPILE_SIZE_LIMIT` - Sets the body-parser [limit](https://github.com/expressjs/body-parser#limit)
+- `DISK_CLEANUP_CRITICAL_FREE_PERCENT` - Free disk space in percent below which clsi stops accepting compiles and fails the health check. Defaults to `3`
+- `DISK_CLEANUP_INTERVAL_MS` - Pause in milliseconds between two rounds of the disk cleanup. Defaults to `10000`
+- `DISK_CLEANUP_TARGET_FREE_PERCENT` - Free disk space in percent that the disk cleanup aims for. Below it, the load agent slows down new assignments. Defaults to `10`
 - `DOCKER_RUNTIME` -
 - `FILESTORE_DOMAIN_OVERRIDE` - The url for the filestore service e.g.`http://$FILESTORE_HOST:3009`
 - `FILESTORE_PARALLEL_FILE_DOWNLOADS` - Number of parallel file downloads
 - `LISTEN_ADDRESS` - The address for the RESTful service to listen on. Set to `0.0.0.0` to listen on all network interfaces
+- `LOAD_BALANCER_AGENT_MAX_WEIGHT` - The weight that an idle clsi offers to HAProxy, in percent of the server weight in clsi-lb. Defaults to `100`
 - `PROCESS_LIFE_SPAN_LIMIT_MS` - Process life span limit in milliseconds
 - `SMOKE_TEST` - Whether to run smoke tests
+- `START_UP_DISK_CRAWLER_IOPS` - IO operations per second for the disk crawl at startup. Defaults to `200`
 - `TEXLIVE_IMAGE` - The TeX Live Docker image to use for sibling containers, e.g. `us-east1-docker.pkg.dev/overleaf-ops/ol-docker/texlive-full:2026.1`
 - `TEX_LIVE_IMAGE_NAME_OVERRIDE` - The name of the registry for the Docker image e.g. `us-east1-docker.pkg.dev/overleaf-ops/ol-docker`
 - `TEXLIVE_IMAGE_USER` - When using sibling containers, the user to run as in the TeX Live image. Defaults to `tex`

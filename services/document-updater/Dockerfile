@@ -24,6 +24,9 @@ COPY libraries/metrics/package.json /overleaf/libraries/metrics/package.json
 COPY libraries/mongo-utils/package.json /overleaf/libraries/mongo-utils/package.json
 COPY libraries/o-error/package.json /overleaf/libraries/o-error/package.json
 COPY libraries/overleaf-editor-core/package.json /overleaf/libraries/overleaf-editor-core/package.json
+COPY libraries/bibtex/package.json /overleaf/libraries/bibtex/package.json
+COPY libraries/messaging/package.json /overleaf/libraries/messaging/package.json
+COPY libraries/tracked-change-preview/package.json /overleaf/libraries/tracked-change-preview/package.json
 COPY libraries/promise-utils/package.json /overleaf/libraries/promise-utils/package.json
 COPY libraries/ranges-tracker/package.json /overleaf/libraries/ranges-tracker/package.json
 COPY libraries/redis-wrapper/package.json /overleaf/libraries/redis-wrapper/package.json
@@ -42,6 +45,9 @@ COPY libraries/metrics/ /overleaf/libraries/metrics/
 COPY libraries/mongo-utils/ /overleaf/libraries/mongo-utils/
 COPY libraries/o-error/ /overleaf/libraries/o-error/
 COPY libraries/overleaf-editor-core/ /overleaf/libraries/overleaf-editor-core/
+COPY libraries/bibtex/ /overleaf/libraries/bibtex/
+COPY libraries/messaging/ /overleaf/libraries/messaging/
+COPY libraries/tracked-change-preview/ /overleaf/libraries/tracked-change-preview/
 COPY libraries/promise-utils/ /overleaf/libraries/promise-utils/
 COPY libraries/ranges-tracker/ /overleaf/libraries/ranges-tracker/
 COPY libraries/redis-wrapper/ /overleaf/libraries/redis-wrapper/

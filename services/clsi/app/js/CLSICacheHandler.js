@@ -266,7 +266,8 @@ async function copyHistorySnapshot({ projectId, userId, buildId }) {
   )
   const outputDir = getOutputDir({ projectId, userId, buildId })
   const dst = Path.join(outputDir, 'history-resync.json.gz')
-  await fs.promises.cp(src, dst)
+  // Not cp: it would bring back the dir of a build expired meanwhile.
+  await fs.promises.copyFile(src, dst)
 }
 /**
  * @param {Object} opts

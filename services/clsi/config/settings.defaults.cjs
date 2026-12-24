@@ -3,7 +3,7 @@ const os = require('node:os')
 const fs = require('node:fs')
 
 const isSpotInstance = process.env.PREEMPTIBLE === 'TRUE'
-const CLSI_SERVER_ID = os.hostname().replace('-ctr', '')
+const CLSI_SERVER_ID = os.hostname().replace(/-ctr$/, '')
 
 module.exports = {
   compileSizeLimit: process.env.COMPILE_SIZE_LIMIT || '7mb',
@@ -29,7 +29,7 @@ module.exports = {
 
   conversionTimeoutSeconds:
     parseInt(process.env.CLSI_CONVERSION_TIMEOUT_SECONDS, 10) || 60,
-  pandocImage: process.env.PANDOC_IMAGE || 'quay.io/sharelatex/pandoc:3.9',
+  pandocImage: process.env.PANDOC_IMAGE || 'quay.io/sharelatex/pandoc:cac1ff5',
   enablePandocConversions: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
   pdftocairoImage:
     process.env.PDFTOCAIRO_IMAGE || 'quay.io/sharelatex/pdftocairo:24.02',
@@ -41,6 +41,12 @@ module.exports = {
     parseInt(process.env.PNG2PDF_MIN_FILE_SIZE_BYTES, 10) || 1024 * 1024,
   maxUploadSize: 50 * 1024 * 1024,
   preciousFilePattern: process.env.PRECIOUS_FILE_PATTERN || '',
+  // compile pipeline modules (app/js/Modules.js): names in modules/.
+  // Not moduleImportSequence: Server Pro shares one settings file between
+  // services, and that key holds web module names.
+  clsiModules: process.env.CLSI_MODULES
+    ? process.env.CLSI_MODULES.split(' ')
+    : [],
 
   internal: {
     clsi: {
@@ -56,6 +62,10 @@ module.exports = {
         (
           process.env.LOAD_BALANCER_AGENT_ALLOW_MAINTENANCE ?? ''
         ).toLowerCase() !== 'false',
+      // The weight that an idle clsi offers to HAProxy, in percent of the
+      // server weight in clsi-lb.
+      max_weight:
+        parseInt(process.env.LOAD_BALANCER_AGENT_MAX_WEIGHT, 10) || 100,
     },
   },
   apis: {
@@ -94,9 +104,39 @@ module.exports = {
   },
 
   smokeTest: process.env.SMOKE_TEST || false,
-  project_cache_length_ms: 1000 * 60 * 60 * 24,
+  // How long an async compile waits for its build before it answers pending.
+  // A build done by then answers the compile, sparing the editor the waits.
+  asyncCompileInitialWaitMs:
+    parseInt(process.env.ASYNC_COMPILE_INITIAL_WAIT_MS, 10) || 0,
+  diskCleanup: {
+    // The load agent slows down new assignments below this much free disk.
+    // Stay at it, accepting brief dips below, and use the rest of the disk for
+    // compiles.
+    targetFreePercent:
+      parseInt(process.env.DISK_CLEANUP_TARGET_FREE_PERCENT, 10) || 10,
+    // Below this much free disk, stop accepting compiles and fail the health
+    // check.
+    criticalFreePercent:
+      parseInt(process.env.DISK_CLEANUP_CRITICAL_FREE_PERCENT, 10) || 3,
+    // Pause between two rounds of the cleanup, see runRound.
+    intervalMs: parseInt(process.env.DISK_CLEANUP_INTERVAL_MS, 10) || 10_000,
+    // Expire compiles unused for longer than this.
+    compileMaxAgeMs: 24 * 60 * 60 * 1000,
+    // Expire output builds older than this.
+    outputMaxAgeMs: 90 * 60 * 1000,
+    // Slow down the IO of the disk crawl at startup. In SaaS production, clsi
+    // starts on an empty disk. Elsewhere, the disk may be slow and serve the
+    // rest of the instance too.
+    // At 200 IOPS, 20k compile dirs, 20k cache dirs and 10k output dirs take
+    // ~4 min, at ~1 operation each.
+    startUpCrawlerIOPS:
+      parseInt(process.env.START_UP_DISK_CRAWLER_IOPS, 10) || 200,
+  },
   parallelFileDownloads:
     parseInt(process.env.FILESTORE_PARALLEL_FILE_DOWNLOADS, 10) || 1,
+  // downloads at once across all syncs, see DownloadLimit
+  maxConcurrentDownloads:
+    parseInt(process.env.MAX_CONCURRENT_DOWNLOADS, 10) || 50,
   filestoreDomainOveride: process.env.FILESTORE_DOMAIN_OVERRIDE,
   texliveImageNameOveride: process.env.TEX_LIVE_IMAGE_NAME_OVERRIDE,
   texliveOpenoutAny: process.env.TEXLIVE_OPENOUT_ANY,
@@ -113,7 +153,31 @@ module.exports = {
     parseInt(process.env.PDF_CACHING_WORKER_POOL_SIZE, 10) || 4,
   pdfCachingWorkerPoolBackLogLimit:
     parseInt(process.env.PDF_CACHING_WORKER_POOL_BACK_LOG_LIMIT, 10) || 40,
-  compileConcurrencyLimit: isSpotInstance ? 32 : 64,
+  // Compiles that run at once, 1.5 per CPU. Past it, a compile writes its files
+  // and waits to run.
+  compileConcurrencyLimit:
+    parseInt(process.env.COMPILE_CONCURRENCY_LIMIT, 10) ||
+    Math.ceil(
+      (parseFloat(process.env.COMPILE_CONCURRENCY_LIMIT_PER_CPU) || 1.5) *
+        os.availableParallelism()
+    ),
+  // Compiles that sync, wait to run or run at once, 10 per CPU; past it, all
+  // are turned away.
+  compileOverloadLimit:
+    parseInt(process.env.COMPILE_OVERLOAD_LIMIT, 10) ||
+    Math.ceil(
+      (parseFloat(process.env.COMPILE_OVERLOAD_LIMIT_PER_CPU) || 10) *
+        os.availableParallelism()
+    ),
+
+  // The boot disk's provisioned IOPS, from the VM's startup script; exported
+  // as clsi_host_disk_iops_limit next to the disk operations.
+  diskIopsLimit: parseInt(process.env.DISK_IOPS_LIMIT, 10) || null,
+
+  // compiles with a peak RSS above this are logged individually
+  maxRssLogThresholdBytes:
+    parseInt(process.env.CLSI_MAX_RSS_LOG_THRESHOLD_BYTES, 10) ||
+    2 * 1024 * 1024 * 1024,
   performanceLogSamplingPercentage:
     parseFloat(process.env.CLSI_PERFORMANCE_LOG_SAMPLING, 10) || 0,
 }
@@ -160,6 +224,9 @@ if (SANDBOXED_COMPILES_ENABLED) {
       },
       socketPath: '/var/run/docker.sock',
       user: process.env.TEXLIVE_IMAGE_USER || 'tex',
+      memoryLimitBytes:
+        parseInt(process.env.COMPILE_MEMORY_LIMIT_BYTES, 10) ||
+        10 * 1024 * 1024 * 1024, // 10 GiB
     },
     optimiseInDocker: true,
     expireProjectAfterIdleMs: 24 * 60 * 60 * 1000,
@@ -239,6 +306,16 @@ if (SANDBOXED_COMPILES_ENABLED) {
         process.env.ALLOWED_IMAGES.split(' ')
     } catch (error) {
       console.error(error, 'could not apply allowed images setting')
+      process.exit(1)
+    }
+  }
+
+  if (process.env.LATEXMK_COMMAND_PREFIX) {
+    try {
+      module.exports.clsi.latexmkCommandPrefix =
+        process.env.LATEXMK_COMMAND_PREFIX.split(' ')
+    } catch (error) {
+      console.error(error, 'could not apply latexmkCommandPrefix setting')
       process.exit(1)
     }
   }

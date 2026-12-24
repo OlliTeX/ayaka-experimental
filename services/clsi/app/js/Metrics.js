@@ -5,6 +5,11 @@ const COMPILE_TIME_BUCKETS = [
   180, 210, 240,
 ]
 
+const MAX_RSS_BUCKETS = [
+  0, 1, 10, 30, 50, 100, 200, 500, 1_000, 1_500, 2_000, 3_000, 5_000, 10_000,
+  30_000, 50_000, 100_000,
+].map(x => x * 1024 * 1024) // use megabyte size buckets
+
 const compilesTotal = new prom.Counter({
   name: 'clsi_compiles_total',
   help: 'Number of compiles',
@@ -31,7 +36,7 @@ const compileDurationSeconds = new prom.Histogram({
 
 const e2eCompileDurationSeconds = new prom.Histogram({
   name: 'clsi_e2e_compile_duration_seconds',
-  help: 'Duration of the entire compile request in clsi (sync, latexmk, output)',
+  help: 'Duration of the entire compile request in clsi (sync, wait to run, latexmk, output)',
   buckets: COMPILE_TIME_BUCKETS,
   labelNames: ['compile', 'group', 'compileFromHistory'],
 })
@@ -40,6 +45,13 @@ const e2eCompileDurationClsiPerfSeconds = new prom.Gauge({
   name: 'clsi_e2e_compile_duration_clsi_perf_seconds',
   help: 'Duration of the entire compile request in clsi (sync, latexmk, output) for clsi-perf',
   labelNames: ['compile', 'variant'],
+})
+
+const waitToRunDurationSeconds = new prom.Histogram({
+  name: 'clsi_wait_to_run_duration_seconds',
+  help: 'Time a compile waits for a run slot',
+  buckets: COMPILE_TIME_BUCKETS,
+  labelNames: ['compile', 'group'],
 })
 
 const syncResourcesDurationSeconds = new prom.Histogram({
@@ -84,22 +96,59 @@ const snapshotLoadEagerDurationSeconds = new prom.Histogram({
   labelNames: ['group', 'source'],
 })
 
+const compileMaxRssBytes = new prom.Histogram({
+  name: 'clsi_compile_max_rss_bytes',
+  help: 'Maximum rss memory usage in bytes',
+  buckets: MAX_RSS_BUCKETS,
+  labelNames: ['engine', 'compile', 'group'],
+})
+
+const HEALTH_CHECK_REASONS = [
+  'ok',
+  'processTooOld',
+  'diskCritical',
+  'smokeTest',
+]
+
+const healthCheckStatus = new prom.Gauge({
+  name: 'clsi_health_check_status',
+  help: 'Outcome of the last health check, 1 for the current reason',
+  labelNames: ['reason'],
+})
+
+function setHealthCheckStatus(reason) {
+  for (const r of HEALTH_CHECK_REASONS) {
+    healthCheckStatus.set({ reason: r }, r === reason ? 1 : 0)
+  }
+}
+
+const lifespanTargetTimestampSeconds = new prom.Gauge({
+  name: 'clsi_lifespan_target_timestamp_seconds',
+  help: 'Time at which the health check starts failing with processTooOld',
+})
+
 function shouldSkipMetrics(request) {
   return ['clsi-perf', 'health-check', 'clsi-cache-template'].includes(
     request.metricsOpts.path
   )
 }
 
+export { COMPILE_TIME_BUCKETS }
+
 export default {
   compilesTotal,
   compileDurationSeconds,
+  compileMaxRssBytes,
   e2eCompileDurationSeconds,
   e2eCompileDurationClsiPerfSeconds,
   syncResourcesDurationSeconds,
+  waitToRunDurationSeconds,
   processOutputFilesDurationSeconds,
   latexmkRuleDurationSeconds,
   imageProcessingDurationSeconds,
   snapshotApplyAllDurationSeconds,
   snapshotLoadEagerDurationSeconds,
+  lifespanTargetTimestampSeconds,
+  setHealthCheckStatus,
   shouldSkipMetrics,
 }

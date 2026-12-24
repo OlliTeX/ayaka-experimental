@@ -17,7 +17,10 @@ const WebApiManager = require('./WebApiManager')
 const Profiler = require('./Profiler')
 const { isInsert, isDelete, getDocLength, computeDocHash } = require('./Utils')
 const HistoryOTUpdateManager = require('./HistoryOTUpdateManager')
-const { buildSparseChangePreviews } = require('./TrackedChangePreview')
+const ProjectReferencesQueue = require('./ProjectReferencesQueue')
+const {
+  buildSparseChangePreviews,
+} = require('@overleaf/tracked-change-preview')
 
 /**
  * @import { Ranges, Update, HistoryUpdate } from "./types"
@@ -35,22 +38,77 @@ const UpdateManager = {
       project_id: projectId,
     })
 
+    // Give up the lock rather than wait for it. Every worker holding it drains
+    // the queue again on release, so it picks up this pass's updates too.
+    // Waiting parks the dispatcher for up to the lock timeout, and a project
+    // that queues up a burst of updates has a marker for each one, so it would
+    // park every dispatcher and starve all other projects.
+    //
+    // Wait for the drain that follows, so that RateLimitManager accounts for
+    // the whole chain of batches, not just the first one.
+    await UpdateManager.withProjectLock(
+      projectId,
+      profile,
+      { waitForLock: false, drainInBackground: false },
+      async () => {
+        await UpdateManager.fetchAndApplyProjectUpdates(projectId, profile)
+        profile.log('fetchAndApplyProjectUpdates')
+      }
+    )
+  },
+
+  /**
+   * Run `fn` under the project lock, applying the project's queued updates once
+   * the lock has been released.
+   *
+   * The drain on release runs on every exit path, including the error ones. It
+   * is what lets a caller that cannot take the lock give up: the worker that
+   * holds it applies whatever was queued in the meantime.
+   *
+   * @param {string} projectId
+   * @param {Profiler} profile - profile started by the caller
+   * @param {object} options
+   * @param {boolean} options.waitForLock - wait for the lock instead of giving
+   *        up when another worker holds it
+   * @param {boolean} options.drainInBackground - return without waiting for the
+   *        drain that follows the release
+   * @param {function(string): Promise<any>} fn - called with the lock value
+   * @return {Promise<any>} the return value of `fn`, or undefined when the lock
+   *        was not taken
+   */
+  async withProjectLock(projectId, profile, options, fn) {
     // Always take the project lock before the per-doc lock to avoid deadlocks.
-    // Wait for the project lock rather than bailing out: another action
-    // holding it (e.g. for a different doc) will not process this doc's queue.
-    const projectLockValue =
-      await ProjectLockManager.promises.getLock(projectId)
+    const projectLockValue = options.waitForLock
+      ? await ProjectLockManager.promises.getLock(projectId)
+      : await ProjectLockManager.promises.tryLock(projectId)
+    if (projectLockValue == null) {
+      return
+    }
     profile.log('getProjectLock')
 
     try {
-      await UpdateManager.fetchAndApplyProjectUpdates(projectId, profile)
-      profile.log('fetchAndApplyProjectUpdates')
+      return await fn(projectLockValue)
     } finally {
       await ProjectLockManager.promises.releaseLock(projectId, projectLockValue)
       profile.log('releaseProjectLock').end()
-    }
 
-    await UpdateManager.continueProcessingUpdatesWithLock(projectId)
+      // We held the lock for a while so updates might have queued up
+      const drain = UpdateManager.continueProcessingUpdatesWithLock(projectId)
+      if (options.drainInBackground) {
+        drain.catch(err => {
+          // The processing may fail for invalid user updates.
+          // This can be very noisy, put them on level DEBUG
+          //  and record a metric.
+          Metrics.inc('background-processing-updates-error')
+          logger.debug(
+            { err, projectId },
+            'error processing updates in background'
+          )
+        })
+      } else {
+        await drain
+      }
+    }
   },
 
   /**
@@ -183,6 +241,7 @@ const UpdateManager = {
       )
 
       if (historyUpdates.length > 0) {
+        ProjectReferencesQueue.onDocUpdated(projectId, pathname)
         Metrics.inc('history-queue', 1, { status: 'project-history' })
         try {
           const projectOpsLength =
@@ -299,40 +358,28 @@ const UpdateManager = {
       doc_id: docId,
     })
 
-    // Take the project lock so we can safely drain the shared per-project queue
-    // and then run the operation itself.
-    const projectLockValue =
-      await ProjectLockManager.promises.getLock(projectId)
-    profile.log('getProjectLock')
+    // Wait for the lock: this is a request for a specific operation, so there
+    // is no one else to run it. Leave the drain that follows the release in the
+    // background, so the response does not wait on it.
+    return await UpdateManager.withProjectLock(
+      projectId,
+      profile,
+      { waitForLock: true, drainInBackground: true },
+      async projectLockValue => {
+        await UpdateManager.fetchAndApplyProjectUpdates(projectId, profile)
+        profile.log('fetchAndApplyProjectUpdates')
 
-    let result
-    try {
-      await UpdateManager.fetchAndApplyProjectUpdates(projectId, profile)
-      profile.log('fetchAndApplyProjectUpdates')
+        await ProjectLockManager.promises.extendLock(
+          projectId,
+          projectLockValue
+        )
+        profile.log('extendProjectLock')
 
-      await ProjectLockManager.promises.extendLock(projectId, projectLockValue)
-      profile.log('extendProjectLock')
-
-      result = await method(projectId, docId, ...args)
-      profile.log('method')
-    } finally {
-      await ProjectLockManager.promises.releaseLock(projectId, projectLockValue)
-      profile.log('releaseProjectLock').end()
-    }
-
-    // We held the lock for a while so updates might have queued up
-    UpdateManager.continueProcessingUpdatesWithLock(projectId).catch(err => {
-      // The processing may fail for invalid user updates.
-      // This can be very noisy, put them on level DEBUG
-      //  and record a metric.
-      Metrics.inc('background-processing-updates-error')
-      logger.debug(
-        { err, projectId, docId },
-        'error processing updates in background'
-      )
-    })
-
-    return result
+        const result = await method(projectId, docId, ...args)
+        profile.log('method')
+        return result
+      }
+    )
   },
 
   /**

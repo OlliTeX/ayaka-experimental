@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // @ts-check
 
-const { rclientHistory: rclient } = require('../lib/redis')
-const { keySchema } = require('../lib/chunk_store/redis')
-const commandLineArgs = require('command-line-args')
+import { rclientHistory as rclient } from '../lib/redis.ts'
+import { keySchema } from '../lib/chunk_store/redis.ts'
+import commandLineArgs from 'command-line-args'
+
+/** @typedef {typeof rclient} RedisClient */
 
 const optionDefinitions = [
   { name: 'historyId', type: String, defaultOption: true },
@@ -33,6 +35,10 @@ if (!historyId) {
   process.exit(1)
 }
 
+/**
+ * @param {string} str
+ * @param {number} [indent]
+ */
 function format(str, indent = COLUMN_WIDTH + 2) {
   const lines = str.split('\n')
   for (let i = 1; i < lines.length; i++) {
@@ -41,6 +47,11 @@ function format(str, indent = COLUMN_WIDTH + 2) {
   return lines.join('\n')
 }
 
+/**
+ * @param {RedisClient} rclient
+ * @param {string} key
+ * @param {{ parseJson?: boolean, formatDate?: boolean }} [options]
+ */
 async function displayKeyValue(
   rclient,
   key,
@@ -65,6 +76,9 @@ async function displayKeyValue(
   console.log(`${key.padStart(COLUMN_WIDTH)}: ${displayValue}`)
 }
 
+/**
+ * @param {string} projectId
+ */
 async function displayBuffer(projectId) {
   console.log(`Buffer for history ID: ${projectId}`)
   console.log('--------------------------------------------------')
@@ -91,7 +105,10 @@ async function displayBuffer(projectId) {
       changesListDisplay = changesList.length
         ? format(
             changesList
-              .map((change, index) => `[${index}]: ${change}`)
+              .map(
+                (/** @type {string} */ change, /** @type {number} */ index) =>
+                  `[${index}]: ${change}`
+              )
               .join('\n')
           )
         : '(empty list)'

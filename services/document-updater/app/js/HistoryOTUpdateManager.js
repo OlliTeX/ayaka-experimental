@@ -13,6 +13,7 @@ const Metrics = require('./Metrics')
 const ProjectHistoryRedisManager = require('./ProjectHistoryRedisManager')
 const HistoryManager = require('./HistoryManager')
 const RealTimeRedisManager = require('./RealTimeRedisManager')
+const ProjectReferencesQueue = require('./ProjectReferencesQueue')
 
 /**
  * @typedef {import("./types").Update} Update
@@ -102,6 +103,7 @@ async function tryApplyUpdate(projectId, docId, update, profiler) {
       update.meta
     )
 
+    ProjectReferencesQueue.onDocUpdated(projectId, pathname)
     Metrics.inc('history-queue', 1, { status: 'project-history' })
     try {
       const projectOpsLength =

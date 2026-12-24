@@ -5,6 +5,8 @@ import logger from '@overleaf/logger'
 import CommandRunner from './CommandRunner.js'
 import LatexMetrics from './LatexMetrics.js'
 import fs from 'node:fs'
+import Modules from './Modules.js'
+import SafeReader from './SafeReader.js'
 
 const { addLatexMkMetrics } = LatexMetrics
 
@@ -14,6 +16,7 @@ const TIME_V_METRICS = [
   ['cpu-percent', /Percent of CPU this job got: (\d+)/m],
   ['cpu-time', /User time.*: (\d+.\d+)/m],
   ['sys-time', /System time.*: (\d+.\d+)/m],
+  ['max-rss', /Maximum resident set size.*: (\d+)/m],
 ]
 
 const COMPILER_FLAGS = {
@@ -59,6 +62,10 @@ function runLatex(projectId, options, callback) {
       stopOnFirstError,
       flags,
     })
+    command = Modules.applySync('latexCommand', command, {
+      mainFile,
+      options: { ...options, compiler },
+    })
   } catch (err) {
     return callback(err)
   }
@@ -86,15 +93,36 @@ function runLatex(projectId, options, callback) {
           logger.error({ err, projectId }, 'error adding latexmk metrics')
         }
       }
+      try {
+        Modules.notifySync('latexRunFinished', {
+          options,
+          output,
+          stats,
+          timings,
+        })
+      } catch (err) {
+        return callback(err)
+      }
       // number of latex runs and whether there were errors
-      const runs =
+      let runs =
         output?.stdout?.match(/^Run number \d+ of .*latex/gm)?.length || // TeXLive 2022 and later
         output?.stderr?.match(/^Run number \d+ of .*latex/gm)?.length || // TeXLive 2021 and earlier
         0
-      const failed =
+      // Fork delta (re-applied over upstream 6.4.1): trust the exit code
+      // when the runner reports one; fall back to the latexmk log marker.
+      let failed =
         output?.exitCode != null
           ? Number(output.exitCode !== 0)
           : Number(output?.stdout?.match(/^Latexmk: Errors/m) != null)
+      try {
+        ;({ runs, failed } = Modules.applySync(
+          'latexRunCounts',
+          { runs, failed },
+          { options, output }
+        ))
+      } catch (err) {
+        return callback(err)
+      }
       // counters from latexmk output
       stats['latexmk-errors'] = failed
       stats['latex-runs'] = runs
@@ -113,7 +141,15 @@ function runLatex(projectId, options, callback) {
         }
       }
       // record output files
-      _writeLogOutput(projectId, directory, output, () => {
+      let logDirectory
+      try {
+        logDirectory = Modules.applySync('latexLogDirectory', directory, {
+          options,
+        })
+      } catch (err) {
+        return callback(err)
+      }
+      _writeLogOutput(projectId, directory, logDirectory, output, () => {
         if (!failed) return callback(error, output)
         // The next compile deletes the PDF and log. Discard failed latexmk
         // state so it cannot skip regenerating them.
@@ -133,20 +169,43 @@ function runLatex(projectId, options, callback) {
   )
 }
 
-function _writeLogOutput(projectId, directory, output, callback) {
+// `logDirectory` is the compile dir or, if a module moved the logs, a
+// directory beneath it that the compile may have replaced with a symlink:
+// the logs are only written if it is a real directory
+function _writeLogOutput(
+  projectId,
+  compileDir,
+  logDirectory,
+  output,
+  callback
+) {
   if (!output) {
     return callback()
   }
   // internal method for writing non-empty log files
-  function _writeFile(file, content, cb) {
+  function _writeFile(name, content, cb) {
     if (content && content.length > 0) {
-      fs.unlink(file, () => {
-        fs.writeFile(file, content, { flag: 'wx' }, err => {
-          if (err) {
-            // don't fail on error
-            logger.error({ err, projectId, file }, 'error writing log file')
-          }
-          cb()
+      const relPath = Path.join(Path.relative(compileDir, logDirectory), name)
+      SafeReader.resolveBeneath(compileDir, relPath, (err, file) => {
+        if (err) {
+          logger.error({ err, projectId, relPath }, 'error writing log file')
+          return cb()
+        }
+        if (file === null) {
+          logger.warn(
+            { projectId, logDirectory },
+            'log directory is not a real directory, not writing log file'
+          )
+          return cb()
+        }
+        fs.unlink(file, () => {
+          fs.writeFile(file, content, { flag: 'wx' }, err => {
+            if (err) {
+              // don't fail on error
+              logger.error({ err, projectId, file }, 'error writing log file')
+            }
+            cb()
+          })
         })
       })
     } else {
@@ -154,8 +213,8 @@ function _writeLogOutput(projectId, directory, output, callback) {
     }
   }
   // write stdout and stderr, ignoring errors
-  _writeFile(Path.join(directory, 'output.stdout'), output.stdout, () => {
-    _writeFile(Path.join(directory, 'output.stderr'), output.stderr, () => {
+  _writeFile('output.stdout', output.stdout, () => {
+    _writeFile('output.stderr', output.stderr, () => {
       callback()
     })
   })

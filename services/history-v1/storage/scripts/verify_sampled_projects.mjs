@@ -5,16 +5,18 @@ import {
   verifyProjectsCreatedInDateRange,
   verifyRandomProjectSample,
   verifyProjectsUpdatedInDateRange,
-} from '../../backupVerifier/ProjectVerifier.mjs'
-import knex from '../lib/knex.js'
-import { client } from '../lib/mongodb.js'
+} from '../../backupVerifier/ProjectVerifier.ts'
+import knex from '../lib/knex.ts'
+import { client } from '../lib/mongodb.ts'
 import { setTimeout } from 'node:timers/promises'
 import logger from '@overleaf/logger'
-import { loadGlobalBlobs } from '../lib/blob_store/index.js'
-import { getDatesBeforeRPO } from '../../backupVerifier/utils.mjs'
+import { loadGlobalBlobs } from '../lib/blob_store/index.ts'
+import { getDatesBeforeRPO } from '../../backupVerifier/utils.ts'
 import { EventEmitter } from 'node:events'
 import redis from '../lib/redis.js'
 
+// FIXME: declare the bunyan instance in @overleaf/logger's types instead of suppressing the error
+// @ts-expect-error @overleaf/logger does not declare its bunyan instance
 logger.logger.level('fatal')
 
 const usageMessage = [
@@ -35,6 +37,7 @@ async function gracefulShutdown(code = process.exitCode) {
   process.exit(code)
 }
 
+/** @type {{ verifiable: number, unverifiable: number, ranges?: number }} */
 const STATS = {
   verifiable: 0,
   unverifiable: 0,
@@ -156,6 +159,8 @@ try {
 const { projectVerifier, verbose } = options
 
 if (verbose) {
+  // FIXME: declare the bunyan instance in @overleaf/logger's types instead of suppressing the error
+  // @ts-expect-error @overleaf/logger does not declare its bunyan instance
   logger.logger.level('debug')
 }
 

@@ -14,14 +14,14 @@
  */
 
 import commandLineArgs from 'command-line-args'
-import { backupPersistor, projectBlobsBucket } from '../lib/backupPersistor.mjs'
-import { makeProjectKey } from '../lib/blob_store/index.js'
+import { backupPersistor, projectBlobsBucket } from '../lib/backupPersistor.ts'
+import { makeProjectKey } from '../lib/blob_store/index.ts'
 import fs from 'node:fs'
-import assert from '../lib/assert.js'
-import { client } from '../lib/mongodb.js'
-import { verifyBlobs } from '../lib/backupVerifier.mjs'
+import assert from '../lib/assert.ts'
+import { client } from '../lib/mongodb.ts'
+import { verifyBlobs } from '../lib/backupVerifier.ts'
 import { setTimeout } from 'node:timers/promises'
-import { getHistoryId } from '../lib/backup_store/index.js'
+import { getHistoryId } from '../lib/backup_store/index.ts'
 
 const argsSchema = [
   {

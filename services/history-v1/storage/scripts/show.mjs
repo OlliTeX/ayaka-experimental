@@ -3,21 +3,21 @@ import {
   loadAtVersion,
   getChunkMetadataForVersion,
   getProjectChunksFromVersion,
-} from '../lib/chunk_store/index.js'
-import { client } from '../lib/mongodb.js'
-import knex from '../lib/knex.js'
-import redis from '../lib/redis.js'
+} from '../lib/chunk_store/index.ts'
+import { client } from '../lib/mongodb.ts'
+import knex from '../lib/knex.ts'
+import * as redis from '../lib/redis.ts'
 import {
   loadGlobalBlobs,
   BlobStore,
   makeProjectKey,
-} from '../lib/blob_store/index.js'
+} from '../lib/blob_store/index.ts'
 import { TextDecoder } from 'node:util'
 import {
   backupPersistor,
   chunksBucket,
   projectBlobsBucket,
-} from '../lib/backupPersistor.mjs'
+} from '../lib/backupPersistor.ts'
 import fs from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import os from 'node:os'

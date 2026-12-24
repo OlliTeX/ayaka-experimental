@@ -1,5 +1,5 @@
 // @ts-check
-import { startApp } from '../../../../../backup-verifier-app.mjs'
+import { startApp } from '../../../../../backup-verifier-app.ts'
 
 /** @type {import("http").Server} */
 let server

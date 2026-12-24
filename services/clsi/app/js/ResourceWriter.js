@@ -22,6 +22,7 @@ import logger from '@overleaf/logger'
 import settings from '@overleaf/settings'
 import ClsiMetrics from './Metrics.js'
 import { Minimatch } from 'minimatch'
+import Modules from './Modules.js'
 
 const { shouldSkipMetrics } = ClsiMetrics
 
@@ -215,7 +216,12 @@ export default ResourceWriter = {
 
         const jobs = []
         for (const { path } of outputFiles || []) {
-          const shouldDelete = ResourceWriter.isExtraneousFile(path)
+          let shouldDelete
+          try {
+            shouldDelete = ResourceWriter.isExtraneousFile(path)
+          } catch (err) {
+            return callback(err)
+          }
           if (shouldDelete) {
             jobs.push(callback =>
               ResourceWriter._deleteFileIfNotDirectory(
@@ -240,7 +246,7 @@ export default ResourceWriter = {
     let shouldDelete = true
     if (
       path.match(/^output\./) ||
-      path.match(/\.aux$/) ||
+      path.match(/\.(aux|idx|ind|bbl)$/) ||
       path.match(/^cache\//)
     ) {
       // knitr cache
@@ -255,7 +261,7 @@ export default ResourceWriter = {
       shouldDelete = false
     }
     if (
-      path.match(/\.(pygtex|pygstyle)$/) ||
+      path.match(/\.(pygtex|pygstyle|minted)$/) ||
       path.match(/(^|\/)_minted(-[^\/]+)?\//)
     ) {
       // minted files/directory
@@ -273,6 +279,9 @@ export default ResourceWriter = {
     if (shouldDelete && preciousFileMatcher.match(path)) {
       shouldDelete = false
     }
+    shouldDelete = Modules.applySync('shouldDeleteOutputFile', shouldDelete, {
+      path,
+    })
     if (
       path === 'output.tar.gz' ||
       path === 'output.synctex.gz' ||

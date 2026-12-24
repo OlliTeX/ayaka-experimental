@@ -12,17 +12,17 @@ import { insertBlob } from '../../../../storage/lib/blob_store/mongo.js'
 import {
   backupBlob,
   downloadBlobToDir,
-} from '../../../../storage/lib/backupBlob.mjs'
+} from '../../../../storage/lib/backupBlob.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import fsExtra from 'fs-extra'
-import { backedUpBlobs, projects } from '../../../../storage/lib/mongodb.js'
+import { backedUpBlobs, projects } from '../../../../storage/lib/mongodb.ts'
 import { Binary, ObjectId } from 'mongodb'
 import {
   backupPersistor,
   projectBlobsBucket,
-} from '../../../../storage/lib/backupPersistor.mjs'
+} from '../../../../storage/lib/backupPersistor.ts'
 import { WritableBuffer } from '@overleaf/stream-utils'
 import cleanup from './support/cleanup.js'
 import { ListObjectsV2Command } from '@aws-sdk/client-s3'

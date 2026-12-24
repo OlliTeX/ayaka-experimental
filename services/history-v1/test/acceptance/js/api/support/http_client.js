@@ -1,11 +1,9 @@
-'use strict'
-
-const nodeFetch = require('node-fetch')
-const {
+import nodeFetch from 'node-fetch'
+import {
   fetchJsonWithResponse,
   fetchStreamWithResponse,
   RequestFailedError,
-} = require('@overleaf/fetch-utils')
+} from '@overleaf/fetch-utils'
 
 /**
  * Create an HTTP client that mimics the swagger-client API
@@ -52,6 +50,7 @@ function createHttpClient(baseUrl, options = {}) {
         key !== 'since' &&
         key !== 'end_version' &&
         key !== 'return_snapshot' &&
+        key !== 'projectId' &&
         key !== 'snapshot' &&
         key !== 'changes'
       ) {
@@ -72,6 +71,9 @@ function createHttpClient(baseUrl, options = {}) {
     }
     if (params.return_snapshot) {
       query.append('return_snapshot', params.return_snapshot)
+    }
+    if (params.projectId !== undefined) {
+      query.append('projectId', params.projectId)
     }
     Object.keys(queryParams).forEach(key => {
       query.append(key, queryParams[key])
@@ -373,6 +375,18 @@ function createHttpClient(baseUrl, options = {}) {
             `/api/projects/:project_id/latest/persistedHistory`,
             params
           ),
+        getLatestVersion: params =>
+          makeRequest(
+            'GET',
+            `/api/projects/:project_id/latest/version`,
+            params
+          ),
+        getHeadVersion: params =>
+          makeRequest(
+            'GET',
+            `/api/projects/:project_id/latest/head-version`,
+            params
+          ),
         getHistory: params =>
           makeRequest(
             'GET',
@@ -407,6 +421,12 @@ function createHttpClient(baseUrl, options = {}) {
           ),
         getChanges: params =>
           makeRequest('GET', `/api/projects/:project_id/changes`, params),
+        getChangesInCurrentChunk: params =>
+          makeRequest(
+            'GET',
+            `/api/projects/:project_id/changes-current-chunk`,
+            params
+          ),
       },
       ProjectImport: {
         importSnapshot1: params =>
@@ -422,4 +442,4 @@ function createHttpClient(baseUrl, options = {}) {
   }
 }
 
-module.exports = createHttpClient
+export default createHttpClient

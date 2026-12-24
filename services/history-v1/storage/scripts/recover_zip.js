@@ -13,30 +13,33 @@
  * only 24h, to match the lifecycle rule on the zip bucket.
  */
 
-const fs = require('node:fs')
-const os = require('node:os')
-const path = require('node:path')
-const util = require('node:util')
-const { pipeline } = require('node:stream/promises')
+import fs from 'node:fs'
+import { EventEmitter } from 'node:events'
+
+import os from 'node:os'
+import path from 'node:path'
+import util from 'node:util'
+import { pipeline } from 'node:stream/promises'
 
 // Something is registering 11 listeners, over the limit
 // of 10, which generates a lot of warning noise.
-require('node:events').EventEmitter.defaultMaxListeners = 11
+EventEmitter.defaultMaxListeners = 11
 
-const config = require('config')
+import Settings from '@overleaf/settings'
+
 // We depend on this via object-persistor.
  
 const { Storage } = require('@google-cloud/storage')
 // zip-stream@7 uses ESM default export
-const ZipStream = require('zip-stream').default
+import ZipStream from 'zip-stream'
 
 function createStorage() {
   const opts = {}
-  if (config.has('persistor.gcs.endpoint.apiEndpoint')) {
-    opts.apiEndpoint = config.get('persistor.gcs.endpoint.apiEndpoint')
+  if (Settings.persistor.gcs.endpoint?.apiEndpoint) {
+    opts.apiEndpoint = Settings.persistor.gcs.endpoint.apiEndpoint
   }
-  if (config.has('persistor.gcs.endpoint.projectId')) {
-    opts.projectId = config.get('persistor.gcs.endpoint.projectId')
+  if (Settings.persistor.gcs.endpoint?.projectId) {
+    opts.projectId = Settings.persistor.gcs.endpoint.projectId
   }
   return new Storage(opts)
 }
@@ -65,7 +68,7 @@ if (HISTORY_IDS.length === 0) {
 }
 
 async function listDeletedChunks(historyId) {
-  const bucketName = config.get('chunkStore.bucket')
+  const bucketName = Settings.chunkStore.bucket
   const storage = createStorage()
   const [files] = await storage.bucket(bucketName).getFiles({
     prefix: projectKey.format(historyId),
@@ -131,7 +134,7 @@ class RecoveryBlobStore extends core.BlobStoreBase {
 
     if (VERBOSE) console.log('fetching blob', hash)
 
-    const bucketName = config.get('blobStore.projectBucket')
+    const bucketName = Settings.blobStore.projectBucket
     const storage = createStorage()
     const [files] = await storage.bucket(bucketName).getFiles({
       prefix: this.makeProjectBlobKey(hash),
@@ -152,7 +155,7 @@ class RecoveryBlobStore extends core.BlobStoreBase {
   }
 
   async fetchGlobalBlob(hash, destination) {
-    const bucketName = config.get('blobStore.globalBucket')
+    const bucketName = Settings.blobStore.globalBucket
     const storage = createStorage()
     const file = storage.bucket(bucketName).file(this.makeGlobalBlobKey(hash))
     await file.download({ destination })
@@ -166,9 +169,11 @@ class RecoveryBlobStore extends core.BlobStoreBase {
   }
 
   async fetchString(hash) {
-    const stream = await this.getStream(hash)
-    const buffer = await streams.readStreamToBuffer(stream)
-    return buffer.toString()
+    return (await this.fetchBytes(hash)).toString()
+  }
+
+  async fetchBytes(hash) {
+    return await streams.readStreamToBuffer(await this.getStream(hash))
   }
 
   async getStream(hash) {
@@ -196,7 +201,7 @@ class RecoveryBlobStore extends core.BlobStoreBase {
 }
 
 async function uploadZip(historyId, zipPathname) {
-  const bucketName = config.get('zipStore.bucket')
+  const bucketName = Settings.zipStore.bucket
   const deadline = 24 * 3600 * 1000 // lifecycle limit on the zips bucket
   const storage = createStorage()
   const destination = `${historyId}-recovered.zip`
@@ -205,9 +210,9 @@ async function uploadZip(historyId, zipPathname) {
     resumable: false,
   })
 
-  if (config.has('persistor.gcs.endpoint.apiEndpoint')) {
+  if (Settings.persistor.gcs.endpoint?.apiEndpoint) {
     // In emulator mode, signed URLs aren't available
-    const apiEndpoint = config.get('persistor.gcs.endpoint.apiEndpoint')
+    const apiEndpoint = Settings.persistor.gcs.endpoint.apiEndpoint
     return `${apiEndpoint}/storage/v1/b/${bucketName}/o/${encodeURIComponent(destination)}?alt=media`
   }
 

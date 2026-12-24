@@ -1,14 +1,14 @@
-const fsPromises = require('node:fs/promises')
-const { ObjectId } = require('mongodb')
-const BPromise = require('bluebird')
-const logger = require('@overleaf/logger')
-const Settings = require('@overleaf/settings')
-const rclient = require('@overleaf/redis-wrapper').createClient(
-  Settings.redis.documentupdater
-)
-const mongodb = require('../lib/mongodb')
-const { chunkStore } = require('..')
-const Events = require('node:events')
+import fsPromises from 'node:fs/promises'
+import { ObjectId } from 'mongodb'
+import BPromise from 'bluebird'
+import logger from '@overleaf/logger'
+import Settings from '@overleaf/settings'
+import redis from '@overleaf/redis-wrapper'
+import * as mongodb from '../lib/mongodb.ts'
+import { chunkStore } from '../index.ts'
+import Events from 'node:events'
+
+const rclient = redis.createClient(Settings.redis.documentupdater)
 
 // Silence warning.
 Events.setMaxListeners(20)

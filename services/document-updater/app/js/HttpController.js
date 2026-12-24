@@ -299,6 +299,18 @@ const appendToDocSchema = z.object({
   }),
 })
 
+/**
+ * Reports a write refused because it would take the doc past max_doc_length.
+ * The limit is this service's own, so the caller is told it rather than left to
+ * assume its configuration matches.
+ */
+function sendDocTooLarge(res) {
+  return res.status(422).json({
+    code: 'file_too_large',
+    limit: Settings.max_doc_length,
+  })
+}
+
 async function appendToDoc(req, res) {
   const { params, body } = parseReq(req, appendToDocSchema, {
     logOnly: true,
@@ -323,7 +335,7 @@ async function appendToDoc(req, res) {
   } catch (error) {
     if (error instanceof Errors.FileTooLargeError) {
       logger.warn('refusing to append to file, it would become too large')
-      return res.sendStatus(422)
+      return sendDocTooLarge(res)
     } else {
       throw error
     }
@@ -333,6 +345,265 @@ async function appendToDoc(req, res) {
   logger.debug(
     { projectId, docId, lines, source, userId },
     'appending to doc via http'
+  )
+  res.json(result)
+}
+
+const addBibtexEntriesSchema = z.object({
+  params: docParamsSchema,
+  body: z.object({
+    bibtex: z.string(),
+    source: z.string(),
+    user_id: zz.objectId(),
+    trackChanges: z.boolean().optional(),
+  }),
+})
+
+async function addBibtexEntries(req, res) {
+  const { params, body } = parseReq(req, addBibtexEntriesSchema, {
+    logOnly: true,
+  })
+  const { project_id: projectId, doc_id: docId } = params
+  const { bibtex, source, user_id: userId, trackChanges } = body
+  const timer = new Metrics.Timer('http.addBibtexEntries')
+
+  let result
+  try {
+    result = await DocumentManager.promises.addBibtexEntriesWithLock(
+      projectId,
+      docId,
+      bibtex,
+      source,
+      userId,
+      trackChanges
+    )
+  } catch (error) {
+    if (error instanceof Errors.FileTooLargeError) {
+      logger.warn(
+        { projectId, docId, source, userId },
+        'refusing to add bibtex entries, the doc would become too large'
+      )
+      return sendDocTooLarge(res)
+    } else {
+      throw error
+    }
+  }
+
+  timer.done()
+  logger.debug(
+    { projectId, docId, keys: result.keys, source, userId },
+    'added bibtex entries to doc via http'
+  )
+  res.json(result)
+}
+
+const editBibtexEntrySchema = z.object({
+  params: docParamsSchema,
+  body: z.object({
+    oldKey: z.string(),
+    bibtex: z.string(),
+    source: z.string(),
+    user_id: zz.objectId(),
+    trackChanges: z.boolean().optional(),
+  }),
+})
+
+async function editBibtexEntry(req, res) {
+  const { params, body } = parseReq(req, editBibtexEntrySchema)
+  const { project_id: projectId, doc_id: docId } = params
+  const { oldKey, bibtex, source, user_id: userId, trackChanges } = body
+  const timer = new Metrics.Timer('http.editBibtexEntry')
+  let result
+  try {
+    result = await DocumentManager.promises.editBibtexEntryWithLock(
+      projectId,
+      docId,
+      oldKey,
+      bibtex,
+      source,
+      userId,
+      trackChanges
+    )
+  } catch (error) {
+    if (error instanceof Errors.FileTooLargeError) {
+      logger.warn(
+        { projectId, docId, oldKey, source, userId },
+        'refusing to edit bibtex entry, the doc would become too large'
+      )
+      return sendDocTooLarge(res)
+    } else if (error instanceof Errors.DuplicateCitationKeyError) {
+      logger.warn(
+        { projectId, docId, oldKey, source, userId },
+        'refusing to edit bibtex entry, the new key already exists in the doc'
+      )
+      return res.status(422).json({ code: 'duplicate_citation_key' })
+    } else {
+      throw error
+    }
+  }
+
+  timer.done()
+  logger.debug(
+    { projectId, docId, keys: result.keys, source, userId },
+    'edited bibtex entry in doc via http'
+  )
+  res.json(result)
+}
+
+const deleteBibtexEntriesSchema = z.object({
+  params: docParamsSchema,
+  body: z.object({
+    keys: z.array(z.string()),
+    source: z.string(),
+    user_id: zz.objectId(),
+    trackChanges: z.boolean().optional(),
+  }),
+})
+
+async function deleteBibtexEntries(req, res) {
+  const { params, body } = parseReq(req, deleteBibtexEntriesSchema, {
+    logOnly: true,
+  })
+  const { project_id: projectId, doc_id: docId } = params
+  const { keys, source, user_id: userId, trackChanges } = body
+  const timer = new Metrics.Timer('http.deleteBibtexEntries')
+  let result
+  try {
+    result = await DocumentManager.promises.deleteBibtexEntriesWithLock(
+      projectId,
+      docId,
+      userId,
+      keys,
+      source,
+      trackChanges
+    )
+  } catch (error) {
+    if (error instanceof Errors.FileTooLargeError) {
+      logger.warn(
+        { projectId, docId, keys, source, userId },
+        'refusing to delete bibtex entries, the doc was too large'
+      )
+      return sendDocTooLarge(res)
+    } else {
+      throw error
+    }
+  }
+
+  timer.done()
+  logger.debug(
+    { projectId, docId, keys: result.keys, source, userId },
+    'deleted bibtex entries from doc via http'
+  )
+  res.json(result)
+}
+
+const replaceInDocSchema = z.object({
+  params: docParamsSchema,
+  body: z.strictObject({
+    edits: z
+      .array(
+        z.strictObject({
+          oldText: z.string().min(1),
+          newText: z.string(),
+          replaceAll: z.boolean().optional(),
+        })
+      )
+      .min(1),
+    source: z.string(),
+    user_id: zz.objectId(),
+    trackChanges: z.boolean().optional(),
+  }),
+})
+
+async function replaceInDoc(req, res) {
+  const { params, body } = parseReq(req, replaceInDocSchema)
+  const { project_id: projectId, doc_id: docId } = params
+  const { edits, source, user_id: userId, trackChanges } = body
+  const timer = new Metrics.Timer('http.replaceInDoc')
+
+  let result
+  try {
+    result = await DocumentManager.promises.replaceInDocWithLock(
+      projectId,
+      docId,
+      edits,
+      source,
+      userId,
+      trackChanges
+    )
+  } catch (error) {
+    if (error instanceof Errors.TextMatchError) {
+      return res
+        .status(422)
+        .json({ code: 'text_match', matches: error.matches, edit: error.edit })
+    } else if (error instanceof Errors.FileTooLargeError) {
+      logger.warn(
+        { projectId, docId, source, userId },
+        'refusing to replace text, the doc would become too large'
+      )
+      return sendDocTooLarge(res)
+    } else {
+      throw error
+    }
+  }
+
+  timer.done()
+  logger.debug(
+    { projectId, docId, replacements: result.replacements, source, userId },
+    'replaced text in doc via http'
+  )
+  res.json(result)
+}
+
+const setDocIfVersionSchema = z.object({
+  params: docParamsSchema,
+  body: z.strictObject({
+    lines: z.array(z.string()),
+    version: z.number().int().nonnegative(),
+    source: z.string(),
+    user_id: zz.objectId(),
+    trackChanges: z.boolean().optional(),
+  }),
+})
+
+async function setDocIfVersion(req, res) {
+  const { params, body } = parseReq(req, setDocIfVersionSchema)
+  const { project_id: projectId, doc_id: docId } = params
+  const { lines, version, source, user_id: userId, trackChanges } = body
+  const timer = new Metrics.Timer('http.setDocIfVersion')
+
+  let result
+  try {
+    result = await DocumentManager.promises.setDocIfVersionWithLock(
+      projectId,
+      docId,
+      lines,
+      version,
+      source,
+      userId,
+      trackChanges
+    )
+  } catch (error) {
+    if (error instanceof Errors.VersionMismatchError) {
+      return res.status(409).json({
+        code: 'version_mismatch',
+        version: error.currentVersion,
+      })
+    } else if (error instanceof Errors.FileTooLargeError) {
+      logger.warn(
+        { projectId, docId, source, userId },
+        'refusing to set doc, it would be too large'
+      )
+      return sendDocTooLarge(res)
+    } else {
+      throw error
+    }
+  }
+
+  timer.done()
+  logger.debug(
+    { projectId, docId, version: result.version, source, userId },
+    'set doc at version via http'
   )
   res.json(result)
 }
@@ -534,35 +805,6 @@ const commentWithUserSchema = z.object({
   }),
 })
 
-const addCommentSchema = z.object({
-  params: docParamsSchema,
-  body: z.strictObject({
-    thread_id: zz.objectId(),
-    user_id: zz.objectId(),
-    text: z.string().min(1),
-    offset: z.number().int().nonnegative(),
-    version: z.number().int().nonnegative().optional(),
-  }),
-})
-
-async function addComment(req, res) {
-  const { params, body } = parseReq(req, addCommentSchema)
-  const { project_id: projectId, doc_id: docId } = params
-  const { thread_id: threadId, user_id: userId, text, offset, version } = body
-  logger.debug({ projectId, docId, threadId }, 'adding comment via http')
-  await DocumentManager.promises.addCommentWithLock(
-    projectId,
-    docId,
-    threadId,
-    userId,
-    text,
-    offset,
-    version
-  )
-  logger.debug({ projectId, docId, threadId }, 'added comment via http')
-  res.sendStatus(204) // No Content
-}
-
 async function resolveComment(req, res) {
   const { params, body } = parseReq(req, commentWithUserSchema, {
     logOnly: true,
@@ -687,15 +929,14 @@ const updateProjectSchema = z.object({
     // `source` is polymorphic (see Utils.extractOriginOrSource): either a
     // plain descriptive string (e.g. 'editor' for live user edits) or the
     // richer Origin/RestoreOrigin/RestoreFileOrigin/RestoreProjectOrigin
-    // raw shape (see @overleaf/editor-core/lib/origin/) that
+    // raw shape (see editor-core/lib/origin/) that
     // RestoreManager.mjs sends when reverting a file/project from history --
     // it carries the version/timestamp of the restored version, which is
-    // needed to build a valid history Change origin downstream. web also
-    // sends an explicit `null` (not an omitted field) for system-initiated
-    // project-structure changes that aren't attributable to a specific
-    // editor action -- project creation (root/bib doc, template image),
-    // project duplication, and zip upload all call
-    // DocumentUpdaterHandler.updateProjectStructure with source=null.
+    // needed to build a valid history Change origin downstream. web leaves
+    // `source` out altogether for system-initiated project-structure changes
+    // that aren't attributable to a specific editor action -- project creation
+    // (root/bib doc, template image), project duplication, and zip upload all
+    // go through ProjectStructureNotifier without one.
     source: editorCoreSchemas.rawOrigin.or(z.string()).nullish(),
   }),
 })
@@ -890,6 +1131,11 @@ module.exports = {
   getProjectRanges: expressify(getProjectRanges),
   clearProjectState: expressify(clearProjectState),
   appendToDoc: expressify(appendToDoc),
+  addBibtexEntries: expressify(addBibtexEntries),
+  editBibtexEntry: expressify(editBibtexEntry),
+  deleteBibtexEntries: expressify(deleteBibtexEntries),
+  replaceInDoc: expressify(replaceInDoc),
+  setDocIfVersion: expressify(setDocIfVersion),
   setDoc: expressify(setDoc),
   flushDocIfLoaded: expressify(flushDocIfLoaded),
   deleteDoc: expressify(deleteDoc),
@@ -897,7 +1143,6 @@ module.exports = {
   deleteProject: expressify(deleteProject),
   deleteMultipleProjects: expressify(deleteMultipleProjects),
   acceptChanges: expressify(acceptChanges),
-  addComment: expressify(addComment),
   resolveComment: expressify(resolveComment),
   reopenComment: expressify(reopenComment),
   deleteComment: expressify(deleteComment),

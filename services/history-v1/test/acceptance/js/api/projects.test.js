@@ -1,15 +1,1360 @@
-'use strict'
+import { expect } from 'chai'
+import fs from 'node:fs'
+import { Readable } from 'node:stream'
+import { setTimeout } from 'node:timers/promises'
+import HTTPStatus from 'http-status'
+import fetch from 'node-fetch'
+import sinon from 'sinon'
+import cleanup from '../storage/support/cleanup.js'
+import * as fixtures from '../storage/support/fixtures.js'
+import * as testFiles from '../storage/support/test_files.js'
+import Settings from '@overleaf/settings'
+import {
+  zipStore,
+  BlobStore,
+  loadGlobalBlobs,
+  mongodb,
+  persistChanges,
+  persistor,
+  redisBuffer,
+  chunkStore,
+} from '../../../../storage/index.ts'
+import {
+  GLOBAL_BLOBS,
+  makeGlobalKey,
+  makeProjectKey,
+} from '../../../../storage/lib/blob_store/index.ts'
+import {
+  blobHashFromStream,
+  blobHashFromString,
+} from '@overleaf/editor-core/lib/blob_utils.js'
+import { expectHttpError } from './support/expect_response.js'
+import * as testServer from './support/test_server.js'
+import { createEmptyProject } from './support/test_projects.js'
 
-const { expect } = require('chai')
-const fs = require('node:fs')
-const { Readable } = require('node:stream')
-const HTTPStatus = require('http-status')
-const fetch = require('node-fetch')
-const sinon = require('sinon')
+import {
+  File,
+  Snapshot,
+  Change,
+  AddFileOperation,
+  EditFileOperation,
+  StringFileData,
+  TextOperation,
+  Operation,
+} from '@overleaf/editor-core'
 
-const cleanup = require('../storage/support/cleanup')
-const fixtures = require('../storage/support/fixtures')
-const testFiles = require('../storage/support/test_files')
+import * as testProjects from './support/test_projects.js'
+import { ObjectId } from 'mongodb'
+
+describe('project controller', function () {
+  beforeEach(cleanup.everything)
+  beforeEach(fixtures.create)
+
+  describe('initializeProject', function () {
+    it('can initialize a new project', async function () {
+      const projectId = await testProjects.createEmptyProject()
+      expect(projectId).to.be.a('string')
+    })
+  })
+
+  describe('POST /projects/:project_id/clone-latest', function () {
+    let sourceProjectId, targetProjectId
+
+    async function getTargetBlobHashes() {
+      const blobs = await new BlobStore(targetProjectId).getProjectBlobs()
+      return blobs.map(blob => blob.getHash())
+    }
+
+    beforeEach(async function () {
+      sourceProjectId = await testProjects.createEmptyProject()
+      targetProjectId = await testProjects.createEmptyProject(
+        new ObjectId().toString()
+      )
+    })
+
+    it('should clone the latest snapshot and return docEntries and fileEntries', async function () {
+      const blobStore = new BlobStore(sourceProjectId)
+      await blobStore.putFile(testFiles.path('graph.png'))
+
+      const binaryFile = File.fromHash(testFiles.GRAPH_PNG_HASH)
+      const textFile = new File(new StringFileData('hello world'))
+
+      const addTextOp = new AddFileOperation('main.tex', textFile)
+      const addBinaryOp = new AddFileOperation('image.png', binaryFile)
+      const change = new Change([addTextOp, addBinaryOp], new Date(), [])
+
+      const farFuture = new Date()
+      farFuture.setTime(farFuture.getTime() + 7 * 24 * 3600 * 1000)
+      const limits = {
+        minChangeTimestamp: farFuture,
+        maxChangeTimestamp: farFuture,
+        maxOperations: 0,
+        maxChanges: 0,
+      }
+
+      await persistChanges(sourceProjectId, [change], limits, 0)
+
+      const url = testServer.url(
+        `/api/projects/${sourceProjectId}/clone-latest`
+      )
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: testServer.basicAuthHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetProjectId }),
+      })
+
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      expect(body.docEntries).to.have.lengthOf(1)
+      expect(body.docEntries[0].name).to.equal('main.tex')
+      expect(body.docEntries[0].path).to.equal('/main.tex')
+      expect(body.docEntries[0].docLines).to.deep.equal(['hello world'])
+      expect(body.docEntries[0].ranges).to.be.undefined
+
+      const targetBlobStore = new BlobStore(targetProjectId)
+      const docBlob = await targetBlobStore.getBlob(body.docEntries[0].hash)
+      expect(docBlob).to.exist
+      expect(await targetBlobStore.getString(docBlob.getHash())).to.equal(
+        'hello world'
+      )
+
+      expect(body.fileEntries).to.have.lengthOf(1)
+      expect(body.fileEntries[0].file.name).to.equal('image.png')
+      expect(body.fileEntries[0].path).to.equal('/image.png')
+      expect(body.fileEntries[0].file.hash).to.equal(testFiles.GRAPH_PNG_HASH)
+      const targetBlob = await targetBlobStore.getBlob(testFiles.GRAPH_PNG_HASH)
+      expect(targetBlob).to.exist
+      expect(targetBlob.getByteLength()).to.equal(
+        testFiles.GRAPH_PNG_BYTE_LENGTH
+      )
+
+      const targetChunk = await chunkStore.loadLatest(targetProjectId)
+      expect(targetChunk.getEndVersion()).to.equal(1)
+      const targetSnapshot = targetChunk.getSnapshot()
+      targetSnapshot.applyAll(targetChunk.getChanges())
+      expect(targetSnapshot.getFile('main.tex')).to.exist
+      expect(targetSnapshot.getFile('image.png')).to.exist
+
+      // Only the two blobs referenced by the cloned snapshot should exist
+      // in the target project -- nothing else.
+      expect(await getTargetBlobHashes()).to.have.members([
+        body.docEntries[0].hash,
+        testFiles.GRAPH_PNG_HASH,
+      ])
+    })
+
+    it('does not re-store a file without ranges or pending edits', async function () {
+      const content = 'the quick brown fox'
+      const blobStore = new BlobStore(sourceProjectId)
+      const contentBlob = await blobStore.putString(content)
+
+      const file = File.fromHash(contentBlob.getHash())
+      const change = new Change(
+        [new AddFileOperation('main.tex', file)],
+        new Date(),
+        []
+      )
+
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const putStringSpy = sinon.spy(BlobStore.prototype, 'putString')
+      try {
+        const res = await fetch(
+          testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+          {
+            method: 'POST',
+            headers: {
+              Authorization: testServer.basicAuthHeader,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ targetProjectId }),
+          }
+        )
+        expect(res.status).to.equal(HTTPStatus.OK)
+        const body = await res.json()
+
+        expect(body.docEntries[0].docLines.join('\n')).to.equal(content)
+        expect(body.docEntries[0].hash).to.equal(contentBlob.getHash())
+        expect(await getTargetBlobHashes()).to.have.members([
+          contentBlob.getHash(),
+        ])
+
+        expect(putStringSpy.called).to.equal(false)
+      } finally {
+        putStringSpy.restore()
+      }
+    })
+
+    it('should attribute the cloned change to the given userId', async function () {
+      const textFile = new File(new StringFileData('hello world'))
+      const addOp = new AddFileOperation('main.tex', textFile)
+      const change = new Change([addOp], new Date(), [])
+      const farFuture = new Date()
+      farFuture.setTime(farFuture.getTime() + 7 * 24 * 3600 * 1000)
+      const limits = {
+        minChangeTimestamp: farFuture,
+        maxChangeTimestamp: farFuture,
+        maxOperations: 0,
+        maxChanges: 0,
+      }
+      await persistChanges(sourceProjectId, [change], limits, 0)
+
+      const userId = new ObjectId().toString()
+      const url = testServer.url(
+        `/api/projects/${sourceProjectId}/clone-latest`
+      )
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: testServer.basicAuthHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetProjectId, userId }),
+      })
+      expect(res.status).to.equal(HTTPStatus.OK)
+
+      const targetChunk = await chunkStore.loadLatest(targetProjectId)
+      const [clonedChange] = targetChunk.getChanges()
+      expect(clonedChange.getV2Authors()).to.deep.equal([userId])
+      expect(clonedChange.getOrigin()?.getKind()).to.equal(
+        'project-duplication'
+      )
+    })
+
+    it('should leave the change unattributed when no userId is given', async function () {
+      const textFile = new File(new StringFileData('hello world'))
+      const addOp = new AddFileOperation('main.tex', textFile)
+      const change = new Change([addOp], new Date(), [])
+      const farFuture = new Date()
+      farFuture.setTime(farFuture.getTime() + 7 * 24 * 3600 * 1000)
+      const limits = {
+        minChangeTimestamp: farFuture,
+        maxChangeTimestamp: farFuture,
+        maxOperations: 0,
+        maxChanges: 0,
+      }
+      await persistChanges(sourceProjectId, [change], limits, 0)
+
+      const url = testServer.url(
+        `/api/projects/${sourceProjectId}/clone-latest`
+      )
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: testServer.basicAuthHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetProjectId }),
+      })
+      expect(res.status).to.equal(HTTPStatus.OK)
+
+      const targetChunk = await chunkStore.loadLatest(targetProjectId)
+      const [clonedChange] = targetChunk.getChanges()
+      expect(clonedChange.getV2Authors()).to.deep.equal([])
+    })
+
+    it('clones an empty file whose blob was never stored', async function () {
+      const emptyFile = File.fromRaw({
+        hash: File.EMPTY_FILE_HASH,
+        stringLength: 0,
+      })
+      const change = new Change(
+        [new AddFileOperation('empty.tex', emptyFile)],
+        new Date(),
+        []
+      )
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+      expect(body.docEntries).to.have.lengthOf(1)
+      expect(body.docEntries[0].path).to.equal('/empty.tex')
+      expect(body.docEntries[0].docLines).to.deep.equal([''])
+    })
+
+    describe('with global blobs', function () {
+      const globalString = 'global blob for clone-latest'
+      const globalHash = blobHashFromString(globalString)
+      const demotedString = 'demoted global blob for clone-latest'
+      const demotedHash = blobHashFromString(demotedString)
+
+      beforeEach(async function () {
+        await mongodb.globalBlobs.insertMany([
+          {
+            _id: globalHash,
+            byteLength: globalString.length,
+            stringLength: globalString.length,
+          },
+          {
+            _id: demotedHash,
+            byteLength: demotedString.length,
+            stringLength: demotedString.length,
+            demoted: true,
+          },
+        ])
+        for (const [hash, content] of [
+          [globalHash, globalString],
+          [demotedHash, demotedString],
+        ]) {
+          await persistor.sendStream(
+            Settings.blobStore.globalBucket,
+            makeGlobalKey(hash),
+            Readable.from([content])
+          )
+        }
+        await loadGlobalBlobs()
+      })
+
+      afterEach(function () {
+        GLOBAL_BLOBS.delete(globalHash)
+        GLOBAL_BLOBS.delete(demotedHash)
+      })
+
+      it('copies demoted global blobs but not active ones', async function () {
+        // Demoted global blobs are stored per project when written.
+        await new BlobStore(sourceProjectId).putString(demotedString)
+        const change = new Change(
+          [
+            new AddFileOperation('global.tex', File.fromHash(globalHash)),
+            new AddFileOperation('demoted.tex', File.fromHash(demotedHash)),
+          ],
+          new Date(),
+          []
+        )
+        const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+        await persistChanges(
+          sourceProjectId,
+          [change],
+          {
+            minChangeTimestamp: farFuture,
+            maxChangeTimestamp: farFuture,
+            maxOperations: 0,
+            maxChanges: 0,
+          },
+          0
+        )
+
+        const res = await fetch(
+          testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+          {
+            method: 'POST',
+            headers: {
+              Authorization: testServer.basicAuthHeader,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ targetProjectId }),
+          }
+        )
+        expect(res.status).to.equal(HTTPStatus.OK)
+        const body = await res.json()
+        expect(
+          Object.fromEntries(
+            body.docEntries.map(entry => [entry.path, entry.docLines])
+          )
+        ).to.deep.equal({
+          '/global.tex': [globalString],
+          '/demoted.tex': [demotedString],
+        })
+        expect(await getTargetBlobHashes()).to.have.members([demotedHash])
+      })
+    })
+
+    describe('with a rootDocPathname', function () {
+      async function cloneWithRootDoc(files, rootDocPathname) {
+        const change = new Change(
+          Object.entries(files).map(
+            ([pathname, file]) => new AddFileOperation(pathname, file)
+          ),
+          new Date(),
+          []
+        )
+        const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+        await persistChanges(
+          sourceProjectId,
+          [change],
+          {
+            minChangeTimestamp: farFuture,
+            maxChangeTimestamp: farFuture,
+            maxOperations: 0,
+            maxChanges: 0,
+          },
+          0
+        )
+        const res = await fetch(
+          testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+          {
+            method: 'POST',
+            headers: {
+              Authorization: testServer.basicAuthHeader,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ targetProjectId, rootDocPathname }),
+          }
+        )
+        expect(res.status).to.equal(HTTPStatus.OK)
+        const targetChunk = await chunkStore.loadLatest(targetProjectId)
+        const targetSnapshot = targetChunk.getSnapshot()
+        targetSnapshot.applyAll(targetChunk.getChanges())
+        return targetSnapshot
+      }
+
+      it('flags it as the root doc when history records none', async function () {
+        const targetSnapshot = await cloneWithRootDoc(
+          {
+            'main.tex': File.fromString('\\documentclass{article}'),
+            'chapter.tex': File.fromString('chapter'),
+          },
+          'chapter.tex'
+        )
+        expect(
+          targetSnapshot.getFile('chapter.tex').getMetadata()
+        ).to.deep.equal({ main: true })
+        expect(targetSnapshot.getFile('main.tex').getMetadata()).to.deep.equal(
+          {}
+        )
+      })
+
+      it('keeps the root doc history already records', async function () {
+        const targetSnapshot = await cloneWithRootDoc(
+          {
+            'main.tex': File.fromString('\\documentclass{article}', {
+              main: true,
+            }),
+            'chapter.tex': File.fromString('chapter'),
+          },
+          'chapter.tex'
+        )
+        expect(targetSnapshot.getFile('main.tex').getMetadata()).to.deep.equal({
+          main: true,
+        })
+        expect(
+          targetSnapshot.getFile('chapter.tex').getMetadata()
+        ).to.deep.equal({})
+      })
+
+      it('does not flag a file that is not a doc', async function () {
+        const blobStore = new BlobStore(sourceProjectId)
+        await blobStore.putFile(testFiles.path('graph.png'))
+        const targetSnapshot = await cloneWithRootDoc(
+          { 'image.png': File.fromHash(testFiles.GRAPH_PNG_HASH) },
+          'image.png'
+        )
+        expect(targetSnapshot.getPathnameWithDocFlag('main')).to.be.undefined
+      })
+    })
+
+    it('should merge pending edits from redis before cloning', async function () {
+      const textFile = new File(new StringFileData('initial text'))
+      const addOp = new AddFileOperation('main.tex', textFile)
+
+      const blobStore = new BlobStore(sourceProjectId)
+      const rangedContentBlob = await blobStore.putString('ranged text')
+      const rangesContent = JSON.stringify({
+        comments: [
+          {
+            id: 'thread-1',
+            ranges: [{ pos: 7, length: 4 }], // "text"
+            resolved: false,
+          },
+        ],
+        trackedChanges: [
+          {
+            range: { pos: 0, length: 7 }, // "ranged "
+            tracking: {
+              type: 'delete',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      })
+      const rangesBlob = await blobStore.putString(rangesContent)
+      const rangedFile = File.fromHash(
+        rangedContentBlob.getHash(),
+        rangesBlob.getHash()
+      )
+      const addRangedOp = new AddFileOperation('ranged.tex', rangedFile)
+
+      const change = new Change([addOp, addRangedOp], new Date(), [])
+      const farFuture = new Date()
+      farFuture.setTime(farFuture.getTime() + 7 * 24 * 3600 * 1000)
+      const limits = {
+        minChangeTimestamp: farFuture,
+        maxChangeTimestamp: farFuture,
+        maxOperations: 0,
+        maxChanges: 0,
+      }
+      await persistChanges(sourceProjectId, [change], limits, 0)
+
+      const headChunk = await chunkStore.loadLatest(sourceProjectId, {
+        persistedOnly: true,
+      })
+      const headSnapshot = headChunk.getSnapshot()
+      headSnapshot.applyAll(headChunk.getChanges())
+      expect(headSnapshot.getFile('ranged.tex').getRangesHash()).to.equal(
+        rangesBlob.getHash()
+      )
+
+      const editOp = new TextOperation().retain(12).insert(' appended')
+      const rangedEditOp = new TextOperation().retain(11).insert(' appended')
+      const pendingChange = new Change(
+        [
+          new EditFileOperation('main.tex', editOp),
+          new EditFileOperation('ranged.tex', rangedEditOp),
+        ],
+        new Date(),
+        []
+      )
+      await redisBuffer.queueChanges(sourceProjectId, headSnapshot, 1, [
+        pendingChange,
+      ])
+
+      const url = testServer.url(
+        `/api/projects/${sourceProjectId}/clone-latest`
+      )
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: testServer.basicAuthHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetProjectId }),
+      })
+
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      const mainEntry = body.docEntries.find(
+        entry => entry.path === '/main.tex'
+      )
+      const rangedEntry = body.docEntries.find(
+        entry => entry.path === '/ranged.tex'
+      )
+      expect(mainEntry.docLines).to.deep.equal(['initial text appended'])
+      expect(mainEntry.ranges).to.be.undefined
+      // The pending edit applies to the raw content; the tracked deletion of
+      // "ranged " is filtered out afterwards.
+      expect(rangedEntry.docLines).to.deep.equal(['text appended'])
+      expect(rangedEntry.ranges).to.be.undefined
+
+      expect(mainEntry.hash).to.equal(
+        blobHashFromString('initial text appended')
+      )
+      expect(rangedEntry.hash).to.equal(blobHashFromString('text appended'))
+
+      const targetChunk = await chunkStore.loadLatest(targetProjectId)
+      const targetSnapshot = targetChunk.getSnapshot()
+      targetSnapshot.applyAll(targetChunk.getChanges())
+      expect(targetSnapshot.getFile('ranged.tex').getRangesHash()).to.be
+        .undefined
+
+      // Only the final (post-edit) content blobs should be present -- no
+      // stale pre-edit content blob and no ranges blob.
+      expect(await getTargetBlobHashes()).to.have.members([
+        mainEntry.hash,
+        rangedEntry.hash,
+      ])
+    })
+
+    it('should return 404 if the source project does not exist', async function () {
+      const fakeId = new ObjectId().toString()
+      const url = testServer.url(`/api/projects/${fakeId}/clone-latest`)
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: testServer.basicAuthHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetProjectId }),
+      })
+
+      expect(res.status).to.equal(HTTPStatus.NOT_FOUND)
+      const body = await res.json()
+      expect(body).to.deep.equal({ message: 'Not Found' })
+    })
+
+    it('preserves tracked changes and comments in docEntries[].ranges', async function () {
+      // Content: "the quick brown fox" — 19 chars
+      const content = 'the quick brown fox'
+      const blobStore = new BlobStore(sourceProjectId)
+      const contentBlob = await blobStore.putString(content)
+
+      // A tracked insert on "quick" and a comment on "brown"
+      const rangesContent = JSON.stringify({
+        comments: [
+          {
+            id: 'thread-1',
+            ranges: [{ pos: 10, length: 5 }], // "brown"
+            resolved: false,
+          },
+        ],
+        trackedChanges: [
+          {
+            range: { pos: 4, length: 5 }, // "quick"
+            tracking: {
+              type: 'insert',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      })
+      const rangesHash = blobHashFromString(rangesContent)
+      await blobStore.putString(rangesContent)
+
+      const file = File.fromHash(contentBlob.getHash(), rangesHash)
+      const change = new Change(
+        [new AddFileOperation('main.tex', file)],
+        new Date(),
+        []
+      )
+
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId, cloneRanges: true }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      expect(body.docEntries[0].ranges.changes).to.have.lengthOf(1)
+      expect(body.docEntries[0].ranges.changes[0]).to.deep.include({
+        op: { p: 4, i: 'quick' },
+      })
+      expect(body.docEntries[0].ranges.changes[0].metadata).to.deep.equal({
+        ts: '2024-01-01T00:00:00.000Z',
+        user_id: 'user-1',
+      })
+
+      expect(body.docEntries[0].ranges.comments).to.have.lengthOf(1)
+      expect(body.docEntries[0].ranges.comments[0].op).to.deep.include({
+        p: 10,
+        c: 'brown',
+        t: 'thread-1',
+        resolved: false,
+      })
+
+      // Sanity: ranges blob got copied too
+      const targetBlob = await new BlobStore(targetProjectId).getBlob(
+        rangesHash
+      )
+      expect(targetBlob).to.exist
+
+      // Only the content and ranges blobs should be present -- nothing else.
+      expect(await getTargetBlobHashes()).to.have.members([
+        contentBlob.getHash(),
+        rangesHash,
+      ])
+    })
+
+    it('omits ranges when cloneRanges is not set', async function () {
+      const content = 'the quick brown fox'
+      const blobStore = new BlobStore(sourceProjectId)
+      const contentBlob = await blobStore.putString(content)
+
+      const rangesContent = JSON.stringify({
+        comments: [],
+        trackedChanges: [
+          {
+            range: { pos: 4, length: 5 },
+            tracking: {
+              type: 'insert',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      })
+      const rangesHash = blobHashFromString(rangesContent)
+      await blobStore.putString(rangesContent)
+
+      const file = File.fromHash(contentBlob.getHash(), rangesHash)
+      const change = new Change(
+        [new AddFileOperation('main.tex', file)],
+        new Date(),
+        []
+      )
+
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      expect(body.docEntries[0].ranges).to.be.undefined
+
+      // No ranges blob is needed
+      expect(await getTargetBlobHashes()).to.have.members([
+        contentBlob.getHash(),
+      ])
+    })
+
+    it('re-stores a ranged file without copying its blobs when cloneRanges is not set', async function () {
+      const content = 'the quick brown fox'
+      const blobStore = new BlobStore(sourceProjectId)
+      const contentBlob = await blobStore.putString(content)
+
+      const rangesContent = JSON.stringify({
+        comments: [
+          { id: 'thread-1', ranges: [{ pos: 10, length: 5 }], resolved: false },
+        ],
+        trackedChanges: [
+          {
+            range: { pos: 4, length: 5 },
+            tracking: {
+              type: 'insert',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      })
+      const rangesHash = blobHashFromString(rangesContent)
+      await blobStore.putString(rangesContent)
+
+      const file = File.fromHash(contentBlob.getHash(), rangesHash)
+      const change = new Change(
+        [new AddFileOperation('main.tex', file)],
+        new Date(),
+        []
+      )
+
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const putStringSpy = sinon.spy(BlobStore.prototype, 'putString')
+      const copyBlobSpy = sinon.spy(BlobStore.prototype, 'copyBlob')
+      try {
+        const res = await fetch(
+          testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+          {
+            method: 'POST',
+            headers: {
+              Authorization: testServer.basicAuthHeader,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ targetProjectId }),
+          }
+        )
+        expect(res.status).to.equal(HTTPStatus.OK)
+        const body = await res.json()
+
+        expect(body.docEntries[0].docLines.join('\n')).to.equal(content)
+        expect(body.docEntries[0].hash).to.equal(contentBlob.getHash())
+
+        expect(putStringSpy.called).to.equal(true)
+        expect(putStringSpy.callCount).to.equal(1)
+        expect(
+          putStringSpy.getCalls().every(call => call.args[0] === content)
+        ).to.equal(true)
+        expect(
+          putStringSpy
+            .getCalls()
+            .every(call => call.thisValue.projectId === targetProjectId)
+        ).to.equal(true)
+
+        const copiedHashes = copyBlobSpy
+          .getCalls()
+          .map(call => call.args[0].getHash())
+        expect(copiedHashes).to.not.include(contentBlob.getHash())
+        expect(copiedHashes).to.not.include(rangesHash)
+
+        const targetHashes = await getTargetBlobHashes()
+        expect(targetHashes).to.have.lengthOf(1)
+        expect(targetHashes).to.have.members([contentBlob.getHash()])
+      } finally {
+        putStringSpy.restore()
+        copyBlobSpy.restore()
+      }
+    })
+
+    it('uploads content shared by several edited files only once', async function () {
+      const placeholder = 'placeholder figure'
+      const placeholderBlob = await new BlobStore(sourceProjectId).putString(
+        placeholder
+      )
+      const pathnames = ['figure1.tikz', 'figure2.tikz', 'figure3.tikz']
+      const addChange = new Change(
+        pathnames.map(
+          pathname =>
+            new AddFileOperation(
+              pathname,
+              File.createLazyFromBlobs(placeholderBlob)
+            )
+        ),
+        new Date(),
+        []
+      )
+      const editChange = new Change(
+        pathnames.map(
+          pathname =>
+            new EditFileOperation(
+              pathname,
+              new TextOperation().insert('% ').retain(placeholder.length)
+            )
+        ),
+        new Date(),
+        []
+      )
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [addChange, editChange],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+      const editedHash = blobHashFromString(`% ${placeholder}`)
+
+      // minio won't give us an error on a duplicate upload (but GCS does) so we need to look at the stub calls instead.
+      const sendStreamStub = sinon
+        .stub(persistor, 'sendStream')
+        .callsFake(async (...args) => {
+          await setTimeout(100)
+          return await sendStreamStub.wrappedMethod.apply(persistor, args)
+        })
+      try {
+        const res = await fetch(
+          testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+          {
+            method: 'POST',
+            headers: {
+              Authorization: testServer.basicAuthHeader,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ targetProjectId }),
+          }
+        )
+        expect(res.status).to.equal(HTTPStatus.OK)
+        const body = await res.json()
+        expect(body.docEntries.map(doc => doc.hash)).to.deep.equal(
+          pathnames.map(() => editedHash)
+        )
+
+        const editedKey = makeProjectKey(targetProjectId, editedHash)
+        const uploadedKeys = sendStreamStub.getCalls().map(call => call.args[1])
+        expect(uploadedKeys.filter(key => key === editedKey)).to.deep.equal([
+          editedKey,
+        ])
+        expect(await getTargetBlobHashes()).to.deep.equal([editedHash])
+      } finally {
+        sendStreamStub.restore()
+      }
+    })
+
+    it('persists the cloned file as a hash reference, not inline StringFileData, when cloneRanges is not set', async function () {
+      const content = 'the quick brown fox'
+      const modifiedContent = 'the quick fox'
+      const blobStore = new BlobStore(sourceProjectId)
+      const contentBlob = await blobStore.putString(content)
+
+      const rangesContent = JSON.stringify({
+        comments: [
+          { id: 'thread-1', ranges: [{ pos: 0, length: 3 }], resolved: false },
+        ],
+        trackedChanges: [
+          {
+            range: { pos: 4, length: 5 },
+            tracking: {
+              type: 'insert',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+          {
+            range: { pos: 10, length: 6 }, // "brown "
+            tracking: {
+              type: 'delete',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      })
+      const rangesHash = blobHashFromString(rangesContent)
+      await blobStore.putString(rangesContent)
+
+      const file = File.fromHash(contentBlob.getHash(), rangesHash)
+      const change = new Change(
+        [new AddFileOperation('main.tex', file)],
+        new Date(),
+        []
+      )
+
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+
+      // Read from the chunk store to avoid http lying to us.
+      const targetChunk = await chunkStore.loadLatest(targetProjectId)
+      const [clonedChange] = targetChunk.getChanges()
+      const [addFileOp] = clonedChange.getOperations()
+      const persistedFile = addFileOp.getFile()
+
+      expect(persistedFile.data).to.not.be.an.instanceof(StringFileData)
+      expect(persistedFile.getHash()).to.equal(
+        blobHashFromString(modifiedContent)
+      )
+    })
+
+    it('still filters a tracked deletion out of docLines when cloneRanges is not set', async function () {
+      const content = 'the quick brown fox'
+      const blobStore = new BlobStore(sourceProjectId)
+      const contentBlob = await blobStore.putString(content)
+
+      // A tracked deletion covering "brown " (positions 10-16)
+      const rangesContent = JSON.stringify({
+        comments: [],
+        trackedChanges: [
+          {
+            range: { pos: 10, length: 6 }, // "brown "
+            tracking: {
+              type: 'delete',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      })
+      const rangesHash = blobHashFromString(rangesContent)
+      await blobStore.putString(rangesContent)
+
+      const file = File.fromHash(contentBlob.getHash(), rangesHash)
+      const change = new Change(
+        [new AddFileOperation('main.tex', file)],
+        new Date(),
+        []
+      )
+
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      // The tracked deletion must still be filtered out of the response
+      expect(body.docEntries[0].docLines.join('\n')).to.equal('the quick fox')
+      expect(body.docEntries[0].ranges).to.be.undefined
+    })
+
+    it('applies a tracked deletion to the content it persists into the target history when cloneRanges is not set', async function () {
+      const content = 'the quick brown fox'
+      const blobStore = new BlobStore(sourceProjectId)
+      const contentBlob = await blobStore.putString(content)
+
+      // A tracked deletion covering "brown " (positions 10-16)
+      const rangesContent = JSON.stringify({
+        comments: [],
+        trackedChanges: [
+          {
+            range: { pos: 10, length: 6 }, // "brown "
+            tracking: {
+              type: 'delete',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      })
+      const rangesHash = blobHashFromString(rangesContent)
+      await blobStore.putString(rangesContent)
+
+      const file = File.fromHash(contentBlob.getHash(), rangesHash)
+      const change = new Change(
+        [new AddFileOperation('main.tex', file)],
+        new Date(),
+        []
+      )
+
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      // The API response is correct: the deletion is filtered out.
+      expect(body.docEntries[0].docLines.join('\n')).to.equal('the quick fox')
+
+      // Actual persisted content should match the API response.
+      const targetChunk = await chunkStore.loadLatest(targetProjectId)
+      const targetSnapshot = targetChunk.getSnapshot()
+      targetSnapshot.applyAll(targetChunk.getChanges())
+      const targetFile = targetSnapshot.getFile('main.tex')
+      await targetFile.load('eager', new BlobStore(targetProjectId))
+
+      expect(targetFile.getContent()).to.equal('the quick fox')
+    })
+
+    it('does not fail the clone when a non-editable file has a stray rangesHash', async function () {
+      const blobStore = new BlobStore(sourceProjectId)
+      await blobStore.putFile(testFiles.path('graph.png'))
+
+      const rangesContent = JSON.stringify({ comments: [], trackedChanges: [] })
+      const rangesHash = blobHashFromString(rangesContent)
+      await blobStore.putString(rangesContent)
+
+      const file = File.fromHash(testFiles.GRAPH_PNG_HASH, rangesHash)
+      const change = new Change(
+        [new AddFileOperation('graph.png', file)],
+        new Date(),
+        []
+      )
+
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      expect(body.fileEntries).to.have.lengthOf(1)
+      expect(body.fileEntries[0].file.hash).to.equal(testFiles.GRAPH_PNG_HASH)
+
+      // The stray ranges blob should not have been copied into the target.
+      expect(await getTargetBlobHashes()).to.have.members([
+        testFiles.GRAPH_PNG_HASH,
+      ])
+    })
+
+    it('sends raw metadata for non-editable files', async function () {
+      const blobStore = new BlobStore(sourceProjectId)
+      await blobStore.putFile(testFiles.path('graph.png'))
+
+      // A linked file (has a `provider`).
+      const linkedFileData = {
+        provider: 'url',
+        url: 'https://example.com/graph.png',
+        importedAt: '2024-06-01T00:00:00.000Z',
+      }
+      const linkedFile = File.fromHash(
+        testFiles.GRAPH_PNG_HASH,
+        undefined,
+        linkedFileData
+      )
+      // no `provider` -> this is not a linked file.
+      const importedMetadata = { importedAt: '2024-05-01T00:00:00.000Z' }
+      const importedFile = File.fromHash(
+        testFiles.GRAPH_PNG_HASH,
+        undefined,
+        importedMetadata
+      )
+      // No metadata at all.
+      const plainFile = File.fromHash(testFiles.GRAPH_PNG_HASH)
+
+      const change = new Change(
+        [
+          new AddFileOperation('linked.png', linkedFile),
+          new AddFileOperation('imported.png', importedFile),
+          new AddFileOperation('plain.png', plainFile),
+        ],
+        new Date(),
+        []
+      )
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      expect(body.fileEntries).to.have.lengthOf(3)
+      const linkedEntry = body.fileEntries.find(
+        entry => entry.path === '/linked.png'
+      )
+      const importedEntry = body.fileEntries.find(
+        entry => entry.path === '/imported.png'
+      )
+      const plainEntry = body.fileEntries.find(
+        entry => entry.path === '/plain.png'
+      )
+      expect(linkedEntry.file.metadata).to.deep.equal(linkedFileData)
+      expect(importedEntry.file.metadata).to.deep.equal(importedMetadata)
+      // A file with no metadata at all should not have the field set.
+      expect(plainEntry.file).to.not.have.property('metadata')
+
+      expect(await getTargetBlobHashes()).to.have.members([
+        testFiles.GRAPH_PNG_HASH,
+      ])
+    })
+
+    it('classifies a linked file as a file even when its content would otherwise be an editable doc', async function () {
+      const linkedFileData = {
+        provider: 'url',
+        url: 'https://example.com/main.tex',
+        importedAt: '2024-06-01T00:00:00.000Z',
+      }
+      const file = File.fromString('\\documentclass{article}', linkedFileData)
+      const change = new Change(
+        [new AddFileOperation('main.tex', file)],
+        new Date(),
+        []
+      )
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      expect(body.docEntries).to.have.lengthOf(0)
+      expect(body.fileEntries).to.have.lengthOf(1)
+      expect(body.fileEntries[0].file.metadata).to.deep.equal(linkedFileData)
+    })
+
+    it('classifies a non-text-extension file as a file regardless of content', async function () {
+      const file = File.fromString('<svg>diagram</svg>')
+      const change = new Change(
+        [new AddFileOperation('diagram.svg', file)],
+        new Date(),
+        []
+      )
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      expect(body.docEntries).to.have.lengthOf(0)
+      expect(body.fileEntries).to.have.lengthOf(1)
+      expect(body.fileEntries[0].file.name).to.equal('diagram.svg')
+    })
 
 const {
   zipStore,
@@ -22,30 +1367,350 @@ const {
   blobHashFromString,
 } = require('@overleaf/editor-core/lib/blob_utils')
 
-const { expectHttpError } = require('./support/expect_response')
-const testServer = require('./support/test_server')
-const { createEmptyProject } = require('./support/test_projects')
+    it('does not copy stale content/ranges blobs when a ranged file is edited', async function () {
+      const initialContent = 'the quick brown fox'
+      const blobStore = new BlobStore(sourceProjectId)
+      const initialContentBlob = await blobStore.putString(initialContent)
 
-const {
-  File,
-  Snapshot,
-  Change,
-  AddFileOperation,
-  EditFileOperation,
-  TextOperation,
-  Operation,
-} = require('@overleaf/editor-core')
-const testProjects = require('./support/test_projects')
-const { ObjectId } = require('mongodb')
+      const initialRangesContent = JSON.stringify({
+        comments: [],
+        trackedChanges: [
+          {
+            range: { pos: 4, length: 5 }, // "quick"
+            tracking: {
+              type: 'insert',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      })
+      const initialRangesBlob = await blobStore.putString(initialRangesContent)
 
-describe('project controller', function () {
-  beforeEach(cleanup.everything)
-  beforeEach(fixtures.create)
+      // Use a lazy (already-hydrated) file so that the add and edit
+      // operations below can be applied within the same persistChanges call.
+      const file = File.createLazyFromBlobs(
+        initialContentBlob,
+        initialRangesBlob
+      )
+      const addChange = new Change(
+        [new AddFileOperation('main.tex', file)],
+        new Date(),
+        []
+      )
 
-  describe('initializeProject', function () {
-    it('can initialize a new project', async function () {
-      const projectId = await testProjects.createEmptyProject()
-      expect(projectId).to.be.a('string')
+      // Insert at the very start, shifting the tracked change and producing
+      // new content/ranges that differ from the initial blobs above.
+      // ("the quick brown fox" is 19 characters long.)
+      const editOp = new TextOperation().insert('XX').retain(19)
+      const editChange = new Change(
+        [new EditFileOperation('main.tex', editOp)],
+        new Date(),
+        []
+      )
+
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [addChange, editChange],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId, cloneRanges: true }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      expect(body.docEntries[0].docLines.join('\n')).to.equal(
+        'XXthe quick brown fox'
+      )
+      expect(body.docEntries[0].ranges.changes).to.have.lengthOf(1)
+      expect(body.docEntries[0].ranges.changes[0]).to.deep.include({
+        op: { p: 6, i: 'quick' },
+      })
+
+      const finalContentHash = blobHashFromString('XXthe quick brown fox')
+      expect(body.docEntries[0].hash).to.equal(finalContentHash)
+
+      const targetChunk = await chunkStore.loadLatest(targetProjectId)
+      const targetSnapshot = targetChunk.getSnapshot()
+      targetSnapshot.applyAll(targetChunk.getChanges())
+      const finalRangesHash = targetSnapshot.getFile('main.tex').getRangesHash()
+
+      // Exactly the final (post-edit) content and ranges blobs should be
+      // present -- in particular, not the stale pre-edit blobs.
+      expect(await getTargetBlobHashes()).to.have.members([
+        finalContentHash,
+        finalRangesHash,
+      ])
+    })
+
+    it('does not copy stale content/ranges blobs when a ranged file is edited (cloneRanges: false)', async function () {
+      const initialContent = 'the quick brown fox'
+      const blobStore = new BlobStore(sourceProjectId)
+      const initialContentBlob = await blobStore.putString(initialContent)
+
+      const initialRangesContent = JSON.stringify({
+        comments: [],
+        trackedChanges: [
+          {
+            range: { pos: 4, length: 5 }, // "quick"
+            tracking: {
+              type: 'insert',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      })
+      const initialRangesBlob = await blobStore.putString(initialRangesContent)
+
+      // Use a lazy (already-hydrated) file so that the add and edit
+      // operations below can be applied within the same persistChanges call.
+      const file = File.createLazyFromBlobs(
+        initialContentBlob,
+        initialRangesBlob
+      )
+      const addChange = new Change(
+        [new AddFileOperation('main.tex', file)],
+        new Date(),
+        []
+      )
+
+      // Insert at the very start, shifting the tracked change and producing
+      // new content/ranges that differ from the initial blobs above.
+      // ("the quick brown fox" is 19 characters long.)
+      const editOp = new TextOperation().insert('XX').retain(19)
+      const editChange = new Change(
+        [new EditFileOperation('main.tex', editOp)],
+        new Date(),
+        []
+      )
+
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [addChange, editChange],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          // cloneRanges omitted/false: ranges must not appear in the
+          // response, and the target project's own history has no ranges
+          // blob for this file either.
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      expect(body.docEntries[0].docLines.join('\n')).to.equal(
+        'XXthe quick brown fox'
+      )
+      expect(body.docEntries[0].ranges).to.be.undefined
+
+      const finalContentHash = blobHashFromString('XXthe quick brown fox')
+      expect(body.docEntries[0].hash).to.equal(finalContentHash)
+
+      const targetChunk = await chunkStore.loadLatest(targetProjectId)
+      const targetSnapshot = targetChunk.getSnapshot()
+      targetSnapshot.applyAll(targetChunk.getChanges())
+
+      // The target's own history has no ranges blob for this file at all --
+      // cloneRanges was false, so the edit was replayed against no ranges,
+      // and there's nothing to reference.
+      expect(targetSnapshot.getFile('main.tex').getRangesHash()).to.be.undefined
+
+      // Exactly the final (post-edit) content blob should be present --
+      // in particular, not the stale pre-edit content/ranges blobs, and no
+      // ranges blob at all.
+      expect(await getTargetBlobHashes()).to.have.members([finalContentHash])
+    })
+
+    it('preserves nested folder paths and basenames', async function () {
+      const blobStore = new BlobStore(sourceProjectId)
+      await blobStore.putFile(testFiles.path('graph.png'))
+
+      const docFile = new File(new StringFileData('chapter content'))
+      const binaryFile = File.fromHash(testFiles.GRAPH_PNG_HASH)
+
+      const change = new Change(
+        [
+          new AddFileOperation('subdir/chapter.tex', docFile),
+          new AddFileOperation('assets/img/diagram.png', binaryFile),
+        ],
+        new Date(),
+        []
+      )
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      await persistChanges(
+        sourceProjectId,
+        [change],
+        {
+          minChangeTimestamp: farFuture,
+          maxChangeTimestamp: farFuture,
+          maxOperations: 0,
+          maxChanges: 0,
+        },
+        0
+      )
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      expect(body.docEntries[0].path).to.equal('/subdir/chapter.tex')
+      expect(body.docEntries[0].name).to.equal('chapter.tex')
+
+      expect(body.fileEntries[0].path).to.equal('/assets/img/diagram.png')
+      expect(body.fileEntries[0].file.name).to.equal('diagram.png')
+
+      expect(await getTargetBlobHashes()).to.have.members([
+        body.docEntries[0].hash,
+        testFiles.GRAPH_PNG_HASH,
+      ])
+    })
+
+    it('correctly clones a project whose history spans multiple chunks', async function () {
+      const farFuture = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+      const limits = {
+        minChangeTimestamp: farFuture,
+        maxChangeTimestamp: farFuture,
+        maxChunkChanges: 5,
+      }
+
+      const blobStore = new BlobStore(sourceProjectId)
+      await blobStore.putFile(testFiles.path('graph.png'))
+
+      // This binary file's blob should survive across multiple chunks.
+      const binaryFile = File.fromHash(testFiles.GRAPH_PNG_HASH)
+
+      // This text file will be edited across chunks.
+      const initialContent = 'the quick brown fox'
+      const initialRangesContent = JSON.stringify({
+        comments: [],
+        trackedChanges: [
+          {
+            range: { pos: 4, length: 5 }, // "quick"
+            tracking: {
+              type: 'insert',
+              userId: 'user-1',
+              ts: '2024-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      })
+      const initialContentBlob = await blobStore.putString(initialContent)
+      const initialRangesBlob = await blobStore.putString(initialRangesContent)
+      const rangedFile = File.createLazyFromBlobs(
+        initialContentBlob,
+        initialRangesBlob
+      )
+
+      const changes = [
+        new Change(
+          [
+            new AddFileOperation('image.png', binaryFile),
+            new AddFileOperation('main.tex', rangedFile),
+          ],
+          new Date(),
+          []
+        ),
+      ]
+
+      // Enough edits to force several chunk rollovers
+      for (let i = 0; i < 12; i++) {
+        const editOp = new TextOperation().insert('x').retain(19 + i)
+        changes.push(
+          new Change(
+            [new EditFileOperation('main.tex', editOp)],
+            new Date(),
+            []
+          )
+        )
+      }
+
+      await persistChanges(sourceProjectId, changes, limits, 0)
+
+      const latestChunk = await chunkStore.loadLatest(sourceProjectId)
+      expect(latestChunk.getStartVersion()).to.be.greaterThan(0)
+
+      const res = await fetch(
+        testServer.url(`/api/projects/${sourceProjectId}/clone-latest`),
+        {
+          method: 'POST',
+          headers: {
+            Authorization: testServer.basicAuthHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ targetProjectId, cloneRanges: true }),
+        }
+      )
+      expect(res.status).to.equal(HTTPStatus.OK)
+      const body = await res.json()
+
+      const mainEntry = body.docEntries.find(
+        entry => entry.path === '/main.tex'
+      )
+      expect(mainEntry.docLines.join('\n')).to.equal(
+        'xxxxxxxxxxxxthe quick brown fox'
+      )
+      expect(mainEntry.ranges.changes).to.have.lengthOf(1)
+
+      const imageEntry = body.fileEntries.find(
+        entry => entry.path === '/image.png'
+      )
+      expect(imageEntry.file.hash).to.equal(testFiles.GRAPH_PNG_HASH)
+
+      const targetChunk = await chunkStore.loadLatest(targetProjectId)
+      const targetSnapshot = targetChunk.getSnapshot()
+      targetSnapshot.applyAll(targetChunk.getChanges())
+      const finalRangesHash = targetSnapshot.getFile('main.tex').getRangesHash()
+
+      // No earlier versions of files should persist into the final output.
+      expect(await getTargetBlobHashes()).to.have.members([
+        mainEntry.hash,
+        finalRangesHash,
+        testFiles.GRAPH_PNG_HASH,
+      ])
     })
   })
 
@@ -610,6 +2275,106 @@ describe('project controller', function () {
       })
     })
 
+    describe('getChangesInCurrentChunk', function () {
+      it('returns every change when the project has only one chunk', async function () {
+        const response =
+          await testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk(
+            { project_id: projectId, since: 0 }
+          )
+        expect(response.status).to.equal(HTTPStatus.OK)
+        const filenames = response.obj.changes
+          .flatMap(change => change.operations)
+          .map(operation => operation.pathname)
+        expect(filenames).to.deep.equal(['test.tex', 'other.tex'])
+      })
+
+      it('returns only requested changes', async function () {
+        const response =
+          await testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk(
+            { project_id: projectId, since: 1 }
+          )
+        expect(response.status).to.equal(HTTPStatus.OK)
+        const filenames = response.obj.changes
+          .flatMap(change => change.operations)
+          .map(operation => operation.pathname)
+        expect(filenames).to.deep.equal(['other.tex'])
+      })
+
+      it('returns changes that are still in the redis buffer', async function () {
+        const blobStore = new BlobStore(projectId)
+        const blob = await blobStore.putString('buffered')
+        const change = new Change(
+          [
+            new AddFileOperation(
+              'buffered.tex',
+              File.createLazyFromBlobs(blob)
+            ),
+          ],
+          new Date(),
+          []
+        )
+        await redisBuffer.queueChanges(projectId, new Snapshot(), 2, [change])
+
+        const response =
+          await testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk(
+            { project_id: projectId, since: 2 }
+          )
+        expect(response.status).to.equal(HTTPStatus.OK)
+        const filenames = response.obj.changes
+          .flatMap(change => change.operations)
+          .map(operation => operation.pathname)
+        expect(filenames).to.deep.equal(['buffered.tex'])
+      })
+
+      it('rejects a request that names no version', async function () {
+        await expect(
+          testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk({
+            project_id: projectId,
+          })
+        ).to.be.rejectedWith('request failed with status 422')
+      })
+
+      it('rejects negative versions', async function () {
+        await expect(
+          testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk({
+            project_id: projectId,
+            since: -1,
+          })
+        ).to.be.rejectedWith('request failed with status 422')
+      })
+
+      it('rejects a version past the end of the history', async function () {
+        await expect(
+          testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk({
+            project_id: projectId,
+            since: 20,
+          })
+        ).to.be.rejectedWith('request failed with status 400')
+      })
+
+      it('answers nothing for the version at the head', async function () {
+        const response =
+          await testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk(
+            { project_id: projectId, since: 2 }
+          )
+        expect(response.status).to.equal(HTTPStatus.OK)
+        expect(response.obj).to.deep.equal({ changes: [] })
+      })
+
+      it('returns 404 for an unknown project', async function () {
+        await testServer.basicAuthClient.apis.Project.deleteProject({
+          project_id: projectId,
+        })
+        await expectHttpError(
+          testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk({
+            project_id: projectId,
+            since: 0,
+          }),
+          HTTPStatus.NOT_FOUND
+        )
+      })
+    })
+
     describe('project with many chunks', function () {
       let projectId, changes
 
@@ -685,6 +2450,55 @@ describe('project controller', function () {
         expect(response.obj).to.deep.equal({
           changes: changes.slice(20).map(c => c.toRaw()),
           hasMore: false,
+        })
+      })
+
+      describe('getChangesInCurrentChunk', function () {
+        it('answers a version the current chunk covers', async function () {
+          const response =
+            await testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk(
+              { project_id: projectId, since: 20 }
+            )
+          expect(response.status).to.equal(HTTPStatus.OK)
+          expect(response.obj).to.deep.equal({
+            changes: changes.slice(20).map(c => c.toRaw()),
+          })
+        })
+
+        it('refuses a version an earlier chunk holds', async function () {
+          await expect(
+            testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk({
+              project_id: projectId,
+              since: 12,
+            })
+          ).to.be.rejectedWith('request failed with status 409')
+        })
+
+        it('refuses an earlier chunk the redis buffer still holds', async function () {
+          // Persisting leaves the last changes in the buffer.
+          await redisBuffer.queueChanges(
+            projectId,
+            new Snapshot(),
+            15,
+            changes.slice(15)
+          )
+          await redisBuffer.setPersistedVersion(projectId, changes.length)
+
+          await expect(
+            testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk({
+              project_id: projectId,
+              since: 16,
+            })
+          ).to.be.rejectedWith('request failed with status 409')
+        })
+
+        it('refuses the beginning of the history', async function () {
+          await expect(
+            testServer.basicAuthClient.apis.Project.getChangesInCurrentChunk({
+              project_id: projectId,
+              since: 0,
+            })
+          ).to.be.rejectedWith('request failed with status 409')
         })
       })
     })
@@ -795,6 +2609,7 @@ describe('project controller', function () {
         expireTime: null,
         headSnapshot: null,
         headVersion: null,
+        lastQueuedTime: null,
         persistTime: null,
         persistedVersion: null,
       })

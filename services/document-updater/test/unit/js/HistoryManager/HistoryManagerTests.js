@@ -2,6 +2,7 @@
 const { expect } = require('chai')
 const SandboxedModule = require('sandboxed-module')
 const sinon = require('sinon')
+const OError = require('@overleaf/o-error')
 const modulePath = require('node:path').join(
   __dirname,
   '../../../../app/js/HistoryManager'
@@ -217,6 +218,116 @@ describe('HistoryManager', function () {
             {}
           )
         ).to.be.rejectedWith(err)
+      })
+
+      it('should still resync the remaining docs', async function () {
+        const docs = ['doc-1', 'doc-2', 'doc-3', 'doc-4', 'doc-5'].map(
+          docId => ({ doc: docId, path: `${docId}.tex` })
+        )
+        const err = new Error()
+        this.DocumentManager.promises.resyncDocContentsWithLock
+          .withArgs(this.project_id, 'doc-2')
+          .rejects(err)
+
+        await expect(
+          this.HistoryManager.promises.resyncProjectHistory(
+            this.project_id,
+            this.projectHistoryId,
+            docs,
+            this.files,
+            {}
+          )
+        ).to.be.rejectedWith(err)
+
+        expect(
+          this.DocumentManager.promises.resyncDocContentsWithLock.callCount
+        ).to.equal(5)
+        for (const doc of docs) {
+          expect(
+            this.DocumentManager.promises.resyncDocContentsWithLock
+          ).to.have.been.calledWith(this.project_id, doc.doc, doc.path)
+        }
+      })
+
+      it('should give up after five consecutive failures', async function () {
+        const docs = Array.from({ length: 20 }, (_, i) => ({
+          doc: `doc-${i}`,
+          path: `doc-${i}.tex`,
+        }))
+        this.DocumentManager.promises.resyncDocContentsWithLock.rejects(
+          new Error('lock timeout')
+        )
+
+        await expect(
+          this.HistoryManager.promises.resyncProjectHistory(
+            this.project_id,
+            this.projectHistoryId,
+            docs,
+            this.files,
+            {}
+          )
+        ).to.be.rejected
+
+        expect(
+          this.DocumentManager.promises.resyncDocContentsWithLock.callCount
+        ).to.equal(5)
+      })
+
+      it('should report how many docs failed', async function () {
+        const docs = ['doc-1', 'doc-2', 'doc-3'].map(docId => ({
+          doc: docId,
+          path: `${docId}.tex`,
+        }))
+        this.DocumentManager.promises.resyncDocContentsWithLock
+          .withArgs(this.project_id, 'doc-1')
+          .rejects(new Error('doc-1 failed'))
+        this.DocumentManager.promises.resyncDocContentsWithLock
+          .withArgs(this.project_id, 'doc-3')
+          .rejects(new Error('doc-3 failed'))
+
+        const err = await expect(
+          this.HistoryManager.promises.resyncProjectHistory(
+            this.project_id,
+            this.projectHistoryId,
+            docs,
+            this.files,
+            {}
+          )
+        ).to.be.rejected
+
+        expect(OError.getFullInfo(err)).to.include({ failed: 2, total: 3 })
+      })
+    })
+
+    describe('concurrency', function () {
+      it('should resync one doc at a time', async function () {
+        const docs = Array.from({ length: 10 }, (_, i) => ({
+          doc: `doc-${i}`,
+          path: `doc-${i}.tex`,
+        }))
+        let inFlight = 0
+        let maxInFlight = 0
+        this.DocumentManager.promises.resyncDocContentsWithLock.callsFake(
+          async () => {
+            inFlight++
+            maxInFlight = Math.max(maxInFlight, inFlight)
+            await new Promise(resolve => setTimeout(resolve, 1))
+            inFlight--
+          }
+        )
+
+        await this.HistoryManager.promises.resyncProjectHistory(
+          this.project_id,
+          this.projectHistoryId,
+          docs,
+          this.files,
+          {}
+        )
+
+        expect(maxInFlight).to.equal(1)
+        expect(
+          this.DocumentManager.promises.resyncDocContentsWithLock.callCount
+        ).to.equal(10)
       })
     })
 

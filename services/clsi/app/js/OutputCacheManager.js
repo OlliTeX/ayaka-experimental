@@ -3,7 +3,6 @@ import async from 'async'
 import fs from 'node:fs'
 import Path from 'node:path'
 import logger from '@overleaf/logger'
-import _ from 'lodash'
 import Settings from '@overleaf/settings'
 import crypto from 'node:crypto'
 import Metrics from '@overleaf/metrics'
@@ -14,10 +13,12 @@ import {
   TimedOutError,
   NoXrefTableError,
 } from './Errors.js'
-let OutputCacheManager
+import * as CompileState from './CompileState.js'
 
-const OLDEST_BUILD_DIR = new Map()
 const PENDING_PROJECT_ACTIONS = new Map()
+
+// Fork delta (re-applied over upstream 6.4.1): output-dir expiry sweep state.
+const OLDEST_BUILD_DIR = new Map()
 
 function init() {
   doInit().catch(err => {
@@ -100,17 +101,75 @@ async function queueDirOperation(dir, fn) {
   return p
 }
 
-export default OutputCacheManager = {
+/**
+ * Remove the output builds, and the output dir once no build is left. Call it
+ * in turn with the other operations on the output dir. A removal that fails
+ * leaves the builds recorded, for a retry.
+ *
+ * @param {string} outputDir
+ * @param {string[]} buildIds
+ */
+async function expireOutputFilesUnqueued(outputDir, buildIds) {
+  const name = Path.basename(outputDir)
+  if (!CompileState.hasOtherBuilds(name, buildIds)) {
+    await fs.promises.rm(outputDir, { force: true, recursive: true })
+  } else {
+    for (const buildId of buildIds) {
+      await fs.promises.rm(
+        Path.join(outputDir, OutputCacheManager.CACHE_SUBDIR, buildId),
+        { force: true, recursive: true }
+      )
+    }
+  }
+  CompileState.removeBuilds(name, buildIds)
+}
+
+/**
+ * Record a new build, and expire the builds it pushes out. Call it in turn
+ * with the other operations on the output dir.
+ *
+ * @param {string} outputDir
+ * @param {string} buildId
+ */
+async function addBuildUnqueued(outputDir, buildId) {
+  const expired = CompileState.addSavedBuild(Path.basename(outputDir), buildId)
+  try {
+    await expireOutputFilesUnqueued(outputDir, expired)
+  } catch (err) {
+    logger.warn({ err, outputDir }, 'failed to expire output files')
+  }
+}
+
+/**
+ * Record a restored build, and expire the earlier ones. Call it in turn with
+ * the other operations on the output dir.
+ *
+ * @param {string} outputDir
+ * @param {string} buildId see getRestoredBuildId
+ */
+async function addRestoredBuildUnqueued(outputDir, buildId) {
+  const expired = CompileState.addRestoredBuild(
+    Path.basename(outputDir),
+    buildId
+  )
+  try {
+    await expireOutputFilesUnqueued(outputDir, expired)
+  } catch (err) {
+    logger.warn({ err, outputDir }, 'failed to expire restored builds')
+  }
+}
+
+const OutputCacheManager = {
   CONTENT_SUBDIR: 'content',
   CACHE_SUBDIR: 'generated-files',
   ARCHIVE_SUBDIR: 'archived-logs',
-  // build id is HEXDATE-HEXRANDOM from Date.now() and RandomBytes
-  BUILD_REGEX: /^[0-9a-f]+-[0-9a-f]+$/,
+  // build id is HEXDATE-HEXRANDOM from Date.now() and RandomBytes. HEXDATE has
+  // 11 chars until 2527: the string order of build ids is their age order.
+  BUILD_REGEX: /^[0-9a-f]{11}-[0-9a-f]+$/,
+  // A restored build is named <editorId>-<buildId>, like in clsi-cache.
+  RESTORED_BUILD_REGEX: /^[0-9a-f-]+-[0-9a-f]{11}-[0-9a-f]+$/,
   CONTENT_REGEX: /^[0-9a-f]+-[0-9a-f]+$/,
-  CACHE_LIMIT: 2, // maximum number of cache directories
-  CACHE_AGE: 90 * 60 * 1000, // up to 90 minutes old
 
-  init,
   queueDirOperation: callbackify(queueDirOperation),
 
   path(buildId, file) {
@@ -135,6 +194,10 @@ export default OutputCacheManager = {
     })
   },
 
+  getRestoredBuildId(editorId, buildId) {
+    return `${editorId}-${buildId}`
+  },
+
   saveOutputFiles(
     { request, stats, timings },
     outputFiles,
@@ -150,20 +213,17 @@ export default OutputCacheManager = {
       if (err) {
         return callback(err)
       }
-      if (!OLDEST_BUILD_DIR.has(outputDir)) {
-        // Register for cleanup
-        OLDEST_BUILD_DIR.set(outputDir, Date.now())
-      }
-
       OutputCacheManager.queueDirOperation(
         outputDir,
-        () =>
-          OutputCacheManager.promises.saveOutputFilesInBuildDir(
+        async () => {
+          await addBuildUnqueued(outputDir, buildId)
+          return await OutputCacheManager.promises.saveOutputFilesInBuildDir(
             outputFiles,
             compileDir,
             outputDir,
             buildId
-          ),
+          )
+        },
         function (err, result) {
           if (err) {
             return callback(err)
@@ -226,10 +286,6 @@ export default OutputCacheManager = {
       outputDir,
       OutputCacheManager.CACHE_SUBDIR,
       buildId
-    )
-    // Is it a per-user compile? check if compile directory is PROJECTID-USERID
-    const perUser = Path.basename(compileDir).match(
-      /^[0-9a-f]{24}-[0-9a-f]{24}$/
     )
 
     // Archive logs in background
@@ -309,11 +365,6 @@ export default OutputCacheManager = {
             } else {
               // pass back the list of new files in the cache
               callback(null, results)
-              // let file expiry run in the background, expire all previous files if per-user
-              cleanupDirectory(outputDir, {
-                keep: buildId,
-                limit: perUser ? 1 : null,
-              }).catch(() => {})
             }
           }
         )
@@ -514,96 +565,6 @@ export default OutputCacheManager = {
     })
   },
 
-  expireOutputFiles(outputDir, options, callback) {
-    // look in compileDir for build dirs and delete if > N or age of mod time > T
-    const cleanupAll = cb => {
-      fs.rm(outputDir, { force: true, recursive: true }, err => {
-        if (err) {
-          return cb(err)
-        }
-        // Drop reference after successful cleanup of the output dir.
-        OLDEST_BUILD_DIR.delete(outputDir)
-        cb(null)
-      })
-    }
-
-    const cacheRoot = Path.join(outputDir, OutputCacheManager.CACHE_SUBDIR)
-    fs.readdir(cacheRoot, function (err, results) {
-      if (err) {
-        if (err.code === 'ENOENT') {
-          // cache directory is empty
-          return cleanupAll(callback)
-        }
-        logger.error({ err, projectId: cacheRoot }, 'error clearing cache')
-        return callback(err)
-      }
-
-      const dirs = results.sort().reverse()
-      const currentTime = Date.now()
-
-      let oldestDirTimeToKeep = 0
-
-      const isExpired = function (dir, index) {
-        if (options?.keep === dir) {
-          // This is the directory we just created for the compile request.
-          oldestDirTimeToKeep = currentTime
-          return false
-        }
-        // remove any directories over the requested (non-null) limit
-        if (options?.limit != null && index > options.limit) {
-          return true
-        }
-        // remove any directories over the hard limit
-        if (index > OutputCacheManager.CACHE_LIMIT) {
-          return true
-        }
-        // we can get the build time from the first part of the directory name DDDD-RRRR
-        // DDDD is date and RRRR is random bytes
-        const dirTime = parseInt(dir.split('-')[0], 16)
-        const age = currentTime - dirTime
-        const expired = age > OutputCacheManager.CACHE_AGE
-        if (expired) {
-          return true
-        }
-        oldestDirTimeToKeep = dirTime
-        return false
-      }
-
-      const toRemove = _.filter(dirs, isExpired)
-      if (toRemove.length === dirs.length) {
-        // No builds left after cleanup.
-        return cleanupAll(callback)
-      }
-
-      const removeDir = (dir, cb) =>
-        fs.rm(
-          Path.join(cacheRoot, dir),
-          { force: true, recursive: true },
-          function (err, result) {
-            logger.debug({ cache: cacheRoot, dir }, 'removed expired cache dir')
-            if (err) {
-              logger.error({ err, dir }, 'cache remove error')
-            }
-            cb(err, result)
-          }
-        )
-      async.eachSeries(
-        toRemove,
-        (dir, cb) => removeDir(dir, cb),
-        err => {
-          if (err) {
-            // On error: keep the timestamp in the past.
-            // The next iteration of the cleanup loop will retry the deletion.
-            return callback(err)
-          }
-          // On success: push the timestamp into the future.
-          OLDEST_BUILD_DIR.set(outputDir, oldestDirTimeToKeep)
-          callback(null)
-        }
-      )
-    })
-  },
-
   _fileIsHidden(path) {
     return path?.match(/^\.|\/\./) != null
   },
@@ -675,10 +636,26 @@ export default OutputCacheManager = {
     }
     callback(null, false)
   },
+  // Fork delta (re-applied over upstream 6.4.1): output-dir expiry sweep state.
+  init,
+  CACHE_AGE: 90 * 60 * 1000, // up to 90 minutes old
 }
 
 OutputCacheManager.promises = {
-  expireOutputFiles: promisify(OutputCacheManager.expireOutputFiles),
+  addBuildUnqueued,
+  addRestoredBuildUnqueued,
+  /**
+   * Remove the output builds, and the output dir once no build is left, in
+   * turn with the other operations on the output dir.
+   *
+   * @param {string} outputDir
+   * @param {string[]} buildIds
+   */
+  expireOutputFiles(outputDir, buildIds) {
+    return queueDirOperation(outputDir, () =>
+      expireOutputFilesUnqueued(outputDir, buildIds)
+    )
+  },
   saveOutputFiles: promisify(OutputCacheManager.saveOutputFiles),
   saveOutputFilesInBuildDir: promisify(
     OutputCacheManager.saveOutputFilesInBuildDir
@@ -686,3 +663,5 @@ OutputCacheManager.promises = {
   queueDirOperation,
   generateBuildId: promisify(OutputCacheManager.generateBuildId),
 }
+
+export default OutputCacheManager

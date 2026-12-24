@@ -62,31 +62,28 @@ export default TikzManager = {
       }
     }
     // if there's no output.tex, see if we are using tikz/pgf or pstool in the main file
-    return ResourceWriter.checkPath(
-      compileDir,
-      mainFile,
-      function (error, path) {
-        if (error != null) {
-          return callback(error)
-        }
-        return SafeReader.readFile(
-          path,
-          65536,
-          'utf8',
-          function (error, content) {
-            if (error != null) {
-              return callback(error)
-            }
-            const needsMainFile = TikzManager.usesTikzExternalize(content)
-            logger.debug(
-              { compileDir, mainFile, needsMainFile },
-              'checked for packages needing main file as output.tex'
-            )
-            return callback(null, needsMainFile)
-          }
-        )
+    return ResourceWriter.checkPath(compileDir, mainFile, function (error) {
+      if (error != null) {
+        return callback(error)
       }
-    )
+      return SafeReader.readFile(
+        compileDir,
+        mainFile,
+        65536,
+        'utf8',
+        function (error, content) {
+          if (error != null) {
+            return callback(error)
+          }
+          const needsMainFile = TikzManager.usesTikzExternalize(content)
+          logger.debug(
+            { compileDir, mainFile, needsMainFile },
+            'checked for packages needing main file as output.tex'
+          )
+          return callback(null, needsMainFile)
+        }
+      )
+    })
   },
 
   injectOutputFile(compileDir, mainFile, callback) {

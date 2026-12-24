@@ -4,7 +4,7 @@ import logger from '@overleaf/logger'
 import Docker from 'dockerode'
 import crypto from 'node:crypto'
 import async from 'async'
-import LockManager from './DockerLockManager.js'
+import LockManager from './LockManager.js'
 import { getLastProjectAccessTime } from './LastProjectAccess.js'
 import Path from 'node:path'
 import _ from 'lodash'
@@ -635,6 +635,15 @@ const DockerRunner = {
 
   canRunSyncTeXInOutputDir() {
     return Boolean(Settings.path.sandboxedCompilesHostDirOutput)
+  },
+
+  /**
+   * 6.4.1 CompileManager calls CommandRunner.computeLoadFactor(request); the
+   * sandboxed Docker runner always compiles one-at-a-time per container, so
+   * the load factor is 1 (same value as upstream's LocalCommandRunner).
+   */
+  computeLoadFactor() {
+    return 1
   },
 }
 

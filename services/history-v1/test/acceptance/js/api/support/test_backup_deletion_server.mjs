@@ -1,6 +1,6 @@
 // @ts-check
-import config from 'config'
-import { startApp } from '../../../../../backup-deletion-app.mjs'
+import Settings from '@overleaf/settings'
+import { startApp } from '../../../../../backup-deletion-app.ts'
 
 /** @type {import("http").Server} */
 let server
@@ -21,9 +21,7 @@ function testUrl(pathname) {
 
 const basicAuthHeader =
   'Basic ' +
-  Buffer.from(`staging:${config.get('basicHttpAuth.password')}`).toString(
-    'base64'
-  )
+  Buffer.from(`staging:${Settings.basicHttpAuth.password}`).toString('base64')
 
 async function listenOnRandomPort() {
   if (server) return // already running

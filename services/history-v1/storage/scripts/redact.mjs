@@ -1,17 +1,14 @@
 import fs from 'node:fs'
 import { Readable } from 'node:stream'
-import { createRequire } from 'node:module'
 import * as readline from 'node:readline/promises'
 import commandLineArgs from 'command-line-args'
-import { makeProjectKey } from '../lib/blob_store/index.js'
-import { client } from '../lib/mongodb.js'
-import knex from '../lib/knex.js'
-import redis from '../lib/redis.js'
-
-const require = createRequire(import.meta.url)
-const config = require('config')
-const persistor = require('../lib/persistor.js')
-const { Errors } = require('@overleaf/object-persistor')
+import { makeProjectKey } from '../lib/blob_store/index.ts'
+import { client } from '../lib/mongodb.ts'
+import knex from '../lib/knex.ts'
+import * as redis from '../lib/redis.ts'
+import Settings from '@overleaf/settings'
+import persistor from '../lib/persistor.ts'
+import { Errors } from '@overleaf/object-persistor'
 
 const optionDefinitions = [
   { name: 'historyId', alias: 'p', type: String },
@@ -24,7 +21,7 @@ const optionDefinitions = [
 ]
 
 async function replaceBlob(historyId, blobHash, options) {
-  const bucket = config.get('blobStore.projectBucket')
+  const bucket = Settings.blobStore.projectBucket
   const key = makeProjectKey(historyId, blobHash)
 
   // 1. Check existence

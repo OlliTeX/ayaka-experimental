@@ -76,14 +76,29 @@ const applyOtUpdateSchema = z.strictObject({
   }),
 })
 
+// A project-level history-OT change. The client sends only operations and a
+// timestamp; v2Authors and origin are stamped server-side, so they are absent
+// rather than optional. Files are added by blob hash alone, and history reads
+// their length from the blob.
+const applyHistoryOtSchema = z.strictObject({
+  change: z.strictObject({
+    operations: z.array(schemas.rawHashedOperation).min(1),
+    timestamp: z.iso.datetime(),
+  }),
+  baseVersion: z.number().int().min(0),
+})
+
 // Fields the client actually sends; see online-users-context.tsx's
 // clientTracking.updatePosition emit call. The server then mutates this
 // object in place to add its own fields (id/user_id/email/name) before
 // broadcasting it on, so those must NOT be accepted from the client.
+//
+// The doc the cursor is in comes named as the editor's file tree names it:
+// a mongo doc id while the project's docs live in mongo, and a pathname for history-ot.
 const cursorDataSchema = z.strictObject({
   row: z.number().optional(),
   column: z.number().optional(),
-  doc_id: zz.objectId().nullish(),
+  doc_id: zz.objectId().or(zz.safePath()).nullish(),
 })
 
 // A diagnostic echo channel (see use-socket-manager.ts): the payload is
@@ -105,6 +120,18 @@ const clientPongArgsSchema = z.tuple([
   z.string().nullish(),
   z.string().nullish(),
   z.string().nullish(),
+])
+
+// Positional args of 'waitForCompile', as the editor takes them from the
+// compile answer (see compiler.ts); web has no backend class or clsi server
+// id for some compiles, which arrive as `null`. The state of the build that
+// the editor saw last comes last.
+const waitForCompileArgsSchema = z.tuple([
+  zz.buildId(),
+  zz.compileGroup(),
+  zz.compileBackendClass().nullish(),
+  zz.clsiServerId().nullish(),
+  z.number().int().nonnegative().nullish(),
 ])
 
 let Router
@@ -290,6 +317,20 @@ export default Router = {
           })
           client.disconnect()
           return
+        }
+      }
+
+      // Lets history recognise a resend. Optional here, as only applyHistoryOt
+      // needs it. Kept on the client because joinProject replaces ol_context.
+      const historyClientId = client.handshake?.query?.historyClientId
+      if (historyClientId) {
+        try {
+          client.historyClientId = z.uuid().parse(historyClientId)
+        } catch (error) {
+          logger.debug(
+            { historyClientId, clientId: client.id },
+            'ignoring bad historyClientId on handshake'
+          )
         }
       }
 
@@ -496,6 +537,7 @@ export default Router = {
       }
 
       client.on('disconnect', function () {
+        client.waitForCompileController?.abort()
         metrics.inc('socket-io.disconnect', 1, { status: client.transport })
         metrics.gauge('socket-io.clients', io.sockets.clients().length)
 
@@ -516,6 +558,63 @@ export default Router = {
           }
         })
       })
+
+      client.on(
+        'waitForCompile',
+        function (
+          buildId,
+          compileGroup,
+          compileBackendClass,
+          clsiServerId,
+          stateVersion,
+          callback
+        ) {
+          if (typeof callback !== 'function') {
+            return Router._handleInvalidArguments(
+              client,
+              'waitForCompile',
+              arguments
+            )
+          }
+          try {
+            waitForCompileArgsSchema.parse([
+              buildId,
+              compileGroup,
+              compileBackendClass,
+              clsiServerId,
+              stateVersion,
+            ])
+          } catch (error) {
+            return Router._handleError(
+              callback,
+              error,
+              client,
+              'waitForCompile',
+              { validation: 1 }
+            )
+          }
+          WebsocketController.waitForCompile(
+            client,
+            buildId,
+            compileGroup,
+            compileBackendClass,
+            clsiServerId,
+            // socket.io sends a missing state of the build as null
+            stateVersion ?? undefined,
+            (err, body) => {
+              if (err)
+                return Router._handleError(
+                  callback,
+                  err,
+                  client,
+                  'waitForCompile',
+                  { buildId, compileGroup, compileBackendClass, clsiServerId }
+                )
+              callback(null, body)
+            }
+          )
+        }
+      )
 
       // Variadic. The possible arguments:
       // doc_id, callback
@@ -668,6 +767,31 @@ export default Router = {
         }
       )
 
+      client.on('broadcastMetadataUpdated', function (callback) {
+        if (!callback) {
+          callback = function () {}
+        }
+        if (typeof callback !== 'function') {
+          return Router._handleInvalidArguments(
+            client,
+            'broadcastMetadataUpdated',
+            arguments
+          )
+        }
+        WebsocketController.broadcastMetadataUpdated(client, function (err) {
+          if (err) {
+            Router._handleError(
+              callback,
+              err,
+              client,
+              'broadcastMetadataUpdated'
+            )
+          } else {
+            callback()
+          }
+        })
+      })
+
       client.on('applyOtUpdate', function (docId, update, callback) {
         if (typeof callback !== 'function') {
           return Router._handleInvalidArguments(
@@ -700,6 +824,41 @@ export default Router = {
         )
       })
 
+      client.on('applyHistoryOt', function (change, baseVersion, callback) {
+        if (typeof callback !== 'function') {
+          return Router._handleInvalidArguments(
+            client,
+            'applyHistoryOt',
+            arguments
+          )
+        }
+        try {
+          applyHistoryOtSchema.parse({ change, baseVersion })
+        } catch (error) {
+          return Router._handleError(
+            callback,
+            error,
+            client,
+            'applyHistoryOt',
+            { validation: 1, disconnect: 1 }
+          )
+        }
+        WebsocketController.applyHistoryOt(
+          client,
+          change,
+          baseVersion,
+          function (err, result) {
+            if (err) {
+              Router._handleError(callback, err, client, 'applyHistoryOt', {
+                baseVersion,
+              })
+            } else {
+              callback(null, result)
+            }
+          }
+        )
+      })
+
       if (!isDebugging) {
         joinProject((err, project, permissionsLevel, protocolVersion) => {
           if (err) {
@@ -712,6 +871,7 @@ export default Router = {
             project,
             permissionsLevel,
             protocolVersion,
+            supportsAsyncCompile: true,
           })
         })
       }

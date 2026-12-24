@@ -53,10 +53,14 @@ async function setAnonSession(projectId, anonymousAccessToken) {
   })
 }
 
-function connect(projectId) {
+function connect(projectId, { historyClientId } = {}) {
+  const query = new URLSearchParams({ projectId })
+  if (historyClientId) {
+    query.set('historyClientId', historyClientId)
+  }
   const client = io.connect('http://127.0.0.1:3026', {
     'force new connection': true,
-    query: new URLSearchParams({ projectId }).toString(),
+    query: query.toString(),
   })
   let disconnected = false
   client.on('disconnect', () => {
@@ -74,9 +78,21 @@ function connect(projectId) {
     })
 
     client.on('joinProjectResponse', resp => {
-      const { publicId, project, permissionsLevel, protocolVersion } = resp
+      const {
+        publicId,
+        project,
+        permissionsLevel,
+        protocolVersion,
+        supportsAsyncCompile,
+      } = resp
       client.publicId = publicId
-      resolve({ project, permissionsLevel, protocolVersion, client })
+      resolve({
+        project,
+        permissionsLevel,
+        protocolVersion,
+        supportsAsyncCompile,
+        client,
+      })
     })
   })
   return { client, promise }
@@ -120,12 +136,24 @@ const Client = {
   cookie: null,
   setSession: callbackify(setSession),
   setAnonSession: callbackify(setAnonSession),
-  connect: (projectId, callback) => {
-    const { client, promise } = connect(projectId)
+  connect: (projectId, callback, options) => {
+    const { client, promise } = connect(projectId, options)
     if (callback) {
       promise
-        .then(({ project, permissionsLevel, protocolVersion }) =>
-          callback(null, project, permissionsLevel, protocolVersion)
+        .then(
+          ({
+            project,
+            permissionsLevel,
+            protocolVersion,
+            supportsAsyncCompile,
+          }) =>
+            callback(
+              null,
+              project,
+              permissionsLevel,
+              protocolVersion,
+              supportsAsyncCompile
+            )
         )
         .catch(err => callback(err))
     }
@@ -139,8 +167,8 @@ const Client = {
   promises: {
     setSession,
     setAnonSession,
-    connect: async projectId => {
-      const { client, promise } = connect(projectId)
+    connect: async (projectId, options) => {
+      const { client, promise } = connect(projectId, options)
       const { project, permissionsLevel, protocolVersion } = await promise
       return { project, permissionsLevel, protocolVersion, client }
     },
