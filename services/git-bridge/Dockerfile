@@ -1,69 +1,41 @@
-# Build the a8m/envsubst binary, as it supports default values,
-# which the gnu envsubst (from gettext-base) does not.
-FROM golang:1.25.5-alpine AS envsubst_builder
+# Ollitex Go git-bridge — the 1:1 Go replacement of the Java git-bridge
+# (sharelatex/git-bridge).
+#
+#   * gobuilder stage (ollitex Go builder — ubuntu:26.04 glibc + cgo toolchain):
+#     compiles cmd/gitbridge (self-contained in go/services/gitbridge +
+#     cmd/gitbridge; links mattn/go-sqlite3 via cgo). Host-persisted Go cache
+#     via --mount=type=cache (ids shared with the server build: ol-go-mod /
+#     ol-go-build).
+#   * runtime (ubuntu:26.04, glibc — matches the binary): + git (the bridge
+#     shells out to git for the smart-HTTP write path) + ca-certificates.
+#
+#   * config: the bridge reads /conf/runtime.json (SAME schema as the Java
+#     runtime.json). The image is config-agnostic — the deployment mounts a
+#     runtime.json at /conf/runtime.json (see runtime.json.example + e2e).
+#
+# Build:  go/services/gitbridge/build.sh [image-tag]   (context = monorepo root)
+# Run:    git_bridge serve /conf/runtime.json
+# Registry: gobuilder uses the official golang:1.27.1-bookworm (GLIBC) image:
+# the runtime stage is ubuntu:26.04 (glibc), so a musl/alpine builder would
+# produce a binary the runtime cannot execute. Pinned to go.mod's 1.27.
+FROM golang:1.27.1-bookworm AS gobuilder
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY go/services/gitbridge/ ./go/services/gitbridge/
+COPY cmd/gitbridge/ ./cmd/gitbridge/
+# shared library tree (ometrics + whatever the bridge main imports later)
+COPY go/libraries/ ./go/libraries/
+RUN --mount=type=cache,id=ol-go-mod,target=/gocache/mod \
+    --mount=type=cache,id=ol-go-build,target=/gocache/build \
+    CGO_ENABLED=1 GOOS=linux go build -o /out/git_bridge ./cmd/gitbridge
 
-WORKDIR /build
-
-RUN go install github.com/a8m/envsubst/cmd/envsubst@latest
-
-FROM maven:3-amazoncorretto-21-debian AS base
-
-RUN apt-get update && apt-get install -y make git sqlite3 curl \
- && rm -rf /var/lib/apt/lists
-
-COPY --from=envsubst_builder /go/bin/envsubst /opt/envsubst
-RUN chmod +x /opt/envsubst
-
-RUN useradd --create-home node
-
-ENV MAVEN_OPTS="-Dmaven.repo.local=/home/node/repository"
-
-# Pre-resolve Maven dependencies and plugins into the base image to limit
-# downstream `mvn` invocations hitting Maven Central on every CI build.
-# Uses a stub source and test, since `dependency:go-offline` and `dependency:resolve-plugins`
-# miss lazy-loaded plugins (surefire, maven-assembly, etc.)
-COPY pom.xml /tmp/warmup/pom.xml
-RUN mkdir -p /tmp/warmup/src/main/java/stub /tmp/warmup/src/test/java/stub \
- && echo 'package stub; public class Stub {}' > /tmp/warmup/src/main/java/stub/Stub.java \
- && echo 'package stub; public class StubTest { @org.junit.Test public void noop() {} }' \
-      > /tmp/warmup/src/test/java/stub/StubTest.java \
-&& mvn -B --no-transfer-progress -f /tmp/warmup/pom.xml clean package \
-&& chown -R node:node /home/node/repository \
-&& rm -rf /tmp/warmup
-
-FROM base AS builder
-
-COPY . /app
-
-WORKDIR /app
-
-RUN make package \
-# The name of the created jar contains the current version tag.
-# Rename it to a static path that can be used for copying.
-&&  find /app/target \
-      -name 'writelatex-git-bridge*jar-with-dependencies.jar' \
-      -exec mv {} /git-bridge.jar \;
-
-FROM amazoncorretto:21-alpine
-
-RUN apk add --update --no-cache bash git sqlite procps htop net-tools jemalloc util-linux
-
-ENV LD_PRELOAD=/usr/lib/libjemalloc.so.2
-
-RUN adduser -D node
-
-COPY --from=builder /git-bridge.jar /
-
-COPY --from=envsubst_builder /go/bin/envsubst /opt/envsubst
-RUN chmod +x /opt/envsubst
-
-COPY conf/envsubst_template.json envsubst_template.json
-COPY start.sh start.sh
-COPY server-pro-start.sh server-pro-start.sh
-
-RUN mkdir conf
-RUN chown node:node conf
-
-USER node
-
-CMD ["/start.sh"]
+# Runtime: ubuntu:26.04 + git (glibc base matches the cgo-sqlite binary).
+FROM ubuntu:26.04
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=gobuilder /out/git_bridge /usr/local/bin/git_bridge
+ENV GIT_BRIDGE_CONFIG=/conf/runtime.json
+ENTRYPOINT []
+CMD ["git_bridge", "serve", "/conf/runtime.json"]
+EXPOSE 8000

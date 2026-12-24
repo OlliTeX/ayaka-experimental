@@ -1,0 +1,282 @@
+// defaults.jsonc — initial-setup seed for the SQLite config DB (ARC-3, D6).
+// Loaded by: cmd/configdb import-defaults [FILE] and toolkit/bin/config.
+// JSONC: line (//), block (/* */) comments and trailing commas allowed.
+// Semantics: import never clobbers a key already set in the DB (first-boot
+// seed). null = no static default (taken from env or left unset).
+{
+    // ── core ──
+    "APP_NAME": "OlliTeX", // Product name shown in the UI, e-mails and titles
+    "SITE_URL": null, // Public base URL (links, e-mails, redirects)
+    "OVERLEAF_NOTIFICATIONS_DRY_RUN": false, // Process notifications in dry-run (cronmail)
+    "ENABLED_SERVICES": "web,api", // Which server profiles run: web and/or api
+    "ALLOWED_ORIGINS": null, // Comma-separated allowed CORS origins
+    "COLLAB_ALLOWED_ORIGINS": null, // Allowed CORS origins for the collab Yjs endpoint (CSV)
+    "ADMIN_PRIVILEGE_AVAILABLE": false, // Enable the site-admin privilege
+    "SITE_OPEN": true, // Site-wide 'open' toggle (false = closed-notice page)
+    "EDITOR_OPEN": true, // Editor-open toggle (false = closed-notice for editor loads)
+    "EXPOSE_HOSTNAME": false, // Expose the hostname in responses
+    "OVERLEAF_ALLOW_PUBLIC_ACCESS": false, // Allow anonymous public access
+    "OVERLEAF_DISABLE_CHAT": false, // Disable built-in chat
+    "OVERLEAF_DISABLE_LINK_SHARING": false, // Disable link sharing
+    "OVERLEAF_ALLOW_ANONYMOUS_READ_AND_WRITE_SHARING": false, // Allow anonymous read+write sharing
+    "OVERLEAF_HISTORY_RESTORE": false, // Enable history restore in the editor
+    "NAV_HIDE_POWERED_BY": false, // Hide 'Powered by' in the nav
+    "ROBOTS_NOINDEX": false, // Send robots noindex on anonymous pages
+    "ADDITIONAL_TEXT_EXTENSIONS": null, // Extra file extensions treated as text
+    "ADMIN_EMAIL": null, // Site-admin contact address (e-mails, footer)
+    "CACHE_STATIC_ASSETS": true, // Etag/cache static assets
+    "COOKIE_DOMAIN": null, // Cookie domain (security-relevant, usually a deploy constant)
+    "COOKIE_ROLLING_SESSION": true, // Roll (slide) the session expiry
+    "COOKIE_SESSION_LENGTH": 604800, // Session cookie lifetime (seconds)
+    // ── boot ──
+    "OVERLEAF_HOME": null, // Install home dir (logs, configdb, volumes)
+    "CONFIG_DB_PATH": null, // Explicit SQLite config-DB file path
+    "WEB_GO_PUBLIC_DIR": null, // Baked frontend asset dir for the Go web
+    "NODE_ENV": "production", // Runtime environment label
+    "OVERLEAF_STORAGE_ENV_FILE": null, // Storage (persistor) env file used by filestore/blob backends
+    "RELEASE_NOTES_PATH": null, // Release-notes path surfaced in the UI
+    // ── services ──
+    "OVERLEAF_MONGO_URL": null, // MongoDB connection string (may embed credentials)  [secret: masked in listings; field-encrypted in the store]
+    "DOCSTORE_HOST": null, // docstore service host
+    "WEB_DOCSTORE_URL": null, // docstore URL as seen by the web
+    "DOCUMENT_UPDATER_HOST": null, // document-updater service host
+    "WEB_DOCUMENT_UPDATER_URL": null, // document-updater URL as seen by the web
+    "WEB_DOCUPDATER_URL": null, // document-updater URL (legacy alias)
+    "WEB_FILESTORE_URL": null, // filestore (S3/TPDS) URL
+    "FILESTORE_PARALLEL_FILE_DOWNLOADS": 1, // Parallel file downloads for compile resources (clsitex)
+    "PROJECT_HISTORY_HOST": null, // project-history host
+    "PROJECT_HISTORY_URL": null, // project-history URL
+    "WEB_PROJECT_HISTORY_URL": null, // project-history URL as seen by the web
+    "REALTIME_URL": null, // real-time (socket) URL
+    "HISTORY_CONNECTION_STRING": null, // history-v1 Postgres DSN (numeric-id plane)  [secret: masked in listings; field-encrypted in the store]
+    "V1_HISTORY_URL": null, // history-v1 URL (e.g. http://127.0.0.1:3100/api)
+    "WEB_V1_HISTORY_URL": null, // history-v1 URL as seen by the web
+    "APIS_V1_URL": null, // v1 API base URL surface
+    "CLSI_LB_HOST": null, // compile-server (clsi) load-balancer host
+    "CLSI_TYPEST_URL": null, // clsi_typst URL
+    "WEB_CHAT_URL": null, // chat service URL
+    "GIT_BRIDGE_HOST": "git-bridge", // git-bridge service host
+    "GIT_BRIDGE_PORT": 8000, // git-bridge service port
+    "GIT_BRIDGE_ENABLED": false, // Enable Git integration
+    "OVERLEAF_GITBRIDGE_ENABLED": false, // Enable Git integration (alternate switch name)
+    "COLLAB_KEEP_VERSIONS": 0, // collab (ygo) room history retention: 0 = keep all
+    "COLLAB_COMPACT_EVERY": 0, // collab (ygo) auto-compaction cadence: 0 = on unload only
+    // ── email ──
+    "OVERLEAF_EMAIL_DRIVER": "smtp", // Mail driver (smtp|ses)
+    "OVERLEAF_EMAIL_SMTP_HOST": null, // SMTP host (or SES endpoint)
+    "OVERLEAF_EMAIL_SMTP_PORT": 587, // SMTP port
+    "OVERLEAF_EMAIL_FROM_ADDRESS": null, // From address for outbound mail
+    "OVERLEAF_EMAIL_REPLY_TO": null, // Reply-To address
+    "OVERLEAF_EMAIL_SMTP_NAME": null, // SMTP display name
+    "OVERLEAF_EMAIL_SMTP_USER": null, // SMTP user
+    "OVERLEAF_EMAIL_SMTP_PASS": null, // SMTP password (field-encrypted at rest)  [secret: masked in listings; field-encrypted in the store]
+    "OVERLEAF_EMAIL_SMTP_SECURE": false, // SMTP TLS (secure=true)
+    "OVERLEAF_EMAIL_SMTP_IGNORE_TLS": false, // Ignore TLS verification (insecure relays)
+    "EMAIL_TLS_REJECT_UNAUTHORIZED": true, // Reject unauthorized TLS certificates
+    "EMAIL_CONFIRMATION_DISABLED": false, // Skip account-confirmation e-mail
+    "OVERLEAF_EMAIL_AWS_SES_ACCESS_KEY_ID": null, // AWS SES access key id  [secret: masked in listings; field-encrypted in the store]
+    "OVERLEAF_EMAIL_AWS_SES_SECRET_KEY": null, // AWS SES secret key  [secret: masked in listings; field-encrypted in the store]
+    "OVERLEAF_EMAIL_AWS_SES_REGION": null, // AWS SES region
+    // ── integrations ──
+    "OVERLEAF_ZOTERO": false, // Enable Zotero integration
+    "ZOTERO_CLIENT_KEY": null, // Zotero client key  [secret: masked in listings; field-encrypted in the store]
+    "ZOTERO_CLIENT_SECRET": null, // Zotero client secret  [secret: masked in listings; field-encrypted in the store]
+    "MENDELEY_CLIENT_ID": null, // Mendeley client id (present => enabled)  [secret: masked in listings; field-encrypted in the store]
+    "MENDELEY_CLIENT_SECRET": null, // Mendeley client secret  [secret: masked in listings; field-encrypted in the store]
+    "MENDELEY_CIPHER_LABEL": null, // Mendeley token cipher label
+    "MENDELEY_CIPHER_PASSWORD": null, // Mendeley token cipher password  [secret: masked in listings; field-encrypted in the store]
+    "GITHUB_SYNC_ENABLED": false, // Enable GitHub sync
+    "GITHUB_SYNC_CLIENT_ID": null, // GitHub OAuth client id  [secret: masked in listings; field-encrypted in the store]
+    "GITHUB_SYNC_CLIENT_SECRET": null, // GitHub OAuth client secret  [secret: masked in listings; field-encrypted in the store]
+    "GITHUB_TOKEN_CIPHER_FILE": null, // GitHub token cipher file
+    "GITHUB_TOKEN_CIPHER_LABEL": null, // GitHub token cipher label
+    "DROPBOX_ENABLED": false, // Enable Dropbox sync
+    "DROPBOX_APP_KEY": null, // Dropbox app key  [secret: masked in listings; field-encrypted in the store]
+    "DROPBOX_APP_SECRET": null, // Dropbox app secret  [secret: masked in listings; field-encrypted in the store]
+    "WEBDAV_ENABLED": false, // Enable WebDAV sync
+    "WEBDAV_ROOT_PATH": "/Overleaf", // WebDAV root path
+    "WEBDAV_REQUEST_TIMEOUT_MS": 60000, // WebDAV request timeout (ms)
+    "WEBDAV_RETRY_COUNT": 2, // WebDAV retry count
+    "WEBDAV_RETRY_DELAY_MS": 500, // WebDAV retry delay (ms)
+    "WEBDAV_TOKEN_CIPHER_LABEL": null, // WebDAV token cipher label
+    "WEBDAV_TOKEN_CIPHER_PASSWORD": null, // WebDAV token cipher password  [secret: masked in listings; field-encrypted in the store]
+    "WEBDAV_TOKEN_CIPHER_PREVIOUS_LABEL": null, // WebDAV previous cipher label (rotation)
+    "WEBDAV_TOKEN_CIPHER_PREVIOUS_PASSWORD": null, // WebDAV previous cipher password (rotation)  [secret: masked in listings; field-encrypted in the store]
+    "OVERLEAF_EXTERNAL_URLS": false, // Enable linked (external) file types
+    "OVERLEAF_LINKED_URL_ALLOWED_RESOURCES": null, // Regex for allowed external resources
+    "ENABLED_LINKED_FILE_TYPES": null, // Extra enabled linked-file types (comma list)
+    // ── compilation ──
+    "DEFAULT_LATEX_COMPILER": "pdflatex", // Default LaTeX compiler
+    "TEX_COMPILER_EXTRA_FLAGS": null, // Extra compiler flags
+    "SANDBOXED_COMPILES": false, // Enable sandboxed (docker) compiles
+    "DOCKER_RUNNER": false, // Use the docker compile runner
+    "SANDBOXED_COMPILES_HOST_DIR": null, // Host dir for sandboxed compiles
+    "COMPILES_HOST_DIR": null, // Compile host dir (fallback of SANDBOXED_COMPILES_HOST_DIR)
+    "DOCKER_SOCKET_PATH": null, // Docker socket path
+    "TEXLIVE_IMAGE_USER": null, // User inside the texlive image
+    "ALL_TEX_LIVE_DOCKER_IMAGES": null, // Comma list of TeXLive docker images
+    "ALL_TEX_LIVE_DOCKER_IMAGE_NAMES": null, // Comma list of display names for the images
+    "TEX_LIVE_DOCKER_IMAGE": "texlive/texlive:latest-full", // Default TeXLive image
+    "COMPILE_TYPEST_ENABLED": true, // Enable Typst compilation
+    "ENABLE_PANDOC_CONVERSIONS": false, // Enable pandoc (Markdown→LaTeX) conversions
+    "PANDOC_IMAGE": "ollitex/pandoc", // Pandoc compile image (locally built via images/pandoc-amd64/Dockerfile)
+    "FILE_IGNORE_PATTERN": null, // File ignore pattern for sync/compile
+    "ENABLE_PYTHON_RUNNER": false, // Enable the Python runner
+    "ENABLE_PDF_CACHING": true, // Enable PDF caching
+    "ENABLE_PDF_CACHING_DARK": false, // Dark-mode PDF-caching variant (clsitex)
+    "PDF_CACHING_MIN_CHUNK_SIZE": 1024, // PDF-caching minimum chunk size (clsitex)
+    "PDF_CACHING_MAX_PROCESSING_TIME": 10000, // PDF-caching max processing time, ms (clsitex)
+    "PDF_CACHING_ENABLE_WORKER_POOL": false, // Use the PDF-caching worker pool (clsitex)
+    "PDF_CACHING_WORKER_POOL_SIZE": 4, // PDF-caching worker pool size (clsitex)
+    "PDF_CACHING_WORKER_POOL_BACK_LOG_LIMIT": 40, // PDF-caching worker pool backlog limit (clsitex)
+    "ENABLE_PNG2PDF_CONVERSIONS": false, // Enable PNG→PDF slow-PNG conversion (clsitex)
+    "PNG2PDF_IMAGE": "quay.io/sharelatex/png2pdf:2026-06-24", // PNG→PDF compile image (clsitex)
+    "PNG2PDF_MIN_FILE_SIZE_BYTES": 1048576, // Skip PNGs smaller than this (bytes, clsitex)
+    "ENABLE_PDF_CONVERSIONS": false, // Enable PDF (pdftocairo) conversions (clsitex)
+    "PDFTOCAIRO_IMAGE": "ollitex/pdftocairo", // pdftocairo (PDF-to-JPEG) conversion image (locally built via images/pdftocairo-amd64/Dockerfile)
+    "CLSI_CONVERSION_TIMEOUT_SECONDS": 60, // Conversion job timeout, seconds (clsitex)
+    "PRECIOUS_FILE_PATTERN": null, // Precious-file glob kept on cache clears (clsitex)
+    "TEXLIVE_OPENOUT_ANY": null, // Openout-any file whitelist (clsitex)
+    "TEXLIVE_MAX_PRINT_LINE": null, // max_print_line value for TeX compiles (clsitex)
+    "ALLOWED_COMPILE_GROUPS": null, // Space-separated allowed compile groups (clsitex)
+    // ── limits ──
+    "MAX_UPLOAD_SIZE": 50, // Max upload size (MiB)
+    "WEBDAVINTERFACE_MAX_BODY_MB": 50, // webdavinterface JSON body limit (MB)
+    "DROPBOXINTERFACE_MAX_BODY_MB": 50, // dropboxinterface JSON body limit (MB)
+    "GITHUBINTERFACE_MAX_BODY_MB": 10, // githubinterface JSON body limit (MB)
+    "DATAMANIPULATOR_MAX_BODY_MB": 10, // datamanipulator JSON body limit (MB)
+    "MAX_ENTITIES_PER_PROJECT": 2000, // Max files per project
+    "ARCHIVE_ON_SOFT_DELETE": false, // Archive project content on soft-delete (docstore)
+    "KEEP_SOFT_DELETED_DOCS_ARCHIVED": false, // Keep soft-deleted docs archived (docstore)
+    "MAX_DELETED_DOCS": 2000, // Soft-deleted docs kept before purge (docstore)
+    "UN_ARCHIVE_BATCH_SIZE": 50, // Un-archive batch size (docstore)
+    "PARALLEL_ARCHIVE_JOBS": 5, // Parallel archive jobs (docstore)
+    "ARCHIVING_LOCK_DURATION_MS": 60000, // Archiving lock duration, ms (docstore)
+    "INSTANCE_STATS_RETENTION_DAYS": null, // Instance-stats retention (days)
+    "OVERLEAF_LINKED_URL_BLOCKED_NETWORKS": null, // CIDR networks blocked by the linked-URL proxy
+    "PROCESS_NOTIFICATIONS_BATCH_SIZE": 100, // Notification-dispatch batch size (cronmail)
+    "OVERLEAF_NOTIFICATIONS_MAX_ATTEMPTS": 3, // Max dispatch attempts per notification (cronmail)
+    "OVERLEAF_NOTIFICATION_SILENCE_PERIOD_MS": 7200000, // Dispatch backoff silence period, ms (cronmail)
+    "OVERLEAF_BIB_LIBRARY_TRASH_RETENTION_DAYS": null, // Reference-library trash retention (days)
+    "OVERLEAF_PROJECT_HARD_DELETION_DELAY": 7776000000, // Project hard-deletion delay (ms)
+    "OVERLEAF_USER_HARD_DELETION_DELAY": 7776000000, // User hard-deletion delay (ms)
+    // ── core ──
+    "OVERLEAF_ENABLE_REGISTRATION_PAGE": true, // Enable the self-registration page
+    "OVERLEAF_ALLOWED_REGISTRATION_EMAIL_DOMAINS": null, // Allowed registration email domains (comma/space list)
+    "OVERLEAF_REGISTRATION_DISABLED_REDIRECT": null, // Redirect when registration is disabled
+    "OVERLEAF_TEMPLATES_USER_ID": null, // Template-gallery owner user id
+    "OVERLEAF_TEMPLATE_CATEGORIES": null, // Extra template categories (space list)
+    "OVERLEAF_TEMPLATE_GALLERY": false, // Enable the template gallery
+    "LLM_ENABLED": null, // Enable LLM features
+    "LLM_ADMIN_SETTINGS_PATH": null, // LLM admin settings path
+    "LANGUAGE_TOOL_LEVEL": null, // LanguageTool integration level
+    // ── services ──
+    "LANGUAGE_TOOL_HOST": null, // LanguageTool host
+    "LANGUAGE_TOOL_PORT": null, // LanguageTool port
+    "LANGUAGE_TOOL_URL": null, // LanguageTool base URL
+    // ── security ──
+    "OVERLEAF_SESSION_SECRET": null, // Session/cookie encryption secret  [secret: masked in listings; field-encrypted in the store]
+    "CRYPTO_RANDOM": null, // Random crypto material (legacy secret)  [secret: masked in listings; field-encrypted in the store]
+    "SESSION_SECRET_UPCOMING": null, // Upcoming session secret (rotation)  [secret: masked in listings; field-encrypted in the store]
+    "SESSION_SECRET_FALLBACK": null, // Fallback session secret (rotation)  [secret: masked in listings; field-encrypted in the store]
+    "WEB_API_USER": null, // Internal web↔api basic-auth user  [secret: masked in listings; field-encrypted in the store]
+    "WEB_API_PASSWORD": null, // Internal web↔api basic-auth password  [secret: masked in listings; field-encrypted in the store]
+    "STAGING_PASSWORD": null, // history-v1 basic-auth password  [secret: masked in listings; field-encrypted in the store]
+    "OT_JWT_AUTH_KEY": null, // history-v1 JWT signing key  [secret: masked in listings; field-encrypted in the store]
+    "OT_JWT_AUTH_OLD_KEY": null, // history-v1 JWT old signing key (rotation)  [secret: masked in listings; field-encrypted in the store]
+    "OT_JWT_AUTH_ALG": "HS256", // history-v1 JWT algorithm
+    "V1_HISTORY_USER": null, // history-v1 basic-auth user  [secret: masked in listings; field-encrypted in the store]
+    "V1_HISTORY_PASSWORD": null, // history-v1 basic-auth password (web side)  [secret: masked in listings; field-encrypted in the store]
+    "REALTIME_USER": null, // real-time API user  [secret: masked in listings; field-encrypted in the store]
+    "REALTIME_PASS": null, // real-time API password  [secret: masked in listings; field-encrypted in the store]
+    "SECRET_TOKEN": null, // Generic secret token  [secret: masked in listings; field-encrypted in the store]
+    "OVERLEAF_INVITE_TOKEN_SECRET": null, // Invite token signing secret  [secret: masked in listings; field-encrypted in the store]
+    "SHARED_SERVICE_TOKEN": null, // Shared-secret token for the Go service plane  [secret: masked in listings; field-encrypted in the store]
+    "TOKEN_CIPHER_FILE": null, // Token cipher file
+    "TOKEN_CIPHER_LABEL": null, // Token cipher label
+    "TOKEN_CIPHER_PASSWORD": null, // Token cipher password  [secret: masked in listings; field-encrypted in the store]
+    "SITE_SETTINGS_CIPHER_FILE": null, // Site-settings cipher file
+    "SITE_SETTINGS_CIPHER_LABEL": null, // Site-settings cipher label
+    "BCRYPT_ROUNDS": null, // bcrypt cost rounds
+    // ── test ──
+    "SMOKE_TEST_USER_ID": null, // Smoke-test user id (dev)
+    "WEB_GO_DEBUG_AUTH": null, // Go web debug auth override (dev)
+
+    // ── stack (boot plane — the settings that START the main container plane;
+    //     historically toolkit/lib/default.rc + overleaf.rc. Owner 2026-10-06:
+    //     managed through this registry + the config store — one key space, one
+    //     source of truth; no docker-env fallbacks.) ──
+    "TOOLKIT_PROJECT_NAME": "ollitex", // Stack/instance identity (project name, container prefix)
+    "OVERLEAF_LISTEN_IP": "127.0.0.1", // Bind address of the main ollitex container
+    "OVERLEAF_PORT": 80, // Published port of the main ollitex container
+    "MONGO_ENABLED": true, // Start the MongoDB container (content DB)
+    "MONGO_DATA_PATH": "data/mongo", // Host folder for MongoDB data (inside the mounted data dir)
+    "MONGO_URL": "mongodb://mongo:27017/sharelatex?replicaSet=overleaf", // Mongo connection string (e2e-proven; single-node RS "overleaf")  [secret: masked; field-encrypted]
+    "REDIS_ENABLED": true, // Start the Redis container (sessions/cache)
+    "REDIS_DATA_PATH": "data/redis", // Host folder for Redis persistence
+    "REDIS_HOST": "redis", // Redis host as seen by the app containers
+    "REDIS_PORT": 6379, // Redis port
+    "POSTGRES_ENABLED": true, // Start the Postgres container (config DB + historyv1 planes)
+    "POSTGRES_DATA_PATH": "data/postgres", // Host folder for Postgres data (postgres:18+ layout)
+    "POSTGRES_USER": "overleaf", // Postgres superuser name
+    "POSTGRES_DB": "overleaf-history-v1", // Primary Postgres database (shared DSN plane)
+    "SEAWEEDFS_ENABLED": true, // Start the SeaweedFS S3 containers (durable storage)
+    "NGINX_ENABLED": false, // Start the TLS proxy (nginx) container
+    "NGINX_CONFIG_PATH": null, // nginx.conf path (host) for the TLS proxy
+    "NGINX_HTTP_PORT": 80, // nginx HTTP (pre-TLS) port
+    "TLS_PORT": 443, // Published TLS port when the proxy is enabled
+    "LANGUAGE_TOOL_ENABLED": false, // Start the LanguageTool grammar-checking container
+    "WAKA_API_ENABLED": false, // Start the Waka API (wakapi) service (profile "wakapi")
+    "LANGUAGE_TOOL_DATA_PATH": "data/languagetool", // Host folder for LanguageTool data/n-grams
+    "LANGUAGE_TOOL_NGRAM_LANGUAGES": "en,de,es,fr", // Comma-separated n-gram languages
+    "MONITORING_ENABLED": false, // Start the Prometheus + Grafana + exporters observability stack (D22 ecosystem)
+    "MONITORING_DATA_PATH": "data/monitoring", // Host folder for the observability state
+    "PROMETHEUS_PORT": 9090, // Published Prometheus port
+    "GRAFANA_PORT": 3180, // Published Grafana port (avoids the internal :3000)
+    // GRAFANA_ADMIN_PASSWORD: secret — stored field-encrypted when active.
+    "GRAFANA_ADMIN_PASSWORD": null, // no default: the toolkit generates + stores one (secret)
+    // Grafana hub-kiosk opt-in (off by default per the d22 owned decision)
+    "HUB_GRAFANA_EMBED_URL": null, // Grafana base for the hub stats kiosk pane (empty = hidden)
+    "GRAFANA_ANONYMOUS": false, // anonymous Viewer role for kiosk embeds (off by default)
+    "GRAFANA_CSP_FRAME_ANCESTORS": "self", // Grafana CSP frame-ancestors ('self' = the default)
+    "PROMETHEUS_IMAGE": "prom/prometheus:v2.53.5", // same pin as server-ce d22
+    "GRAFANA_IMAGE": "grafana/grafana-oss:11.6.0", // same pin as server-ce d22
+    "MONGODB_EXPORTER_IMAGE": "percona/mongodb_exporter:0.43.0",
+    "REDIS_EXPORTER_IMAGE": "oliver006/redis_exporter:v1.58.0-alpine",
+    "NODE_EXPORTER_IMAGE": "prom/node-exporter:v1.9.1", // same pin as server-ce d22
+    "MONGODB_EXPORTER_PORT": 9216, // Published MongoDB exporter port
+    "REDIS_EXPORTER_PORT": 9121, // Published Redis exporter port
+    "MONITORING_MONGO_HOST": "overleafmongo", // Mongo container name for the monitoring containers
+    "MONITORING_MONGO_PORT": 27017, // Mongo port for the monitoring containers
+    "MONITORING_REDIS_HOST": "overleafredis", // Redis container name for the monitoring containers
+    "MONITORING_REDIS_PORT": 6379, // Redis port for the monitoring containers
+    "SIBLING_CONTAINERS_ENABLED": false, // Sandboxed compiles in sibling containers (needs socket)
+    "SIBLING_CONTAINERS_PULL": true,
+    "GITBRIDGE_SERVICE_ENABLED": true, // run git-bridge container (app toggle is GIT_BRIDGE_ENABLED)
+    "GIT_BRIDGE_IMAGE": "gitbridge-go:latest", // GitBridge image pin
+    "GIT_BRIDGE_DATA_PATH": "data/gitbridge", // GitBridge data bind mount
+    "GIT_BRIDGE_RUNTIME_JSON": "config/runtime.json", // git-bridge runtime.json host path
+    "CHECKUSER_ENABLED": false, // checkuser audit checker
+    "CHECKUSER_IMAGE": "check_user_image", // checkuser image pin
+    "CHECKUSER_DATA_PATH": "data/checkuser", // checkuser data bind mount
+    // ── stack image pins (the version plane, from toolkit/lib/images.env) ──
+    "IMAGE_VERSION": "main", // OlliTeX app image version (config/version)
+    "OLLITEX_IMAGE": null, // Full OlliTeX app image (default: ollitex/ollitex:$IMAGE_VERSION)
+    "MONGO_IMAGE": "mongo:9.0", // MongoDB image pin (owner safety directive 2026-10-04)
+    "MONGO_VERSION": 9, // Mongo major version (MONGOSH vs mongo + replSet args)
+    "REDIS_IMAGE": "redis:8.10-alpine3.23", // Redis image pin (owner safety directive 2026-10-04)
+    "REDIS_AOF_PERSISTENCE": true, // Redis AOF + save-on-60s persistence
+    "POSTGRES_IMAGE": "postgres:18-alpine", // Postgres image pin (owner-pinned)
+    "POSTGRES_PASSWORD": null, // Postgres DB password  [secret: masked in listings; field-encrypted in the store]
+    "NGINX_IMAGE": "nginx:1.30-alpine", // nginx (TLS proxy) image pin
+    "TEXLIVE_IMAGE": "texlive/texlive:latest-full", // TeX Live sandboxed-compile image
+    "TYPST_IMAGE": null, // Typst compile image pin (digest-pinned)
+    "LANGUAGE_TOOL_IMAGE": "erikvl87/languagetool:latest", // LanguageTool image pin
+    "LANGUAGETOOL_URL": "http://languagetool:8010", // Grammar-service URL (admin-visible)
+    "OVERLEAF_DATA_PATH": "data/ollitex", // Main app data folder (mounted data dir)
+    "OVERLEAF_LOG_PATH": null, // Optional host log folder
+    "OVERLEAF_TRUSTED_PROXY_IPS": "loopback,172.16.0.0/12", // Trusted proxy IPs (docker 172.16.0.0/12)
+    "TLS_PRIVATE_KEY_PATH": null, // Host path of the nginx TLS private key
+    "TLS_CERTIFICATE_PATH": null, // Host path of the nginx TLS certificate
+    "OVERLEAF_SKIP_RETRACTION_CHECK": null // Skip the retracted-version guard (air-gapped)
+}

@@ -130,8 +130,8 @@ build-pandoc:
 	  --build-arg PANDOC_CORE_VERSION=$(PANDOC_BASE_VERSION) \
 	  --tag $(OVERLEAF_PANDOC_TAG) \
 	  $(MONOREPO_ROOT)
-# Builds the git-bridge jar inside the image (mvn stage), then the runtime.
-# Context is services/git-bridge (carries its own .dockerignore + pom.xml/src).
+# Builds the Go git-bridge (replacement for sharelatex/git-bridge Java).
+# Context is the MONOREPO ROOT: the Go module lives at go/ + cmd/ + go.mod.
 # Tag matches the image consumed by develop/docker-compose.yml.
 build-git-bridge:
 	docker build \
@@ -142,7 +142,7 @@ build-git-bridge:
 	  --file $(GITBRIDGE_DIR)/Dockerfile \
 	  --tag $(OVERLEAF_GITBRIDGE_TAG) \
 	  --tag $(OVERLEAF_GITBRIDGE_VERSION) \
-	  $(GITBRIDGE_DIR)
+	  $(MONOREPO_ROOT)
 # texlive-base <base-tag>
 # Make the texlive-full base image (Ubuntu + system deps + fonts + R)
 # for a year family available locally: pull $(TEXLIVE_IMAGE):base-<base-tag>
