@@ -13,6 +13,14 @@ texpreview cycle stack 2026-12-23 (peer agent report) and on the develop stack.
   compose network).
 - `internal.web.port` defaults to `WEB_PORT || 3000`. If your nginx upstream
   expects `:80`, either repoint the upstream to `3000` or set `WEB_PORT=80`.
+- **Production-layout images serve pages through their in-image nginx**
+  (`server-ce/nginx/overleaf.conf`: `location /` → `127.0.0.1:4000` = web-api).
+  Container port `3000` is therefore NOT the public page port in that layout:
+  a direct `:3000` probe hits the metrics-only express router (404 on page
+  routes, 200 on `/metrics`) and looks like missing routes. Boot-gate probes
+  against production-layout images must target the nginx port (`:80`, or the
+  mapped host port); the develop stack differs (develop-web image runs app.mjs
+  directly on `:3000`, no nginx split).
 
 ## Required secrets and gates
 

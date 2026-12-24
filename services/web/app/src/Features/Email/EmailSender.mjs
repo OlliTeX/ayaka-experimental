@@ -98,7 +98,10 @@ async function sendEmail(options, emailType) {
     metrics.inc('email')
     const sendMailOptions = {
       to: options.to,
-      from: options.from || EMAIL_SETTINGS.fromAddress || '',
+      // From fallback chain: per-send override > configured email.fromAddress >
+      // admin email (the instance's contact address). An EMPTY From trips the
+      // uni-bremen milter (451 pymilter untrapped exception), so never send one.
+      from: options.from || EMAIL_SETTINGS.fromAddress || Settings.adminEmail || '',
       subject: options.subject,
       html: options.html,
       text: options.text,
