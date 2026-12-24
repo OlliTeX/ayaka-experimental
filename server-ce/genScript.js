@@ -12,15 +12,14 @@ switch (process.argv.pop()) {
       console.log('pushd', `services/${service.name}`)
       switch (service.name) {
         case 'web':
-          // precompile pug in background
-          console.log('yarn run precompile-pug &')
-          console.log('pug_precompile=$!')
-
           // Avoid downloading of cypress
           console.log('export CYPRESS_INSTALL_BINARY=0')
 
           // install webpack and frontend dependencies
           console.log('yarn install || yarn install || yarn install')
+          // precompile pug AFTER install: running it in the background raced
+          // the install and failed with ERR_MODULE_NOT_FOUND (no .pnp.cjs yet)
+          console.log('yarn run precompile-pug')
           // list the translation keys the frontend uses, webpack bundles only those
           console.log('yarn run extract-translations')
           // run webpack
@@ -29,9 +28,6 @@ switch (process.argv.pop()) {
           console.log('yarn run pyodide:fetch')
           // uninstall webpack and frontend dependencies
           console.log('yarn workspaces focus --all --production')
-
-          // Wait for pug precompile to finish
-          console.log('wait "$pug_precompile"')
           break
         default:
           console.log(`echo ${service.name} does not require a compilation`)
