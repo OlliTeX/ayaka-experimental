@@ -257,6 +257,7 @@ services:
       # handler's AES-256-GCM credential store (local test-world value).
       DROPBOX_APP_KEY: ${DROPBOX_APP_KEY}
       DROPBOX_APP_SECRET: ${DROPBOX_APP_SECRET}
+      DROPBOX_TOKEN_CIPHER_PASSWORD: ${DROPBOX_TOKEN_CIPHER_PASSWORD}
       WEBDAV_TOKEN_CIPHER_PASSWORD: ${WEBDAV_TOKEN_CIPHER_PASSWORD}
       LANGUAGE_TOOL_URL: http://languagetool:8010
       # Zotero (e2e): enable flag + app creds from .env.test (git-ignored) —
