@@ -17,6 +17,7 @@ import ProjectEntityUpdateHandler from './ProjectEntityUpdateHandler.mjs'
 import ProjectGetter from './ProjectGetter.mjs'
 import ProjectLocator from './ProjectLocator.mjs'
 import ProjectOptionsHandler from './ProjectOptionsHandler.mjs'
+import { notifyProjectStructureChanged } from './ProjectStructureNotifier.mts'
 import SafePath from './SafePath.mjs'
 import TpdsProjectFlusher from '../ThirdPartyDataStore/TpdsProjectFlusher.mjs'
 import _ from 'lodash'
@@ -24,6 +25,11 @@ import TagsHandler from '../Tags/TagsHandler.mjs'
 import ClsiCacheManager from '../Compile/ClsiCacheManager.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
 import ChatApiHandler from '../Chat/ChatApiHandler.mjs'
+import { isDocumentMetadata } from '@overleaf/editor-core'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
+import { getLatestSnapshot } from '../History/HistoryOTContentManager.mjs'
+import { getRootDocPathname } from '../History/HistoryOTRootDoc.mjs'
+import { ProjectCreationSources } from './ProjectCreationSources.mjs'
 
 const TAG_COLOR_RED = '#f04343'
 const DEBUG_TAG_NAME = 'Debug'
@@ -44,6 +50,9 @@ async function duplicate(
     isDebugCopy: false,
     cloneHistory: false,
     cloneRanges: false,
+    cloneFromHistory: false,
+    workspaceRef: undefined,
+    otMigrationStage: undefined,
   }
 ) {
   await DocumentUpdaterHandler.promises.flushProjectToMongo(originalProjectId)
@@ -59,11 +68,15 @@ async function duplicate(
       overleaf: true,
     }
   )
-  const { path: rootDocPath } = await ProjectLocator.promises.findRootDoc({
-    project: originalProject,
-  })
-
-  const originalEntries = _getFolderEntries(originalProject.rootFolder[0])
+  const historyOwnedProject = fileTreeIsInHistory(originalProject)
+  const newOtMigrationStage = historyOwnedProject
+    ? originalProject.overleaf.history.otMigrationStage
+    : opts.otMigrationStage
+  const copyIntoHistory = newOtMigrationStage != null
+  const { rootDocPath, originalEntries, originalFileEntries } =
+    historyOwnedProject
+      ? await _getSnapshotEntries(originalProject)
+      : await _getMongoEntries(originalProject)
 
   await Modules.promises.hooks.fire('preDuplicateProject', {
     owner,
@@ -71,10 +84,15 @@ async function duplicate(
     newProjectName,
     tags,
     originalProject,
-    originalEntries,
+    originalFileEntries,
   })
 
+  // fields set on the new project document by ProjectCreationHandler
   const attributes = {}
+  if (opts.workspaceRef) {
+    // create the copy directly in the chosen workspace
+    attributes.workspace_ref = opts.workspaceRef
+  }
   if (opts.isDebugCopy) {
     attributes.isDebugCopyOf = originalProjectId
     // - Create new tag on owner._id if it doesn't already exist
@@ -92,6 +110,7 @@ async function duplicate(
     'fromV1TemplateVersionId',
   ])
   segmentation.duplicatedFromProject = originalProjectId
+  segmentation.source = opts.source ?? ProjectCreationSources.DUPLICATE
 
   // count the number of tags before and after, for analytics
   segmentation['original-tags'] =
@@ -123,7 +142,8 @@ async function duplicate(
   const newProject = await ProjectCreationHandler.promises.createBlankProject(
     owner._id,
     newProjectName,
-    attributes
+    attributes,
+    copyIntoHistory ? { otMigrationStage: newOtMigrationStage } : {}
   )
 
   let prepareClsiCacheInBackground = Promise.resolve()
@@ -146,43 +166,79 @@ async function duplicate(
       newProject._id,
       originalProject.compiler
     )
-    const [docEntries, fileEntries] = await Promise.all([
-      _copyDocs(
-        originalEntries.docEntries,
-        originalProject,
-        newProject,
-        opts.cloneRanges
-      ),
-      _copyFiles(
-        originalEntries.fileEntries,
-        originalProject,
-        newProject,
-        opts.cloneHistory
-      ),
-    ])
-    const projectVersion =
-      await ProjectEntityMongoUpdateHandler.promises.createNewFolderStructure(
-        newProject._id,
-        docEntries,
-        fileEntries
-      )
-    // Silently ignore the rootDoc in case it's not valid per the new limits.
-    // Ignore the new limits in case we are creating a debug copoy.
-    if (
-      rootDocPath &&
-      (ProjectEntityUpdateHandler.isPathValidForRootDoc(
-        rootDocPath.fileSystem
-      ) ||
-        opts.isDebugCopy)
-    ) {
-      await _setRootDoc(newProject._id, rootDocPath.fileSystem)
-    }
-    if (!opts.cloneHistory) {
-      await _notifyDocumentUpdater(newProject, owner._id, {
-        newFiles: fileEntries,
-        newDocs: docEntries,
-        newProject: { version: projectVersion },
-      })
+    if (copyIntoHistory) {
+      // With cloneHistory, the clone stays empty until the caller's separate
+      // clone-history request (admin panel) copies the history into it.
+      if (!opts.cloneHistory) {
+        if (!historyOwnedProject) {
+          // The source's edits only reach history-v1 once project-history has them.
+          await HistoryManager.promises.flushProject(originalProjectId)
+        }
+        await HistoryManager.promises.cloneLatest(
+          originalProject.overleaf.history.id,
+          newProject.overleaf.history.id.toString(),
+          opts.cloneRanges,
+          owner._id.toString(),
+          rootDocPath?.replace(/^\//, '')
+        )
+      }
+    } else {
+      let docEntries, fileEntries
+      // cloneHistory clones the entire multi-chunk history verbatim, a strict
+      // superset of the shallow single-snapshot clone cloneFromHistory does;
+      // running the latter too would write a chunk under the wrong project id
+      // (the target's real history id isn't known yet when cloneHistory
+      // reserves a fresh one) and leave the real history uninitialized.
+      if (opts.cloneFromHistory && !opts.cloneHistory) {
+        ;({ docEntries, fileEntries } = await _copyFromHistorySnapshot(
+          originalProject,
+          newProject,
+          opts.cloneRanges,
+          owner._id
+        ))
+      } else {
+        ;[docEntries, fileEntries] = await Promise.all([
+          _copyDocs(
+            originalEntries.docEntries,
+            originalProject,
+            newProject,
+            opts.cloneRanges
+          ),
+          _copyFiles(
+            originalEntries.fileEntries,
+            originalProject,
+            newProject,
+            opts.cloneHistory
+          ),
+        ])
+      }
+
+      const projectVersion =
+        await ProjectEntityMongoUpdateHandler.promises.createNewFolderStructure(
+          newProject._id,
+          docEntries,
+          fileEntries
+        )
+      // Silently ignore the rootDoc in case it's not valid per the new limits.
+      // Ignore the new limits in case we are creating a debug copoy.
+      if (
+        rootDocPath &&
+        (ProjectEntityUpdateHandler.isPathValidForRootDoc(rootDocPath) ||
+          opts.isDebugCopy)
+      ) {
+        await _setRootDoc(newProject._id, rootDocPath)
+      }
+      if (!opts.cloneHistory && !opts.cloneFromHistory) {
+        // For cloneHistory, the history is cloned in bulk separately.
+        // For cloneFromHistory, cloneProjectShallow already wrote the target's
+        // history chunk directly; notifying document-updater here would make it
+        // record the same structural changes into history a second time.
+        await _notifyStructureChanged(newProject, owner._id, {
+          newFiles: fileEntries,
+          newDocs: docEntries,
+          newProject: { version: projectVersion },
+        })
+      }
     }
     await TpdsProjectFlusher.promises.flushProjectToTpds(newProject._id)
 
@@ -217,6 +273,91 @@ async function duplicate(
   } catch { /* empty */}
 
   return newProject
+}
+
+function _applyMetadata(file, metadata) {
+  if (!metadata) return file
+
+  if (metadata.provider) {
+    file.linkedFileData = metadata
+  }
+  if (metadata.importedAt) {
+    file.created = new Date(metadata.importedAt)
+  }
+  return file
+}
+
+async function _copyFromHistorySnapshot(
+  fromProject,
+  toProject,
+  cloneRanges,
+  userId
+) {
+  const fromProjectHistoryId = fromProject.overleaf?.history?.id
+  const toProjectId = toProject._id.toString()
+
+  await HistoryManager.promises.flushProject(fromProject._id.toString())
+
+  const { docEntries: rawDocs, fileEntries: rawFiles } =
+    await HistoryManager.promises.cloneLatest(
+      fromProjectHistoryId,
+      toProjectId,
+      cloneRanges,
+      userId.toString()
+    )
+
+  const docEntries = []
+  await promiseMapWithLimit(5, rawDocs, async entry => {
+    const docEntry = {
+      doc: new Doc({ name: entry.name }),
+      path: entry.path,
+      docLines: entry.docLines,
+      ranges: entry.ranges,
+    }
+    await DocstoreManager.promises.updateDoc(
+      toProjectId,
+      docEntry.doc._id.toString(),
+      docEntry.docLines,
+      0,
+      docEntry.ranges || {}
+    )
+    docEntries.push(docEntry)
+  })
+
+  const fileEntries = rawFiles.map(entry => {
+    const file = new File({ name: entry.file.name, hash: entry.file.hash })
+    return {
+      file: _applyMetadata(file, entry.file.metadata),
+      path: entry.path,
+    }
+  })
+
+  return { fileEntries, docEntries }
+}
+
+async function _getMongoEntries(project) {
+  const { path } = await ProjectLocator.promises.findRootDoc({ project })
+  const originalEntries = _getFolderEntries(project.rootFolder[0])
+  return {
+    rootDocPath: path?.fileSystem,
+    originalEntries,
+    originalFileEntries: originalEntries.fileEntries,
+  }
+}
+
+async function _getSnapshotEntries(project) {
+  const { snapshot } = await getLatestSnapshot(project.overleaf.history.id)
+  const pathname = await getRootDocPathname(project, snapshot)
+  const fileEntries = []
+  for (const path of snapshot.getFilePathnames()) {
+    const file = snapshot.getFile(path)
+    if (file.isEditable() && isDocumentMetadata(file.getMetadata())) continue
+    fileEntries.push({ file: { hash: file.getHash() }, path: `/${path}` })
+  }
+  return {
+    rootDocPath: pathname && `/${pathname}`,
+    originalFileEntries: fileEntries,
+  }
 }
 
 function _getFolderEntries(folder, folderPath = '/') {
@@ -327,7 +468,7 @@ async function _copyFiles(
       }
       if (cloneHistory) {
         // All blobs will be cloned in bulk. Do not clone each individually.
-        return { createdBlob: true, file, path }
+        return { file, path }
       }
       try {
         await HistoryManager.promises.copyBlob(
@@ -336,7 +477,7 @@ async function _copyFiles(
           file.hash,
           Settings.maxUploadSize
         )
-        return { createdBlob: true, file, path }
+        return { file, path }
       } catch (err) {
         throw OError.tag(err, 'unexpected error copying blob', {
           path: path.replace(/^\//, ''),
@@ -360,14 +501,13 @@ async function _setRootDoc(projectId, path) {
   await ProjectEntityUpdateHandler.promises.setRootDoc(projectId, rootDoc._id)
 }
 
-async function _notifyDocumentUpdater(project, userId, changes) {
+async function _notifyStructureChanged(project, userId, changes) {
   const projectHistoryId =
     project.overleaf && project.overleaf.history && project.overleaf.history.id
-  await DocumentUpdaterHandler.promises.updateProjectStructure(
-    project._id,
+  await notifyProjectStructureChanged(
+    project._id.toString(),
     projectHistoryId,
-    userId,
     changes,
-    null
+    { userId: userId.toString() }
   )
 }

@@ -1,91 +1,82 @@
 // @ts-check
 
 import Settings from '@overleaf/settings'
+import Modules from '../../infrastructure/Modules.mjs'
 
 /**
  * @typedef {import('../../../../types/subscription/plan').StripeLookupKeyVersion} StripeLookupKeyVersion
+ * @typedef {import('../../../../types/subscription/plan').LocalizedPlanPricing} LocalizedPlanPricing
  */
 
 // The version new subscriptions are priced at, unless overridden by the getPriceVersion/getPriceVersionForUser hooks.
 /** @type {StripeLookupKeyVersion} */
-export const DEFAULT_PRICE_VERSION = 'feb2026'
+export const DEFAULT_PRICE_VERSION = 'aug2026'
 
-// Every version we currently serve prices at: the default, plus any additional defined
-// versions. Only prices NEW subscriptions
-// can start at, not retired prices that existing subscriptions might still be
-// on.
+// Every version we currently serve prices at: the default, plus any additional
+// versions defined in settings. Only prices NEW subscriptions can start at, not
+// retired prices that existing subscriptions might still be on.
 /** @type {StripeLookupKeyVersion[]} */
 export const PRICE_VERSIONS = [
   DEFAULT_PRICE_VERSION,
-  // These additional versions include the new price
   ...(Settings.additionalPriceVersions ?? []),
 ]
 
 // How coarsely the per-month price of an annually billed plan is rounded for
-// display, unless a price version overrides it.
-const DEFAULT_ROUNDING_INCREMENT = 0.05
-const NEW_PRICES_ROUNDING_INCREMENT = 0.25
+// display.
+const ROUNDING_INCREMENT = 0.25
 
 /**
  * The per-month price shown when a plan or add-on is billed annually: the
  * annual price divided by twelve, rounded up to the nearest increment for a
  * tidy display value.
  *
- * @param {StripeLookupKeyVersion} version
- * @returns {(annual: number) => number}
+ * @param {number} annual
+ * @returns {number}
  */
-export function getRoundedTwelfth(version) {
-  const increment =
-    version === DEFAULT_PRICE_VERSION
-      ? DEFAULT_ROUNDING_INCREMENT
-      : NEW_PRICES_ROUNDING_INCREMENT
-  return annual =>
-    Math.round(Math.ceil(annual / 12 / increment) * increment * 100) / 100
+export function roundedTwelfth(annual) {
+  return (
+    Math.round(
+      Math.ceil(annual / 12 / ROUNDING_INCREMENT) * ROUNDING_INCREMENT * 100
+    ) / 100
+  )
 }
 
 /**
- * The saving from billing annually rather than monthly, as a fraction of what a
- * year of monthly billing would cost.
+ * The whole months of monthly billing that an annual price does not cover,
+ * floored so the figure is never overstated.
  *
  * @param {number} monthly
  * @param {number} annual
  * @returns {number}
  */
-export function annualSavings(monthly, annual) {
-  return 1 - annual / (monthly * 12)
+export function annualMonthsFree(monthly, annual) {
+  return Math.floor(12 - annual / monthly)
 }
 
-/** @type {Map<StripeLookupKeyVersion, any>} */
-const localizedPlanPricingCache = new Map()
+/**
+ * The saving from billing annually, as a whole percentage of a year of monthly
+ * billing, floored so the figure is never overstated.
+ *
+ * @param {number} monthly
+ * @param {number} annual
+ * @returns {number}
+ */
+export function annualSavingsPercent(monthly, annual) {
+  return Math.floor(((monthly * 12 - annual) * 100) / (monthly * 12))
+}
+
+// The bar for claiming a saving, held to by the plans page badge and the annual
+// switch prompt alike
+export const MIN_ANNUAL_MONTHS_FREE = 3
 
 /**
- * The localized plan pricing table for a price version:
- * Settings.localizedPlanPricing with the version's overrides from
- * Settings.localizedPlanPricingByVersion applied on top.
+ * The localized plan pricing table for a price version
  *
  * @param {StripeLookupKeyVersion} version
- * @returns {any}
+ * @returns {Promise<LocalizedPlanPricing | undefined>}
  */
-export function getLocalizedPlanPricing(version) {
-  const overrides = Settings.localizedPlanPricingByVersion?.[version]
-  if (!overrides) {
-    return Settings.localizedPlanPricing
-  }
-  let pricing = localizedPlanPricingCache.get(version)
-  if (!pricing) {
-    pricing = {}
-    for (const [currency, plans] of Object.entries(
-      Settings.localizedPlanPricing
-    )) {
-      pricing[currency] = {}
-      for (const [plan, prices] of Object.entries(plans)) {
-        pricing[currency][plan] = {
-          ...prices,
-          ...overrides[currency]?.[plan],
-        }
-      }
-    }
-    localizedPlanPricingCache.set(version, pricing)
-  }
-  return pricing
+export async function getLocalizedPlanPricing(version) {
+  return (
+    await Modules.promises.hooks.fire('getLocalizedPlanPricing', version)
+  )?.[0]
 }

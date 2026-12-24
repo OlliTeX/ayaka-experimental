@@ -18,8 +18,10 @@ import ProjectLocator from './ProjectLocator.mjs'
 import ProjectOptionsHandler from './ProjectOptionsHandler.mjs'
 import ProjectUpdateHandler from './ProjectUpdateHandler.mjs'
 import ProjectEntityMongoUpdateHandler from './ProjectEntityMongoUpdateHandler.mjs'
+import { notifyProjectStructureChanged } from './ProjectStructureNotifier.mts'
 import SafePath from './SafePath.mjs'
 import TpdsUpdateSender from '../ThirdPartyDataStore/TpdsUpdateSender.mjs'
+import TpdsOverLimitTracker from '../ThirdPartyDataStore/TpdsOverLimitTracker.mjs'
 import FileWriter from '../../infrastructure/FileWriter.mjs'
 import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
 import { callbackifyMultiResult, callbackify } from '@overleaf/promise-utils'
@@ -308,12 +310,11 @@ const addDocWithRanges = wrapWithLock({
         ranges,
       },
     ]
-    await DocumentUpdaterHandler.promises.updateProjectStructure(
-      projectId,
+    await notifyProjectStructureChanged(
+      projectId.toString(),
       projectHistoryId,
-      userId,
       { newDocs, newProject: project },
-      source
+      { userId, source }
     )
     return { doc, folderId: folderId || project.rootFolder[0]._id }
   },
@@ -332,32 +333,23 @@ const addFile = wrapWithLock({
     if (!SafePath.isCleanFilename(fileName)) {
       throw new Errors.InvalidNameError('invalid element name')
     }
-    const { fileRef, createdBlob } =
-      await ProjectEntityUpdateHandler._uploadFile(
-        projectId,
-        folderId,
-        fileName,
-        fsPath,
-        linkedFileData
-      )
+    const { fileRef } = await ProjectEntityUpdateHandler._uploadFile(
+      projectId,
+      folderId,
+      fileName,
+      fsPath,
+      linkedFileData
+    )
 
     return {
       projectId,
       folderId,
       userId,
       fileRef,
-      createdBlob,
       source,
     }
   },
-  async withLock({
-    projectId,
-    folderId,
-    userId,
-    fileRef,
-    createdBlob,
-    source,
-  }) {
+  async withLock({ projectId, folderId, userId, fileRef, source }) {
     const { result, project } =
       await ProjectEntityUpdateHandler._addFileAndSendToTpds(
         projectId,
@@ -368,19 +360,17 @@ const addFile = wrapWithLock({
     const projectHistoryId = project.overleaf?.history?.id
     const newFiles = [
       {
-        createdBlob,
         file: fileRef,
         path: result && result.path && result.path.fileSystem,
       },
     ]
-    await DocumentUpdaterHandler.promises.updateProjectStructure(
-      projectId,
+    await notifyProjectStructureChanged(
+      projectId.toString(),
       projectHistoryId,
-      userId,
       { newFiles, newProject: project },
-      source
+      { userId, source }
     )
-    return { fileRef, folderId, createdBlob }
+    return { fileRef, folderId }
   },
 })
 
@@ -464,12 +454,11 @@ const upsertDoc = wrapWithLock(
           path: filePath,
         },
       ]
-      await DocumentUpdaterHandler.promises.updateProjectStructure(
-        projectId,
+      await notifyProjectStructureChanged(
+        projectId.toString(),
         projectHistoryId,
-        userId,
         { oldFiles, newDocs, newProject: updatedProject },
-        source
+        { userId, source }
       )
 
       EditorRealTimeController.emitToRoom(
@@ -521,8 +510,105 @@ const upsertDoc = wrapWithLock(
   }
 )
 
+/**
+ * Finds a doc in the project, and whether the user's changes to it are
+ * tracked, for a change made through document-updater.
+ */
+async function _findDocForUpdate(projectId, docId, userId) {
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    rootFolder: true,
+    rootDoc_id: true,
+    track_changes: true,
+  })
+  if (project == null) {
+    throw new Errors.NotFoundError('project not found')
+  }
+  const { element } = await ProjectLocator.promises.findElement({
+    project,
+    element_id: docId,
+    type: 'doc',
+  })
+  const trackChanges = ProjectHelper.isTrackChangesEnabledForUser(
+    project.track_changes,
+    userId
+  )
+  return { element, trackChanges }
+}
+
 const appendToDoc = wrapWithLock(
   async (projectId, docId, lines, source, userId) => {
+    const { element, trackChanges } = await _findDocForUpdate(
+      projectId,
+      docId,
+      userId
+    )
+    return await DocumentUpdaterHandler.promises.appendToDocument(
+      projectId,
+      element._id,
+      userId,
+      lines,
+      source,
+      trackChanges
+    )
+  }
+)
+
+const addBibtexEntries = wrapWithLock(
+  async (projectId, docId, bibtex, source, userId) => {
+    const { element, trackChanges } = await _findDocForUpdate(
+      projectId,
+      docId,
+      userId
+    )
+    return await DocumentUpdaterHandler.promises.addBibtexEntries(
+      projectId,
+      element._id,
+      userId,
+      bibtex,
+      source,
+      trackChanges
+    )
+  }
+)
+
+const editBibtexEntry = wrapWithLock(
+  async (projectId, docId, bibtex, oldKey, source, userId) => {
+    const project = await ProjectGetter.promises.getProject(projectId, {
+      rootFolder: true,
+      rootDoc_id: true,
+      track_changes: true,
+    })
+    if (project == null) {
+      throw new Errors.NotFoundError('project not found')
+    }
+
+    const { element } = await ProjectLocator.promises.findElement({
+      project,
+      element_id: docId,
+      type: 'doc',
+    })
+
+    const trackChanges = ProjectHelper.isTrackChangesEnabledForUser(
+      project.track_changes,
+      userId
+    )
+
+    const result = await DocumentUpdaterHandler.promises.editBibtexEntry(
+      projectId,
+      element._id,
+      userId,
+      oldKey,
+      bibtex,
+      source,
+      trackChanges
+    )
+
+    return { ...result, doc: element }
+  }
+)
+
+const deleteBibtexEntries = wrapWithLock(
+  async (projectId, docId, keys, source, userId) => {
     const project = await ProjectGetter.promises.getProject(projectId, {
       rootFolder: true,
       rootDoc_id: true,
@@ -541,13 +627,64 @@ const appendToDoc = wrapWithLock(
       project.track_changes,
       userId
     )
-    return await DocumentUpdaterHandler.promises.appendToDocument(
+    const result = await DocumentUpdaterHandler.promises.deleteBibtexEntries(
       projectId,
       element._id,
       userId,
-      lines,
+      keys,
       source,
       trackChanges
+    )
+    return { ...result, doc: element }
+  }
+)
+
+const replaceInDoc = wrapWithLock(
+  async (
+    projectId,
+    docId,
+    edits,
+    source,
+    userId,
+    { forceTracking = false } = {}
+  ) => {
+    const { element, trackChanges } = await _findDocForUpdate(
+      projectId,
+      docId,
+      userId
+    )
+    return await DocumentUpdaterHandler.promises.replaceInDocument(
+      projectId,
+      element._id,
+      userId,
+      edits,
+      source,
+      forceTracking || trackChanges
+    )
+  }
+)
+
+const setDocIfVersion = wrapWithLock(
+  async (
+    projectId,
+    docId,
+    content,
+    source,
+    userId,
+    { forceTracking = false } = {}
+  ) => {
+    const { element, trackChanges } = await _findDocForUpdate(
+      projectId,
+      docId,
+      userId
+    )
+    return await DocumentUpdaterHandler.promises.setDocumentIfVersion(
+      projectId,
+      element._id,
+      userId,
+      content,
+      source,
+      forceTracking || trackChanges
     )
   }
 )
@@ -570,12 +707,11 @@ const upsertFile = wrapWithLock({
       name: fileName,
       linkedFileData,
     }
-    const { fileRef, createdBlob } =
-      await FileStoreHandler.promises.uploadFileFromDisk(
-        projectId,
-        fileArgs,
-        fsPath
-      )
+    const { fileRef } = await FileStoreHandler.promises.uploadFileFromDisk(
+      projectId,
+      fileArgs,
+      fsPath
+    )
 
     return {
       projectId,
@@ -585,19 +721,10 @@ const upsertFile = wrapWithLock({
       linkedFileData,
       userId,
       fileRef,
-      createdBlob,
       source,
     }
   },
-  async withLock({
-    projectId,
-    folderId,
-    fileName,
-    userId,
-    fileRef,
-    createdBlob,
-    source,
-  }) {
+  async withLock({ projectId, folderId, fileName, userId, fileRef, source }) {
     let element
     try {
       ;({ element } = await ProjectLocator.promises.findElement({
@@ -647,23 +774,21 @@ const upsertFile = wrapWithLock({
         projectName: project.name,
         folderId,
       })
-      await DocumentUpdaterHandler.promises.updateProjectStructure(
-        projectId,
+      await notifyProjectStructureChanged(
+        projectId.toString(),
         projectHistoryId,
-        userId,
         {
           oldDocs: [{ doc: existingDoc, path: path.fileSystem }],
 
           newFiles: [
             {
-              createdBlob,
               file: fileRef,
               path: path.fileSystem,
             },
           ],
           newProject: project,
         },
-        source
+        { userId, source }
       )
       EditorRealTimeController.emitToRoom(
         projectId,
@@ -679,8 +804,7 @@ const upsertFile = wrapWithLock({
         userId,
         fileRef,
         folderId,
-        source,
-        createdBlob
+        source
       )
 
       return { fileRef, isNew: false, oldFileRef: existingFile }
@@ -691,7 +815,6 @@ const upsertFile = wrapWithLock({
         folderId,
         userId,
         fileRef,
-        createdBlob,
         source,
       })
 
@@ -750,12 +873,11 @@ const upsertFileWithPath = wrapWithLock({
       name: fileName,
       linkedFileData,
     }
-    const { fileRef, createdBlob } =
-      await FileStoreHandler.promises.uploadFileFromDisk(
-        projectId,
-        fileArgs,
-        fsPath
-      )
+    const { fileRef } = await FileStoreHandler.promises.uploadFileFromDisk(
+      projectId,
+      fileArgs,
+      fsPath
+    )
 
     return {
       projectId,
@@ -765,7 +887,6 @@ const upsertFileWithPath = wrapWithLock({
       linkedFileData,
       userId,
       fileRef,
-      createdBlob,
       source,
     }
   },
@@ -777,7 +898,6 @@ const upsertFileWithPath = wrapWithLock({
     linkedFileData,
     userId,
     fileRef,
-    createdBlob,
     source,
   }) {
     const { newFolders, folder } =
@@ -799,7 +919,6 @@ const upsertFileWithPath = wrapWithLock({
       linkedFileData,
       userId,
       fileRef,
-      createdBlob,
       source,
     })
 
@@ -832,6 +951,14 @@ const deleteEntity = wrapWithLock(
         entityType,
         userId
       )
+
+    if (
+      ProjectEntityMongoUpdateHandler._countElements(newProject) <=
+      Settings.maxEntitiesPerProject
+    ) {
+      await TpdsOverLimitTracker.clearProjectOverLimit(projectId)
+    }
+
     const subtreeListing = await ProjectEntityUpdateHandler._cleanUpEntity(
       projectBeforeDeletion,
       newProject,
@@ -966,12 +1093,11 @@ const moveEntity = wrapWithLock(
       logger.error({ err }, 'error sending tpds update')
     }
 
-    return await DocumentUpdaterHandler.promises.updateProjectStructure(
-      projectId,
+    return await notifyProjectStructureChanged(
+      projectId.toString(),
       projectHistoryId,
-      userId,
       changes,
-      source
+      { userId, source }
     )
   }
 )
@@ -1025,12 +1151,11 @@ const renameEntity = wrapWithLock(
     } catch (err) {
       logger.error({ err }, 'error sending tpds update')
     }
-    return await DocumentUpdaterHandler.promises.updateProjectStructure(
-      projectId,
+    return await notifyProjectStructureChanged(
+      projectId.toString(),
       projectHistoryId,
-      userId,
       changes,
-      source
+      { userId, source }
     )
   }
 )
@@ -1099,12 +1224,11 @@ const convertDocToFile = wrapWithLock(
     })
 
     const fsPath = await FileWriter.promises.writeLinesToDisk(projectId, lines)
-    const { fileRef, createdBlob } =
-      await FileStoreHandler.promises.uploadFileFromDisk(
-        projectId,
-        { name: doc.name },
-        fsPath
-      )
+    const { fileRef } = await FileStoreHandler.promises.uploadFileFromDisk(
+      projectId,
+      { name: doc.name },
+      fsPath
+    )
     try {
       await fs.promises.unlink(fsPath)
     } catch (err) {
@@ -1119,16 +1243,15 @@ const convertDocToFile = wrapWithLock(
         userId
       )
     const projectHistoryId = project.overleaf?.history?.id
-    await DocumentUpdaterHandler.promises.updateProjectStructure(
-      projectId,
+    await notifyProjectStructureChanged(
+      projectId.toString(),
       projectHistoryId,
-      userId,
       {
         oldDocs: [{ doc, path }],
-        newFiles: [{ file: fileRef, path, createdBlob }],
+        newFiles: [{ file: fileRef, path }],
         newProject: project,
       },
-      source
+      { userId, source }
     )
 
     EditorRealTimeController.emitToRoom(
@@ -1169,31 +1292,6 @@ const convertDocToFile = wrapWithLock(
   }
 )
 
-async function setMainBibliographyDoc(projectId, newBibliographyDocId) {
-  logger.debug(
-    { projectId, mainBibliographyDocId: newBibliographyDocId },
-    'setting main bibliography doc'
-  )
-  if (projectId == null || newBibliographyDocId == null) {
-    throw new Errors.InvalidError('missing arguments (project or doc)')
-  }
-  const docPath =
-    await ProjectEntityHandler.promises.getDocPathByProjectIdAndDocId(
-      projectId,
-      newBibliographyDocId
-    )
-  if (ProjectEntityUpdateHandler.isPathValidForMainBibliographyDoc(docPath)) {
-    await Project.updateOne(
-      { _id: projectId },
-      { mainBibliographyDoc_id: newBibliographyDocId }
-    ).exec()
-  } else {
-    throw new Errors.UnsupportedFileTypeError(
-      'invalid file extension for main bibliography doc'
-    )
-  }
-}
-
 const ProjectEntityUpdateHandler = {
   LOCK_NAMESPACE,
 
@@ -1204,11 +1302,7 @@ const ProjectEntityUpdateHandler = {
     'folderId',
   ]),
 
-  addFile: callbackifyMultiResult(addFile, [
-    'fileRef',
-    'folderId',
-    'createdBlob',
-  ]),
+  addFile: callbackifyMultiResult(addFile, ['fileRef', 'folderId']),
 
   addFolder: callbackifyMultiResult(addFolder, ['folder', 'parentFolderId']),
 
@@ -1239,8 +1333,6 @@ const ProjectEntityUpdateHandler = {
   setRootDoc: callbackify(setRootDoc),
 
   unsetRootDoc: callbackify(unsetRootDoc),
-
-  setMainBibliographyDoc: callbackify(setMainBibliographyDoc),
 
   updateDocLines: callbackify(updateDocLines),
 
@@ -1290,7 +1382,11 @@ const ProjectEntityUpdateHandler = {
     upsertFile,
     upsertFileWithPath,
     appendToDocWithPath: appendToDoc,
-    setMainBibliographyDoc,
+    addBibtexEntries,
+    editBibtexEntry,
+    deleteBibtexEntries,
+    replaceInDoc,
+    setDocIfVersion,
   },
 
   async _addDocAndSendToTpds(projectId, folderId, doc, userId) {
@@ -1382,15 +1478,7 @@ const ProjectEntityUpdateHandler = {
     return { result, project }
   },
 
-  async _replaceFile(
-    projectId,
-    fileId,
-    userId,
-    newFileRef,
-    folderId,
-    source,
-    createdBlob
-  ) {
+  async _replaceFile(projectId, fileId, userId, newFileRef, folderId, source) {
     const {
       oldFileRef,
       project,
@@ -1413,7 +1501,6 @@ const ProjectEntityUpdateHandler = {
     const newFiles = [
       {
         file: updatedFileRef,
-        createdBlob,
         path: path.fileSystem,
       },
     ]
@@ -1429,12 +1516,11 @@ const ProjectEntityUpdateHandler = {
       folderId,
     })
 
-    await DocumentUpdaterHandler.promises.updateProjectStructure(
-      projectId,
+    await notifyProjectStructureChanged(
+      projectId.toString(),
       projectHistoryId,
-      userId,
       { oldFiles, newFiles, newProject },
-      source
+      { userId, source }
     )
 
     return updatedFileRef
@@ -1564,12 +1650,11 @@ const ProjectEntityUpdateHandler = {
       } else {
         entity.file.name = rename.newName
       }
-      await DocumentUpdaterHandler.promises.updateProjectStructure(
-        projectId,
+      await notifyProjectStructureChanged(
+        projectId.toString(),
         projectHistoryId,
-        null,
         changes,
-        'automatic-fix'
+        { source: 'automatic-fix' }
       )
     }
   },
@@ -1599,11 +1684,6 @@ const ProjectEntityUpdateHandler = {
   isPathValidForRootDoc(docPath) {
     const docExtension = Path.extname(docPath)
     return VALID_ROOT_DOC_REGEXP.test(docExtension)
-  },
-
-  isPathValidForMainBibliographyDoc(docPath) {
-    const docExtension = Path.extname(docPath).toLowerCase()
-    return docExtension === '.bib'
   },
 
   async _cleanUpEntity(
@@ -1660,12 +1740,11 @@ const ProjectEntityUpdateHandler = {
       project.overleaf &&
       project.overleaf.history &&
       project.overleaf.history.id
-    return await DocumentUpdaterHandler.promises.updateProjectStructure(
+    return await notifyProjectStructureChanged(
       projectId,
       projectHistoryId,
-      userId,
       changes,
-      source
+      { userId, source }
     )
   },
 

@@ -8,6 +8,8 @@ import { fetchNothing } from '@overleaf/fetch-utils'
 import settings from '@overleaf/settings'
 import Modules from '../../infrastructure/Modules.mjs'
 import CollaboratorsGetterModule from '../Collaborators/CollaboratorsGetter.mjs'
+import { HISTORY_FILE_TREE_STAGE } from '@overleaf/editor-core'
+import ProjectGetter from '../Project/ProjectGetter.mjs'
 import UserGetterModule from '../User/UserGetter.mjs'
 
 const { promises: UserGetter } = UserGetterModule
@@ -50,9 +52,14 @@ async function addEntity(params) {
     entityType,
   } = params
 
-  const projectUserIds = await getProjectUsersIds(projectId)
+  const { userIds, otMigrationStage } = await getProjectSyncTargets(projectId)
 
-  for (const userId of projectUserIds) {
+  if (otMigrationStage >= HISTORY_FILE_TREE_STAGE) {
+    await syncProjectForUsers(projectId, userIds)
+    return
+  }
+
+  for (const userId of userIds) {
     const job = {
       method: 'post',
       headers: {
@@ -128,9 +135,14 @@ async function deleteEntity(params) {
     subtreeEntityIds,
   } = params
 
-  const projectUserIds = await getProjectUsersIds(projectId)
+  const { userIds, otMigrationStage } = await getProjectSyncTargets(projectId)
 
-  for (const userId of projectUserIds) {
+  if (otMigrationStage >= HISTORY_FILE_TREE_STAGE) {
+    await syncProjectForUsers(projectId, userIds)
+    return
+  }
+
+  for (const userId of userIds) {
     const job = {
       method: 'delete',
       headers: {
@@ -193,13 +205,8 @@ async function enqueue(group, method, job) {
 }
 
 async function getProjectUsersIds(projectId) {
-  if (settings.nextcloudSync) {
-    Modules.promises.hooks.fire('projectContentChangedForSync', projectId).catch(err => {
-      logger.warn({ err, projectId }, 'could not queue Nextcloud synchronization')
-    })
-  }
-  // get list of all user ids with access to project. project owner
-  // will always be the first entry in the list.
+  // get the owner and directly invited members (not token or workspace
+  // members). project owner will always be the first entry in the list.
   const userIds = await CollaboratorsGetter.getInvitedMemberIds(projectId)
   // filter invited users to only return those with dropbox linked
   const dropboxUsers = await UserGetter.getUsers(
@@ -215,14 +222,44 @@ async function getProjectUsersIds(projectId) {
   return dropboxUserIds
 }
 
+/**
+ * Get the ids of the project members with Dropbox linked, along with the
+ * project's OT migration stage.
+ *
+ * From HISTORY_FILE_TREE_STAGE on the history system is the source of truth for
+ * the project contents, so senders enqueue one project sync per user.
+ */
+async function getProjectSyncTargets(projectId) {
+  const userIds = await getProjectUsersIds(projectId)
+  if (userIds.length === 0) {
+    // There is nothing to enqueue, skip looking up the project.
+    return { userIds, otMigrationStage: 0 }
+  }
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    'overleaf.history.otMigrationStage': 1,
+  })
+  return {
+    userIds,
+    otMigrationStage: project?.overleaf?.history?.otMigrationStage ?? 0,
+  }
+}
+
 async function moveEntity(params) {
   metrics.inc('tpds.move-entity')
   const { projectId, rev, entityId, entityType, folderId } = params
 
-  const projectUserIds = await getProjectUsersIds(projectId)
+  const { userIds, otMigrationStage } = await getProjectSyncTargets(projectId)
+
+  // Renaming a project renames the Dropbox folder, which is not represented in
+  // the history, so project renames keep using the move job at every stage.
+  if (otMigrationStage >= HISTORY_FILE_TREE_STAGE && !params.newProjectName) {
+    await syncProjectForUsers(projectId, userIds)
+    return
+  }
+
   const { endPath, startPath } = buildMovePaths(params)
 
-  for (const userId of projectUserIds) {
+  for (const userId of userIds) {
     const headers = {
       'x-project-id': projectId,
     }
@@ -271,6 +308,28 @@ async function pollDropboxForUser(userId) {
   await enqueue(userId, 'standardHttpRequest', job)
 }
 
+async function syncProject(params) {
+  const { projectId } = params
+
+  const userIds = await getProjectUsersIds(projectId)
+  await syncProjectForUsers(projectId, userIds)
+}
+
+async function syncProjectForUsers(projectId, userIds) {
+  metrics.inc('tpds.sync-project')
+
+  for (const userId of userIds) {
+    const job = {
+      method: 'post',
+      uri: `${tpdsUrl}/user/${userId}/project/${projectId}/sync/dropbox`,
+      title: 'syncProject',
+      timeout: PROJECT_SYNC_TIMEOUT_MS,
+    }
+
+    await enqueue(userId, 'standardHttpRequest', job)
+  }
+}
+
 const TpdsUpdateSender = {
   addDoc: callbackify(addDoc),
   addEntity: callbackify(addEntity),
@@ -280,6 +339,7 @@ const TpdsUpdateSender = {
   enqueue: callbackify(enqueue),
   moveEntity: callbackify(moveEntity),
   pollDropboxForUser: callbackify(pollDropboxForUser),
+  syncProject: callbackify(syncProject),
   promises: {
     addDoc,
     addEntity,
@@ -289,6 +349,7 @@ const TpdsUpdateSender = {
     enqueue,
     moveEntity,
     pollDropboxForUser,
+    syncProject,
   },
 }
 

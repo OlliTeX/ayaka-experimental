@@ -4,6 +4,7 @@ import TemplatesManager from './TemplatesManager.mjs'
 import ProjectHelper from '../Project/ProjectHelper.mjs'
 import { expressify } from '@overleaf/promise-utils'
 import { parseReq, z } from '../../infrastructure/Validation.mjs'
+import { otMigrationStageForNewProject } from '../History/HistoryOTCreation.mjs'
 
 // numeric v1 ids (template id / template version id)
 const numericId = z.string().regex(/^[0-9]+$/)
@@ -89,7 +90,6 @@ const TemplatesController = {
       body.templateName,
       body.templateVersionId,
       userId,
-      body.imageName
     )
     delete req.session.templateData
     if (!project) {

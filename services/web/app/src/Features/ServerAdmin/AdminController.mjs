@@ -2,10 +2,12 @@ import logger from '@overleaf/logger'
 import http from 'node:http'
 import https from 'node:https'
 import Settings from '@overleaf/settings'
+import sanitizeHtml from 'sanitize-html'
 import TpdsUpdateSender from '../ThirdPartyDataStore/TpdsUpdateSender.mjs'
 import TpdsProjectFlusher from '../ThirdPartyDataStore/TpdsProjectFlusher.mjs'
 import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
 import SystemMessageManager from '../SystemMessages/SystemMessageManager.mjs'
+import ContactFormNotificationManager from '../ContactFormNotification/ContactFormNotificationManager.mjs'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
 import Features from '../../infrastructure/Features.mjs'
@@ -82,6 +84,14 @@ const deleteMessageSchema = z.object({
   }),
 })
 
+const contactFormNotificationSchema = z.object({
+  body: z.strictObject({
+    content: z.string().trim(),
+    // an unchecked checkbox is omitted from the request body
+    enabled: z.literal('true').optional(),
+  }),
+})
+
 const AdminController = {
   _sendDisconnectAllUsersMessage: delay => {
     return EditorRealTimeController.emitToAll(
@@ -90,8 +100,6 @@ const AdminController = {
       delay
     )
   },
-  // Admin page (classic panel): the System Messages pane moved to the
-  // React page at /admin/messages, so it no longer lists the DB here.
   index: expressify(async (req, res, next) => {
     let url
     const openSockets = {}
@@ -107,27 +115,8 @@ const AdminController = {
       )
     }
 
-    // owner r11 (T): inbound editor connections live in the real-time
-    // service's socket.io rooms; surface them here so the Open Sockets tab
-    // is not always empty. NOTE: /clients lists only the real-time process
-    // this fetch lands on; fine for the dev stack, needs a merge across
-    // instances before multi-replica realtime
-    let realtimeClients = []
-    try {
-      const rtRes = await fetch(`${Settings.apis.realTime.url}/clients`, {
-        signal: AbortSignal.timeout(2000),
-      })
-      if (rtRes.ok) {
-        realtimeClients = await rtRes.json()
-      }
-    } catch (err) {
-      logger.debug({ err }, 'could not fetch connected clients from real-time')
-    }
-    if (Array.isArray(realtimeClients) && realtimeClients.length) {
-      openSockets['real-time editor connections'] = realtimeClients.map(c =>
-        `${c.email || '(no email)'} user ${c.user_id} client ${c.client_id} rooms ${(c.rooms || []).join(' ')}`
-      )
-    }
+    const systemMessages =
+      await SystemMessageManager.promises.getMessagesFromDB()
 
     const privilegesMatrixResults = await Modules.promises.hooks.fire(
       'getPrivilegesMatrix'
@@ -135,9 +124,16 @@ const AdminController = {
 
     const privilegesMatrix = privilegesMatrixResults[0] || null
 
+    // named apart from res.locals.contactFormNotification, which is the
+    // message the contact forms render
+    const storedContactFormNotification =
+      await ContactFormNotificationManager.promises.getNotificationFromDB()
+
     const toRender = {
       title: 'System Admin',
       openSockets,
+      systemMessages,
+      storedContactFormNotification,
       privilegesMatrix,
     }
 
@@ -174,46 +170,35 @@ const AdminController = {
     res.redirect('/admin#open-close-editor')
   },
 
-  flushProjectToTpds(req, res, next) {
+  flushProjectToTpds: expressify(async (req, res) => {
     const { body } = parseReq(req, flushProjectToTpdsSchema, {
       logOnly: true,
     })
-    TpdsProjectFlusher.flushProjectToTpds(body.project_id, error => {
-      if (error) {
-        return next(error)
-      }
-      res.sendStatus(200)
-    })
-  },
+    await TpdsProjectFlusher.promises.flushProjectToTpds(body.project_id)
+    res.sendStatus(200)
+  }),
 
-  pollDropboxForUser(req, res) {
+  // note: this used to return 200 even when the poll failed
+  pollDropboxForUser: expressify(async (req, res) => {
     const { body } = parseReq(req, pollDropboxForUserSchema, {
       logOnly: true,
     })
-    TpdsUpdateSender.pollDropboxForUser(body.user_id, () => res.sendStatus(200))
-  },
+    await TpdsUpdateSender.promises.pollDropboxForUser(body.user_id)
+    res.sendStatus(200)
+  }),
 
-  // The clients of these endpoints are the React page at /admin/messages
-  // (fetch-based), so they answer with JSON status codes rather than the
-  // 302 redirects the old classic form flow used.
-  createMessage(req, res, next) {
+  createMessage: expressify(async (req, res) => {
     const { body } = parseReq(req, createMessageSchema, { logOnly: true })
-    SystemMessageManager.createMessage(
+    await SystemMessageManager.promises.createMessage(
       body.content,
       body.placements,
-      body.unremovable ?? false,
-      function (error) {
-        if (error) {
-          return next(error)
-        }
-        res.sendStatus(200)
-      }
+      body.unremovable ?? false
     )
-  },
+    res.redirect('/admin#system-messages')
+  }),
 
-  // #17b: update where a message is shown (placements).
-  // #17d: optionally toggle the dismiss (X) button via `unremovable`.
-  // Both fields may be sent independently; only the ones present update.
+  // #17b/#17c: fork endpoints for the React admin page (placements edit +
+  // single-message delete); the router wires them at /admin/messages/:id.
   updateMessage: expressify(async (req, res, next) => {
     const { params, body } = parseReq(req, updateMessageSchema, {
       logOnly: true,
@@ -233,7 +218,6 @@ const AdminController = {
     res.sendStatus(200)
   }),
 
-  // #17c: delete a single message.
   deleteMessage(req, res, next) {
     const { params } = parseReq(req, deleteMessageSchema, { logOnly: true })
     SystemMessageManager.deleteMessage(params.id, function (error) {
@@ -244,9 +228,6 @@ const AdminController = {
     })
   },
 
-  // The admin page lists the DB directly so it always manages the real
-  // messages — the public GET /system/messages endpoint overrides the
-  // list with the synthetic 'protected' message when the site is closed.
   getMessagesJSON(req, res, next) {
     SystemMessageManager.getMessagesFromDB(function (error, messages) {
       if (error) {
@@ -256,14 +237,24 @@ const AdminController = {
     })
   },
 
-  clearMessages(req, res, next) {
-    SystemMessageManager.clearMessages(function (error) {
-      if (error) {
-        return next(error)
-      }
-      res.sendStatus(200)
+  clearMessages: expressify(async (req, res) => {
+    await SystemMessageManager.promises.clearMessages()
+    res.redirect('/admin#system-messages')
+  }),
+
+  updateContactFormNotification: expressify(async (req, res) => {
+    const { body } = parseReq(req, contactFormNotificationSchema, {
+      logOnly: true,
     })
-  },
+    await ContactFormNotificationManager.promises.setNotification({
+      content: sanitizeHtml(body.content, {
+        allowedTags: [],
+        allowedAttributes: {},
+      }),
+      enabled: Boolean(body.enabled),
+    })
+    res.redirect('/admin#contact-form-notification')
+  }),
 }
 
 export default AdminController

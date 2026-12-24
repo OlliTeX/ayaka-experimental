@@ -7,6 +7,46 @@ import { isStandaloneAiAddOnPlanCode } from './AiHelper.mjs'
 import { Subscription } from '../../models/Subscription.mjs'
 
 const MILLISECONDS = 1_000
+
+// `canceled` subscriptions keep their features until the end of the term, and
+// `paused` ones still confer group features. `past_due` is deliberately
+// excluded so that a billing failure hides group-only features as a nudge.
+const GROUP_ENTITLEMENT_PAYMENT_STATES = new Set([
+  'active',
+  'canceled',
+  'paused',
+])
+
+/**
+ * Fields required by `isEntitledToGroupFeatures`.
+ */
+export const GROUP_ENTITLEMENT_FIELDS = Object.freeze({
+  customAccount: 1,
+  userFeaturesDisabled: 1,
+  'recurlyStatus.state': 1,
+  'paymentProvider.state': 1,
+})
+
+/**
+ * Whether a group subscription's state entitles its members to group-only
+ * features (e.g. shared workspaces, group link sharing). Custom accounts have
+ * no payment provider state, so they are entitled unless their features have
+ * been disabled (restricted or lapsed lifecycle).
+ *
+ * @param {any} subscription
+ * @return {boolean}
+ */
+export function isEntitledToGroupFeatures(subscription) {
+  if (!subscription || subscription.userFeaturesDisabled === true) {
+    return false
+  }
+  return (
+    subscription.customAccount === true ||
+    GROUP_ENTITLEMENT_PAYMENT_STATES.has(subscription.recurlyStatus?.state) ||
+    GROUP_ENTITLEMENT_PAYMENT_STATES.has(subscription.paymentProvider?.state)
+  )
+}
+
 /**
  * Recompute the subscription state for Stripe subscriptions based on pause periods.
  * This function checks if a subscription should transition between 'active' and 'paused'
@@ -290,4 +330,6 @@ export default {
   getSubscriptionTrialEndsAt,
   isInTrial,
   recomputeSubscriptionState,
+  isEntitledToGroupFeatures,
+  GROUP_ENTITLEMENT_FIELDS,
 }

@@ -113,7 +113,7 @@ const editorBuildIdSchema = zz.editorBuildId()
  * @param editorBuildId
  * @param filename
  * @param signal
- * @return {Promise<{size: number, zone: string, shard: string, location: string, lastModified: Date, allFiles: string[]}>}
+ * @return {Promise<{size: number, zone: string, shard: string, location: string, lastModified: Date, historyVersion: number|undefined, allFiles: string[]}>}
  */
 async function getOutputFile(
   projectId,
@@ -140,7 +140,7 @@ async function getOutputFile(
  * @param userId
  * @param filename
  * @param signal
- * @return {Promise<{size: number, zone: string, shard: string, location: string, lastModified: Date, allFiles: string[]}>}
+ * @return {Promise<{size: number, zone: string, shard: string, location: string, lastModified: Date, historyVersion: number|undefined, allFiles: string[]}>}
  */
 async function getLatestOutputFile(
   projectId,
@@ -172,7 +172,7 @@ async function getLatestOutputFile(
  * @param userId
  * @param path
  * @param signal
- * @return {Promise<{size: number, zone: string, shard: string, location: string, lastModified: Date, allFiles: string[]}>}
+ * @return {Promise<{size: number, zone: string, shard: string, location: string, lastModified: Date, historyVersion: number|undefined, allFiles: string[]}>}
  */
 async function getRedirectWithFallback(
   projectId,
@@ -209,12 +209,17 @@ async function getRedirectWithFallback(
       if (!allFilesRaw.startsWith('[')) {
         allFilesRaw = Buffer.from(allFilesRaw, 'base64url').toString()
       }
+      const historyVersionRaw = headers.get('X-History-Version')
       // Success, return the cache entry.
       return {
         location,
         zone: headers.get('X-Zone'),
         shard: headers.get('X-Shard') || 'cache',
         lastModified: new Date(headers.get('X-Last-Modified')),
+        historyVersion:
+          historyVersionRaw == null
+            ? undefined
+            : parseInt(historyVersionRaw, 10),
         size: parseInt(headers.get('X-Content-Length'), 10),
         allFiles: JSON.parse(allFilesRaw),
       }
@@ -244,7 +249,12 @@ async function getRedirectWithFallback(
  * @param sourceProjectId
  * @param templateVersionId
  * @param imageName
- * @param lastUpdated
+ * @param lastUpdated - when the source project last changed, if its file tree
+ *   is in mongo
+ * @param sourceHistoryVersion - the source project's history version, if its
+ *   file tree is in history
+ * @param historyVersion - this project's history version, to record on the
+ *   copied build
  * @param shard
  * @param signal
  * @return {Promise<void>}
@@ -252,7 +262,16 @@ async function getRedirectWithFallback(
 async function prepareCacheSource(
   projectId,
   userId,
-  { sourceProjectId, templateVersionId, imageName, lastUpdated, shard, signal }
+  {
+    sourceProjectId,
+    templateVersionId,
+    imageName,
+    lastUpdated,
+    sourceHistoryVersion,
+    historyVersion,
+    shard,
+    signal,
+  }
 ) {
   const url = new URL(
     `/project/${projectId}/user/${userId}/import-from`,
@@ -264,6 +283,8 @@ async function prepareCacheSource(
       json: {
         sourceProjectId,
         lastUpdated,
+        sourceHistoryVersion,
+        historyVersion,
         templateVersionId,
         imageName,
       },

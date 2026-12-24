@@ -1,8 +1,11 @@
+import _ from 'lodash'
+import Settings from '@overleaf/settings'
 import { db, ObjectId } from '../../infrastructure/mongodb.mjs'
 import { callbackify } from '@overleaf/promise-utils'
 import { Subscription } from '../../models/Subscription.mjs'
 import SubscriptionLocator from './SubscriptionLocator.mjs'
 import PlansLocator from './PlansLocator.mjs'
+import PlansHelper from './PlansHelper.mjs'
 import FeaturesUpdater from './FeaturesUpdater.mjs'
 import FeaturesHelper from './FeaturesHelper.mjs'
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
@@ -11,11 +14,14 @@ import logger from '@overleaf/logger'
 import Features from '../../infrastructure/Features.mjs'
 import UserAuditLogHandler from '../User/UserAuditLogHandler.mjs'
 import UserUpdater from '../User/UserUpdater.mjs'
+import UserGetter from '../User/UserGetter.mjs'
 import AccountMappingHelper from '../Analytics/AccountMappingHelper.mjs'
 import { SSOConfig } from '../../models/SSOConfig.mjs'
+import { GroupPolicy } from '../../models/GroupPolicy.mjs'
 import mongoose from '../../infrastructure/Mongoose.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
 import CustomerIoPlanHelpers from './CustomerIoPlanHelpers.mjs'
+import SubscriptionLifecycleManager from './SubscriptionLifecycleManager.mts'
 
 /**
  * @typedef {import('../../../../types/subscription/dashboard/subscription').Subscription} Subscription
@@ -100,6 +106,27 @@ async function syncSubscription(
   )
 }
 
+/**
+ * Set or clear the group's display name (`teamName`).
+ *
+ * @param {string} subscriptionId
+ * @param {string} name already trimmed; empty clears the name
+ * @param {GroupAuditLog} auditLog
+ */
+async function updateGroupName(subscriptionId, name, auditLog) {
+  await subscriptionUpdateWithAuditLog(
+    { _id: subscriptionId },
+    name ? { $set: { teamName: name } } : { $unset: { teamName: 1 } },
+    {
+      initiatorId: auditLog?.initiatorId,
+      ipAddress: auditLog?.ipAddress,
+      groupId: subscriptionId,
+      operation: 'group-name-updated',
+      info: { name },
+    }
+  )
+}
+
 async function addUserToGroup(subscriptionId, userId, auditLog) {
   await UserAuditLogHandler.promises.addEntry(
     userId,
@@ -155,6 +182,18 @@ async function removeUserFromGroup(subscriptionId, userId, auditLog) {
     { $pull: { member_ids: userId } }
   ).exec()
 
+  await Modules.promises.hooks.fire(
+    'handleWorkspaceMemberRemoved',
+    subscriptionId,
+    userId,
+    {
+      auditInfo: {
+        initiatorId: auditLog?.initiatorId,
+        ipAddress: auditLog?.ipAddress,
+      },
+    }
+  )
+
   const subscription = await Subscription.findById(subscriptionId)
   if (subscription.managedUsersEnabled) {
     await UserUpdater.promises.updateUser(
@@ -180,7 +219,11 @@ async function removeUserFromGroup(subscriptionId, userId, auditLog) {
   )
 }
 
-async function removeUserFromAllGroups(userId) {
+/**
+ * @param {ObjectId | string} userId
+ * @param {{ skipWorkspaceProjectTransfer?: boolean }} [options]
+ */
+async function removeUserFromAllGroups(userId, options = {}) {
   const subscriptions =
     await SubscriptionLocator.promises.getMemberSubscriptions(userId)
   if (subscriptions.length === 0) {
@@ -203,6 +246,14 @@ async function removeUserFromAllGroups(userId) {
     { _id: subscriptionIds },
     removeOperation
   ).exec()
+  for (const subscriptionId of subscriptionIds) {
+    await Modules.promises.hooks.fire(
+      'handleWorkspaceMemberRemoved',
+      subscriptionId,
+      userId,
+      { skipProjectTransfer: Boolean(options.skipWorkspaceProjectTransfer) }
+    )
+  }
   await FeaturesUpdater.promises.refreshFeatures(
     userId,
     'remove-user-from-groups'
@@ -222,20 +273,56 @@ async function deleteWithV1Id(v1TeamId) {
 }
 
 async function deleteSubscription(subscription, deleterData) {
-  // 1. create deletedSubscription
+  // Look up surviving users before deletion so a failed lookup can be retried.
+  const userIds = _.uniqBy(
+    [subscription.admin_id].concat(subscription.member_ids || []),
+    String
+  ).filter(Boolean)
+  const users = await UserGetter.promises.getUsers(userIds, { _id: 1 })
+
+  // persist the shared-workspace disable flag on the group policy first, so
+  // a subsequent restoreSubscription does not silently re-enable it. Do this
+  // before createDeletedSubscription so the snapshot captures the (possibly
+  // newly created) groupPolicy reference.
+  await disableSharedWorkspaceOnGroupPolicy(subscription)
+
   await createDeletedSubscription(subscription, deleterData)
 
-  // 2. notify analytics that members left the subscription
+  // notify analytics that members left the subscription
   await _sendSubscriptionEventForAllMembers(
     subscription._id,
     'group-subscription-left'
   )
 
-  // 3. remove subscription
+  // 4. drop any shared workspace attached to the subscription
+  await Modules.promises.hooks.fire('deleteWorkspaces', subscription._id, {
+    auditInfo: { initiatorId: deleterData?.id, ipAddress: deleterData?.ip },
+  })
+
+  // 5. remove subscription
   await Subscription.deleteOne({ _id: subscription._id }).exec()
 
-  // 4. refresh users features
-  await scheduleRefreshFeatures(subscription)
+  for (const user of users) {
+    await FeaturesUpdater.promises.scheduleRefreshFeatures(
+      user._id,
+      'subscription-updater'
+    )
+  }
+}
+
+async function disableSharedWorkspaceOnGroupPolicy(subscription) {
+  if (subscription.groupPolicy) {
+    await GroupPolicy.updateOne(
+      { _id: subscription.groupPolicy },
+      { $set: { userCannotUseSharedWorkspace: true } }
+    ).exec()
+    return
+  }
+  if (!subscription.groupPlan) return
+  const policy = await GroupPolicy.create({
+    userCannotUseSharedWorkspace: true,
+  })
+  subscription.groupPolicy = policy._id
 }
 
 async function restoreSubscription(subscriptionId) {
@@ -270,20 +357,6 @@ async function refreshUsersFeatures(subscription) {
   const userIds = [subscription.admin_id].concat(subscription.member_ids || [])
   for (const userId of userIds) {
     await FeaturesUpdater.promises.refreshFeatures(
-      userId,
-      'subscription-updater'
-    )
-  }
-}
-
-/**
- *
- * @param {Subscription} subscription
- */
-async function scheduleRefreshFeatures(subscription) {
-  const userIds = [subscription.admin_id].concat(subscription.member_ids || [])
-  for (const userId of userIds) {
-    await FeaturesUpdater.promises.scheduleRefreshFeatures(
       userId,
       'subscription-updater'
     )
@@ -379,6 +452,9 @@ async function updateSubscriptionFromRecurly(
     }
   })
 
+  const wasProfessionalGroupPlan =
+    PlansHelper.isProfessionalGroupPlan(subscription)
+
   subscription.recurlySubscription_id = recurlySubscription.uuid
   subscription.planCode = updatedPlanCode
   subscription.addOns = addOns || []
@@ -410,6 +486,22 @@ async function updateSubscriptionFromRecurly(
       })
     }
   }
+
+  if (
+    wasProfessionalGroupPlan &&
+    !PlansHelper.isProfessionalGroupPlan(subscription)
+  ) {
+    const deleteWorkspacesResults = await Modules.promises.hooks.fire(
+      'deleteWorkspaces',
+      subscription._id
+    )
+    await Modules.promises.hooks.fire('notifyWorkspaceDisabled', {
+      subscription,
+      cause: 'downgrade',
+      hookResults: deleteWorkspacesResults,
+    })
+  }
+
   await subscription.save()
 
   const accountMapping =
@@ -421,7 +513,10 @@ async function updateSubscriptionFromRecurly(
     AnalyticsManager.registerAccountMapping(accountMapping)
   }
 
-  await scheduleRefreshFeatures(subscription)
+  await FeaturesUpdater.promises.scheduleRefreshFeaturesForSubscription(
+    subscription,
+    'subscription-updater'
+  )
 }
 
 async function _sendUserGroupPlanCodeUserProperty(userId) {
@@ -478,16 +573,19 @@ async function sendGroupRoleUserProperty(userId) {
 }
 
 async function handleExpiredSubscription(subscription, requesterData) {
+  logger.info(
+    { subscriptionId: subscription._id },
+    'handling expired subscription'
+  )
   const hasManagedUsersFeature =
     Features.hasFeature('saas') && subscription?.managedUsersEnabled
 
-  // If a payment lapses and if the group is managed or has group SSO, as a temporary measure we need to
-  // make sure that the group continues as-is and no destructive actions are taken.
+  // Managed groups enter a suspended lifecycle state instead of being deleted,
+  // so admins can extract data and release/delete users before final teardown.
   if (hasManagedUsersFeature) {
-    logger.warn(
-      { subscriptionId: subscription._id },
-      'expired subscription has managedUsers feature enabled, skipping deletion'
-    )
+    if (Settings.enableManagedGroupSubscriptionLapsing) {
+      await SubscriptionLifecycleManager.toLapsed(subscription, { save: true })
+    }
   } else {
     let hasGroupSSOEnabled = false
     if (subscription?.ssoConfig) {
@@ -618,18 +716,19 @@ export default {
   deleteSubscription: callbackify(deleteSubscription),
   createDeletedSubscription: callbackify(createDeletedSubscription),
   addUserToGroup: callbackify(addUserToGroup),
+  updateGroupName: callbackify(updateGroupName),
   refreshUsersFeatures: callbackify(refreshUsersFeatures),
   removeUserFromGroup: callbackify(removeUserFromGroup),
   removeUserFromAllGroups: callbackify(removeUserFromAllGroups),
   deleteWithV1Id: callbackify(deleteWithV1Id),
   restoreSubscription: callbackify(restoreSubscription),
   updateSubscriptionFromRecurly: callbackify(updateSubscriptionFromRecurly),
-  scheduleRefreshFeatures: callbackify(scheduleRefreshFeatures),
   promises: {
     updateAdmin,
     syncSubscription,
     createNewSubscription,
     addUserToGroup,
+    updateGroupName,
     refreshUsersFeatures,
     removeUserFromGroup,
     removeUserFromAllGroups,
@@ -638,7 +737,6 @@ export default {
     deleteWithV1Id,
     restoreSubscription,
     updateSubscriptionFromRecurly,
-    scheduleRefreshFeatures,
     handleExpiredSubscription,
     transferSubscriptionOwnership,
     sendGroupRoleUserProperty,

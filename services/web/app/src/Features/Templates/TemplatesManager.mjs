@@ -15,8 +15,10 @@ import crypto from 'node:crypto'
 import Errors from '../Errors/Errors.js'
 import { pipeline } from 'node:stream/promises'
 import ClsiCacheManager from '../Compile/ClsiCacheManager.mjs'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
 import Path from 'node:path'
 import OError from '@overleaf/o-error'
+import { ProjectCreationSources } from '../Project/ProjectCreationSources.mjs'
 
 const { promises: ProjectRootDocManager } = ProjectRootDocManagerModule
 const { promises: ProjectOptionsHandler } = ProjectOptionsHandlerModule
@@ -30,8 +32,9 @@ const TemplatesManager = {
     templateName,
     templateVersionId,
     userId,
-    imageName
   ) {
+    const { source = ProjectCreationSources.TEMPLATE, ...creationOptions } =
+      options ?? {}
     compiler = ProjectOptionsHandler.normalizeCompiler(
       compiler || settings.defaultLatexCompiler
     )
@@ -69,18 +72,30 @@ const TemplatesManager = {
         )
         throw new OError('get zip failed', { status: zipReq.response.status })
       }
-      const { fileEntries, docEntries, project } =
+      const {
+        fileEntries,
+        docEntries,
+        rawSnapshot,
+        rootDocPathname,
+        historyVersion,
+        project,
+      } =
         await ProjectUploadManager.promises.createProjectFromZipArchiveWithName(
           userId,
           projectName,
           dumpPath,
-          attributes
+          attributes,
+          { ...creationOptions, mainDocName: mainFile }
         )
 
       const prepareClsiCacheInBackground = ClsiCacheManager.prepareClsiCache(
         project._id,
         userId,
-        { templateVersionId, imageName: imageName && Path.basename(imageName) }
+        {
+          templateVersionId,
+          imageName: imageName && Path.basename(imageName),
+          historyVersion,
+        }
       ).catch(err => {
         logger.warn(
           { err, templateVersionId, projectId: project._id },
@@ -92,12 +107,19 @@ const TemplatesManager = {
       await TemplatesManager._setMainFile(project, mainFile)
 
       const found = await prepareClsiCacheInBackground
-      if (found === false && project.rootDoc_id) {
+      // After _setMainFile, which may change rootDoc_id
+      const rootDoc = rawSnapshot ? rootDocPathname : project.rootDoc_id
+      if (found === false && rootDoc) {
+        const inputs = rawSnapshot
+          ? { rawSnapshot, rootResourcePath: rootDocPathname }
+          : ClsiCacheManager.templateCompileInputsFromEntities(project, {
+              fileEntries,
+              docEntries,
+            })
         ClsiCacheManager.createTemplateClsiCache({
           templateVersionId,
           project,
-          fileEntries,
-          docEntries,
+          ...inputs,
         }).catch(err => {
           logger.error(
             { err, templateVersionId },
@@ -113,7 +135,8 @@ const TemplatesManager = {
   },
 
   async _setMainFile(project, mainFile) {
-    if (mainFile == null) {
+    // A history-backed project had it recorded by the import, as its mainDocName.
+    if (mainFile == null || fileTreeIsInHistory(project)) {
       return
     }
     const result = await ProjectRootDocManager.setRootDocFromName(

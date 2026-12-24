@@ -1,5 +1,4 @@
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
-import SubscriptionEmailHandler from './SubscriptionEmailHandler.mjs'
 import { AI_ADD_ON_CODE } from './AiHelper.mjs'
 import mongodb from 'mongodb-legacy'
 import SubscriptionLocator from './SubscriptionLocator.mjs'
@@ -144,10 +143,6 @@ async function _sendSubscriptionStartedEvent(userId, eventData) {
     'subscription-is-trial',
     isTrial
   )
-
-  if (isTrial) {
-    await SubscriptionEmailHandler.sendTrialOnboardingEmail(userId, planCode)
-  }
 }
 
 async function _sendSubscriptionUpdatedEvent(

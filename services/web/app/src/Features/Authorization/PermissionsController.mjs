@@ -132,4 +132,6 @@ function requirePermission(...requiredCapabilities) {
 export default {
   requirePermission,
   capabilitiesMiddleware,
+  // upstream 6.4.1 renamed this export; alias keeps both call styles working
+  useCapabilities: capabilitiesMiddleware,
 }

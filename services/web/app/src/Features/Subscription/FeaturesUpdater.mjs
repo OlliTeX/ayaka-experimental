@@ -20,7 +20,7 @@ import CustomerIoPlanHelpers from './CustomerIoPlanHelpers.mjs'
 import { GroupPolicy } from '../../models/GroupPolicy.mjs'
 import { AI_ADD_ON_CODE } from './AiHelper.mjs'
 import { fetchNothing } from '@overleaf/fetch-utils'
-import SplitTestUserGetter from '../SplitTests/SplitTestUserGetter.mjs'
+import SplitTestUserGetter from '../SplitTests/SplitTestUserGetter.mts'
 
 /**
  * Enqueue a job for refreshing features for the given user
@@ -28,6 +28,18 @@ import SplitTestUserGetter from '../SplitTests/SplitTestUserGetter.mjs'
 async function scheduleRefreshFeatures(userId, reason) {
   const queue = Queues.getQueue('refresh-features')
   await queue.add({ userId, reason })
+}
+
+/**
+ * Enqueue refresh-features jobs for the admin and every member of a
+ * subscription. Use this after flipping a subscription-level flag (e.g.
+ * `userFeaturesDisabled`) so each user's cached feature set is recomputed.
+ */
+async function scheduleRefreshFeaturesForSubscription(subscription, reason) {
+  const userIds = [subscription.admin_id, ...(subscription.member_ids ?? [])]
+  for (const userId of userIds) {
+    await scheduleRefreshFeatures(userId, reason)
+  }
 }
 
 /* Check if user features refresh if needed, based on the global featuresEpoch setting */
@@ -47,7 +59,7 @@ async function refreshFeatures(userId, reason) {
     _id: 1,
     features: 1,
     email: 1,
-    ...SplitTestUserGetter.getProjection(),
+    ...SplitTestUserGetter.getFullProjection(),
   })
   const oldFeatures = _.clone(user.features)
   const features = await computeFeatures(userId)
@@ -73,7 +85,11 @@ async function refreshFeatures(userId, reason) {
   if (oldFeatures.dropbox === true && features.dropbox === false) {
     logger.debug({ userId }, '[FeaturesUpdater] must unlink dropbox')
     try {
-      await Modules.promises.hooks.fire('removeDropbox', userId, reason)
+      await Modules.promises.hooks.fire(
+        'removeDropbox',
+        userId.toString(),
+        reason
+      )
     } catch (err) {
       logger.error({ err, userId }, 'removeDropbox hook failed')
     }
@@ -111,7 +127,7 @@ async function refreshFeatures(userId, reason) {
           method: 'POST',
         }
       )
-    } catch (_err) {
+    } catch (err) {
       // continue with sync even if we cant communicate with wf
       logger.warn(
         { userId, reason },
@@ -125,7 +141,7 @@ async function refreshFeatures(userId, reason) {
 async function _updateCustomerIoSubscriptionProperties(user, features) {
   const userId = user._id
   const {
-    bestSubscription,
+    bestPaidSubscription,
     individualSubscription,
     memberGroupSubscriptions,
     managedGroupSubscriptions,
@@ -169,7 +185,7 @@ async function _updateCustomerIoSubscriptionProperties(user, features) {
   ])
 
   const planProperties = CustomerIoPlanHelpers.getPlanProperties({
-    bestSubscription,
+    bestPaidSubscription,
     individualSubscription,
     individualPaymentRecord,
     memberGroupSubscriptions,
@@ -213,13 +229,24 @@ async function _loadAiBlockedByPolicyId(groupSubscriptions) {
 }
 
 /**
- * Return the features that the given user should have.
+ * Return the feature sets that contribute to the given user's features, each
+ * labelled with where it came from, in the order they are merged.
+ *
+ * `computeFeatures` reduces over this; the admin panel uses the labels to show
+ * support staff which entitlement granted a feature. Note that merging takes
+ * the *best* value for each feature, so a later entry does not override an
+ * earlier one, it can only improve on it.
+ *
+ * @param {string} userId
+ * @returns {Promise<Array<{ source: string, features: object }>>}
  */
-async function computeFeatures(userId) {
+async function computeFeatureSources(userId) {
   const individualFeatures = await _getIndividualFeatures(userId)
   const groupFeatureSets = await _getGroupFeatureSets(userId)
-  const institutionFeatures =
-    await InstitutionsFeatures.promises.getInstitutionsFeatures(userId)
+  const institutionPlanFeatures =
+    await InstitutionsFeatures.promises.getInstitutionsPlanFeatures(userId)
+  const institutionAddOnFeatures =
+    await InstitutionsFeatures.promises.getInstitutionsAddOns(userId)
   const user = await UserGetter.promises.getUser(userId, {
     featuresOverrides: 1,
     'overleaf.id': 1,
@@ -227,29 +254,32 @@ async function computeFeatures(userId) {
   const v1Features = await _getV1Features(user)
   const bonusFeatures = await ReferalFeatures.promises.getBonusFeatures(userId)
   const featuresOverrides = await _getFeaturesOverrides(user)
-  logger.debug(
-    {
-      userId,
-      individualFeatures,
-      groupFeatureSets,
-      institutionFeatures,
-      v1Features,
-      bonusFeatures,
-      featuresOverrides,
-    },
-    'merging user features'
-  )
-  const featureSets = groupFeatureSets.concat([
-    individualFeatures,
-    institutionFeatures,
-    v1Features,
-    bonusFeatures,
-    featuresOverrides,
-  ])
+
+  return [
+    { source: 'default', features: Settings.defaultFeatures },
+    ...groupFeatureSets.map(({ subscription, features }) => ({
+      source: `group subscription ${subscription.planCode} (${subscription._id})`,
+      features,
+    })),
+    { source: 'individual subscription', features: individualFeatures },
+    { source: 'commons licence', features: institutionPlanFeatures },
+    { source: 'commons AI bundle', features: institutionAddOnFeatures },
+    { source: 'v1 grandfathered', features: v1Features },
+    { source: 'referral bonus', features: bonusFeatures },
+    { source: 'features override', features: featuresOverrides },
+  ]
+}
+
+/**
+ * Return the features that the given user should have.
+ */
+async function computeFeatures(userId) {
+  const [base, ...rest] = await computeFeatureSources(userId)
+  logger.debug({ userId, base, rest }, 'merging user features')
   return _.reduce(
-    featureSets,
+    rest.map(({ features }) => features),
     FeaturesHelper.mergeFeatures,
-    Settings.defaultFeatures
+    base.features
   )
 }
 
@@ -284,7 +314,10 @@ async function _getGroupFeatureSets(userId) {
     await SubscriptionLocator.promises.getGroupSubscriptionsMemberOf(userId)
   return (subs || [])
     .filter(sub => sub.userFeaturesDisabled !== true)
-    .map(_subscriptionToFeatures)
+    .map(sub => ({
+      subscription: sub,
+      features: _subscriptionToFeatures(sub),
+    }))
 }
 
 async function _getFeaturesOverrides(user) {
@@ -351,6 +384,7 @@ async function doSyncFromV1(v1UserId) {
 export default {
   featuresEpochIsCurrent,
   computeFeatures: callbackify(computeFeatures),
+  computeFeatureSources: callbackify(computeFeatureSources),
   refreshFeatures: callbackifyMultiResult(refreshFeatures, [
     'features',
     'featuresChanged',
@@ -362,8 +396,10 @@ export default {
   scheduleRefreshFeatures: callbackify(scheduleRefreshFeatures),
   promises: {
     computeFeatures,
+    computeFeatureSources,
     refreshFeatures,
     scheduleRefreshFeatures,
+    scheduleRefreshFeaturesForSubscription,
     doSyncFromV1,
   },
 }

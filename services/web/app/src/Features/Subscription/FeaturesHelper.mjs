@@ -1,5 +1,6 @@
 import _ from 'lodash'
 import Settings from '@overleaf/settings'
+import { getAiQuotaTiers } from './AiQuotaTiers.mjs'
 
 /**
  * merges an array of feature sets to produce a final feature set
@@ -40,9 +41,9 @@ function mergeFeatures(featuresA, featuresB) {
       )
     } else if (key === 'aiUsageQuota') {
       // later entries have higher precedence
-      const QUOTA_TIER_LIST = ['free', 'basic', 'standard', 'unlimited']
-      const quotaA = QUOTA_TIER_LIST.indexOf(features.aiUsageQuota)
-      const quotaB = QUOTA_TIER_LIST.indexOf(featuresB.aiUsageQuota)
+      const tiers = getAiQuotaTiers()
+      const quotaA = tiers.indexOf(features.aiUsageQuota)
+      const quotaB = tiers.indexOf(featuresB.aiUsageQuota)
       features.aiUsageQuota =
         quotaA > quotaB ? features.aiUsageQuota : featuresB.aiUsageQuota
     } else {

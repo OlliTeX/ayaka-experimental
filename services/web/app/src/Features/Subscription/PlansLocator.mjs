@@ -13,7 +13,7 @@ import { DEFAULT_PRICE_VERSION, PRICE_VERSIONS } from './PriceVersions.mjs'
  * @typedef {import('../../../../types/subscription/plan').StripeLookupKeyVersion} StripeLookupKeyVersion
  * @typedef {import('../../../../types/subscription/plan').Plan} Plan
  * @typedef {import('../../../../types/subscription/currency').StripeCurrencyCode} StripeCurrencyCode
- * @typedef {import('stripe').Stripe.Price.Recurring.Interval} BillingCycleInterval
+ * @typedef {import('stripe').Price.Recurring.Interval} BillingCycleInterval
  */
 
 function ensurePlansAreSetupCorrectly() {
@@ -117,6 +117,29 @@ function buildStripeLookupKey(
   }
 
   return `${stripeBaseLookupKey}_${lookupKeyVersion}_${currency}`
+}
+
+/**
+ * Find the plan code a Stripe lookup key was built from (the inverse of
+ * buildStripeLookupKey). Where several plan codes share a base lookup key
+ * (e.g. 'collaborator' and 'collaborator_free_trial_7_days'), the first one is
+ * returned.
+ *
+ * @param {string|null|undefined} lookupKey
+ * @returns {RecurlyPlanCode|null} null if the key is not built from a known plan code
+ */
+function getPlanCodeFromStripeLookupKey(lookupKey) {
+  if (!lookupKey) {
+    return null
+  }
+  for (const [planCode, baseLookupKey] of Object.entries(
+    recurlyCodeToStripeBaseLookupKey
+  )) {
+    if (lookupKey.startsWith(`${baseLookupKey}_`)) {
+      return /** @type {RecurlyPlanCode} */ (planCode)
+    }
+  }
+  return null
 }
 
 /**
@@ -235,6 +258,7 @@ export default {
   isGroupPlanCode,
   convertLegacyGroupPlanCodeToConsolidatedGroupPlanCodeIfNeeded,
   getVersionFromStripeLookupKey,
+  getPlanCodeFromStripeLookupKey,
   DEFAULT_STRIPE_LOOKUP_KEY_VERSION,
   STRIPE_LOOKUP_KEY_VERSIONS,
 }

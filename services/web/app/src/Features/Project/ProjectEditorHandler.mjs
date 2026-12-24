@@ -6,13 +6,31 @@ let ProjectEditorHandler
 export default ProjectEditorHandler = {
   trackChangesAvailable: false,
 
+  /**
+   * @param {object} [opts]
+   * @param {boolean} [opts.fileTreeIsInHistory] - Leave the mongo file tree out: the
+   *        editor builds it from the history snapshot instead, so sending it would be
+   *        a second, diverging copy of the tree -- and on a large project, a large one.
+   *        `rootDocPath` and `mainBibliographyDocPath` take the place of `rootDoc_id`
+   *        and `mainBibliographyDoc_id`, whose mongo ids do not name anything in a tree
+   *        built from history.
+   * @param {string} [opts.rootDocPath]
+   * @param {string} [opts.mainBibliographyDocPath]
+   * @param {object} [opts.workspace] - the shared workspace the project belongs to
+   */
   buildProjectModelView(
     project,
     ownerMember,
     members,
     invites,
     isRestrictedUser,
-    accessRequestData = {}
+    accessRequestData = {},
+    {
+      fileTreeIsInHistory = false,
+      rootDocPath,
+      mainBibliographyDocPath,
+      workspace = null,
+    } = {}
   ) {
     // A stale stored image (no longer offered by the deployment) is
     // presented as the deployment default, so the compile settings match
@@ -21,9 +39,17 @@ export default ProjectEditorHandler = {
     const result = {
       _id: project._id,
       name: project.name,
-      rootDoc_id: project.rootDoc_id,
-      mainBibliographyDoc_id: project.mainBibliographyDoc_id,
-      rootFolder: [this.buildFolderModelView(project.rootFolder[0])],
+      rootDoc_id: fileTreeIsInHistory ? undefined : project.rootDoc_id,
+      rootDocPath: fileTreeIsInHistory ? rootDocPath : undefined,
+      mainBibliographyDoc_id: fileTreeIsInHistory
+        ? undefined
+        : project.mainBibliographyDoc_id,
+      mainBibliographyDocPath: fileTreeIsInHistory
+        ? mainBibliographyDocPath
+        : undefined,
+      rootFolder: fileTreeIsInHistory
+        ? undefined
+        : [this.buildFolderModelView(project.rootFolder[0])],
       publicAccesLevel: project.publicAccesLevel,
       dropboxEnabled: !!project.existsInDropbox,
       compiler: project.compiler,
@@ -37,6 +63,7 @@ export default ProjectEditorHandler = {
       languageToolPicky: project.languageToolPicky,
       languageToolLanguage: project.languageToolLanguage,
       png2pdf: project.png2pdf,
+      optimizedCompiles: project.optimizedCompiles,
       deletedByExternalDataSource: project.deletedByExternalDataSource || false,
       imageName: imageName != null ? Path.basename(imageName) : undefined,
     }
@@ -49,6 +76,20 @@ export default ProjectEditorHandler = {
       result.owner = this.buildUserModelView(ownerMember)
       result.members = members.map(this.buildUserModelView)
       result.invites = this.buildInvitesView(invites)
+      // Withheld from restricted (link-share) viewers, along with the member
+      // list, since it names the group the project belongs to. The caller
+      // also withholds it from collaborators outside the group.
+      if (workspace) {
+        result.workspace = {
+          _id: workspace._id,
+          name: workspace.name,
+          privilegeLevel: workspace.privilegeLevel,
+          isAdminOrManager: Boolean(workspace.isAdminOrManager),
+          isAdmin: Boolean(workspace.isAdmin),
+          hasLicense: Boolean(workspace.hasLicense),
+          defaultPrivilegeLevel: workspace.defaultPrivilegeLevel,
+        }
+      }
     }
 
     if (accessRequestData.editAccessRequests !== undefined) {
@@ -98,6 +139,12 @@ export default ProjectEditorHandler = {
       signUpDate: user.signUpDate,
       pendingEditor: member.pendingEditor,
       pendingReviewer: member.pendingReviewer,
+      source: member.source,
+      // Whether the project's workspace also grants this member access, so the
+      // share modal can stop the owner setting them below the workspace's
+      // default, which would have no effect on their access.
+      hasWorkspaceAccess: member.hasWorkspaceAccess,
+      managingEditor: member.managingEditor,
     }
   },
 

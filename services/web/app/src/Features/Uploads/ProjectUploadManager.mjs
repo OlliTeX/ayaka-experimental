@@ -5,7 +5,6 @@ import ArchiveManager from './ArchiveManager.mjs'
 import { Doc } from '../../models/Doc.mjs'
 import DocstoreManager from '../Docstore/DocstoreManager.mjs'
 import DocumentHelper from '../Documents/DocumentHelper.mjs'
-import DocumentUpdaterHandler from '../DocumentUpdater/DocumentUpdaterHandler.mjs'
 import FileStoreHandler from '../FileStore/FileStoreHandler.mjs'
 import FileSystemImportManager from './FileSystemImportManager.mjs'
 import ReviewStateManager from '../Reviews/ReviewStateManager.mjs'
@@ -14,10 +13,13 @@ import ProjectEntityMongoUpdateHandler from '../Project/ProjectEntityMongoUpdate
 import ProjectRootDocManager from '../Project/ProjectRootDocManager.mjs'
 import ProjectDetailsHandler from '../Project/ProjectDetailsHandler.mjs'
 import ProjectDeleter from '../Project/ProjectDeleter.mjs'
+import { notifyProjectStructureChanged } from '../Project/ProjectStructureNotifier.mts'
 import { DeletedProjectReasons } from '../Project/DeletedProjectReasons.mjs'
 import TpdsProjectFlusher from '../ThirdPartyDataStore/TpdsProjectFlusher.mjs'
 import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
+import * as HistoryOTContentManager from '../History/HistoryOTContentManager.mjs'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
 
 // Must match REVIEW_JSON_NAME in Features/Downloads/ProjectZipStreamManager.mjs
 // and Features/Reviews/ReviewStateManager.mjs (duplicated rather than imported:
@@ -36,7 +38,14 @@ export default {
   },
 }
 
-async function createProjectFromZipArchive(ownerId, defaultName, zipPath) {
+async function createProjectFromZipArchive(
+  ownerId,
+  defaultName,
+  zipPath,
+  attributes = {},
+  options
+) {
+  const { mainDocName, ...creationOptions } = options ?? {}
   const contentsPath = await _extractZip(zipPath)
   try {
     const { path, content } =
@@ -49,12 +58,16 @@ async function createProjectFromZipArchive(ownerId, defaultName, zipPath) {
     const uniqueName = await _generateUniqueName(ownerId, projectName)
     const project = await ProjectCreationHandler.promises.createBlankProject(
       ownerId,
-      uniqueName
+      uniqueName,
+      attributes,
+      creationOptions
     )
     try {
-      await _initializeProjectWithZipContents(ownerId, project, contentsPath)
+      await _initializeProjectWithZipContents(ownerId, project, contentsPath, {
+        mainDocName: mainDocName ?? path,
+      })
 
-      if (path) {
+      if (path && !fileTreeIsInHistory(project)) {
         await ProjectRootDocManager.promises.setRootDocFromName(
           project._id,
           path
@@ -84,26 +97,50 @@ async function createProjectFromZipArchiveWithName(
   ownerId,
   proposedName,
   zipPath,
-  attributes = {}
+  attributes = {},
+  options
 ) {
+  const { mainDocName, ...creationOptions } = options ?? {}
   const contentsPath = await _extractZip(zipPath)
   try {
     const uniqueName = await _generateUniqueName(ownerId, proposedName)
     const project = await ProjectCreationHandler.promises.createBlankProject(
       ownerId,
       uniqueName,
-      attributes
+      attributes,
+      creationOptions
     )
 
     try {
-      const { fileEntries, docEntries } =
-        await _initializeProjectWithZipContents(ownerId, project, contentsPath)
-      const result =
-        await ProjectRootDocManager.promises.setRootDocAutomatically(
-          project._id
-        )
-      if (result) project.rootDoc_id = result.rootDocId
-      return { fileEntries, docEntries, project }
+      const {
+        fileEntries,
+        docEntries,
+        rawSnapshot,
+        rootDocPathname,
+        historyVersion,
+      } = await _initializeProjectWithZipContents(
+        ownerId,
+        project,
+        contentsPath,
+        {
+          mainDocName,
+        }
+      )
+      if (!fileTreeIsInHistory(project)) {
+        const result =
+          await ProjectRootDocManager.promises.setRootDocAutomatically(
+            project._id
+          )
+        if (result) project.rootDoc_id = result.rootDocId
+      }
+      return {
+        fileEntries,
+        docEntries,
+        rawSnapshot,
+        rootDocPathname,
+        historyVersion,
+        project,
+      }
     } catch (err) {
       // no need to wait for the cleanup here
       ProjectDeleter.promises
@@ -150,12 +187,28 @@ async function _generateUniqueName(ownerId, originalName) {
 async function _initializeProjectWithZipContents(
   ownerId,
   project,
-  contentsPath
+  contentsPath,
+  { mainDocName } = {}
 ) {
   const topLevelDir =
     await ArchiveManager.promises.findTopLevelDirectory(contentsPath)
   const importEntries =
     await FileSystemImportManager.promises.importDir(topLevelDir)
+
+  if (fileTreeIsInHistory(project)) {
+    const { rawSnapshot, rootDocPathname, version } =
+      await _writeZipContentsToHistory(ownerId, project, importEntries, {
+        mainDocName,
+      })
+    await TpdsProjectFlusher.promises.flushProjectToTpds(project._id)
+    return {
+      fileEntries: [],
+      docEntries: [],
+      rawSnapshot,
+      rootDocPathname,
+      historyVersion: version,
+    }
+  }
   const { fileEntries, docEntries } = await _createEntriesFromImports(
     project,
     importEntries
@@ -166,7 +219,7 @@ async function _initializeProjectWithZipContents(
       docEntries,
       fileEntries
     )
-  await _notifyDocumentUpdater(project, ownerId, {
+  await _notifyStructureChanged(project, ownerId, {
     newFiles: fileEntries,
     newDocs: docEntries,
     newProject: { version: projectVersion },
@@ -330,24 +383,23 @@ async function _createFile(project, projectPath, fsPath) {
     throw new OError('missing history id')
   }
   const fileName = Path.basename(projectPath)
-  const { createdBlob, fileRef } =
+  const { fileRef } =
     await FileStoreHandler.promises.uploadFileFromDiskWithHistoryId(
       projectId,
       historyId,
       { name: fileName },
       fsPath
     )
-  return { createdBlob, file: fileRef, path: projectPath }
+  return { file: fileRef, path: projectPath }
 }
 
-async function _notifyDocumentUpdater(project, userId, changes) {
+async function _notifyStructureChanged(project, userId, changes) {
   const projectHistoryId =
     project.overleaf && project.overleaf.history && project.overleaf.history.id
-  await DocumentUpdaterHandler.promises.updateProjectStructure(
-    project._id,
+  await notifyProjectStructureChanged(
+    project._id.toString(),
     projectHistoryId,
-    userId,
     changes,
-    null
+    { userId: userId.toString() }
   )
 }

@@ -11,6 +11,7 @@ import EmailHandler from '../Email/EmailHandler.mjs'
 import { callbackify } from '@overleaf/promise-utils'
 import Modules from '../../infrastructure/Modules.mjs'
 import SubscriptionErrors from './Errors.mjs'
+import { SubscriptionNotFoundError } from '../Errors/Errors.js'
 import { AI_ADD_ON_CODE } from './AiHelper.mjs'
 import CustomerIoPlanHelpers from './CustomerIoPlanHelpers.mjs'
 import WorkbenchRateLimiter from '../../infrastructure/rate-limiters/WorkbenchRateLimiter.mjs'
@@ -198,7 +199,10 @@ async function reactivateSubscription(user) {
       )
     }
   } catch (err) {
-    if (err instanceof SubscriptionErrors.AddressPendingReactivationError) {
+    if (
+      err instanceof SubscriptionErrors.AddressPendingReactivationError ||
+      err instanceof SubscriptionErrors.PaymentMethodPendingReactivationError
+    ) {
       throw err
     }
     logger.warn(
@@ -369,11 +373,14 @@ async function pauseSubscription(user, pauseCycles) {
  */ async function resumeSubscription(user) {
   const { subscription } =
     await LimitationsManager.promises.userHasSubscription(user)
-  if (
-    !subscription ||
-    !SubscriptionHelper.getPaidSubscriptionState(subscription)
-  ) {
-    throw new Error('No active subscription to resume')
+  if (!subscription) {
+    throw new SubscriptionNotFoundError({ info: { userId: user._id } })
+  }
+  if (!SubscriptionHelper.getPaidSubscriptionState(subscription)) {
+    throw new SubscriptionErrors.InactiveError(
+      'No active subscription to resume',
+      { userId: user._id }
+    )
   }
   await Modules.promises.hooks.fire('resumePaidSubscription', subscription)
 }

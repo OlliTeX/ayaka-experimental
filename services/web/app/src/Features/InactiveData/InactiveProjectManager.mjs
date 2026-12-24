@@ -121,7 +121,7 @@ const InactiveProjectManager = {
       throw err
     }
 
-    await Modules.promises.hooks.fire('deactivateProject', projectId)
+    await Modules.promises.hooks.fire('deactivateProject', projectId.toString())
 
     // now archive the project and mark it as inactive
     try {

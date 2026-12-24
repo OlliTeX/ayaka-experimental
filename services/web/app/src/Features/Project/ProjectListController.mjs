@@ -6,6 +6,7 @@ import Metrics from '@overleaf/metrics'
 import Settings from '@overleaf/settings'
 import ProjectHelper from './ProjectHelper.mjs'
 import ProjectGetter from './ProjectGetter.mjs'
+import { effectiveProjectAccessLevel } from './ProjectAccessLevels.mjs'
 import PrivilegeLevels from '../Authorization/PrivilegeLevels.mjs'
 import SessionManager from '../Authentication/SessionManager.mjs'
 import Sources from '../Authorization/Sources.mjs'
@@ -23,16 +24,21 @@ import { User } from '../../models/User.mjs'
 import UserPrimaryEmailCheckHandler from '../User/UserPrimaryEmailCheckHandler.mjs'
 import UserController from '../User/UserController.mjs'
 import NotificationsBuilder from '../Notifications/NotificationsBuilder.mjs'
+import { BILLING_REMEDIATION_TEMPLATE_KEYS } from '../Notifications/BillingRemediationTemplateKeys.mjs'
 import GeoIpLookup from '../../infrastructure/GeoIpLookup.mjs'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
-import SplitTestSessionHandler from '../SplitTests/SplitTestSessionHandler.mjs'
+import SplitTestSessionHandler from '../SplitTests/SplitTestSessionHandler.mts'
 import TutorialHandler from '../Tutorial/TutorialHandler.mjs'
 import SubscriptionHelper from '../Subscription/SubscriptionHelper.mjs'
+import ResubscriptionPromptHandler from '../Subscription/ResubscriptionPromptHandler.mjs'
 import CustomerIoPlanHelpers from '../Subscription/CustomerIoPlanHelpers.mjs'
 import PermissionsManager from '../Authorization/PermissionsManager.mjs'
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
 import { OnboardingDataCollection } from '../../models/OnboardingDataCollection.mjs'
 import UserSettingsHelper from './UserSettingsHelper.mjs'
+import AccessRequestBanners from '../Collaborators/AccessRequestBanners.mjs'
+import CollaboratorsGetter from '../Collaborators/CollaboratorsGetter.mjs'
+import SharingPolicyHelper from '../Collaborators/SharingPolicyHelper.mjs'
 import { parseReq, z, zz } from '../../infrastructure/Validation.mjs'
 
 const getProjectsJsonSchema = z.object({
@@ -65,10 +71,11 @@ const getProjectsJsonSchema = z.object({
 })
 
 /**
- * @import { GetProjectsRequest, GetProjectsResponse, AllUsersProjects, MongoProject, FormattedProject, MongoTag } from "./types"
+ * @import { GetProjectsRequest, GetProjectsResponse, AllUsersProjects, WorkspaceProjects, MongoProject, FormattedProject, MongoTag, SubscriptionRecord } from "./types"
  * @import { Project, ProjectApi, ProjectAccessLevel, Filters, Page, Sort, UserRef } from "../../../../types/project/dashboard/api"
  * @import { Affiliation } from "../../../../types/affiliation"
  * @import { Source } from "../Authorization/types"
+ * @import { Workspace } from "../../../../types/workspaces"
  */
 
 /**
@@ -166,50 +173,58 @@ async function projectListPage(req, res, next) {
   let userIsMemberOfGroupSubscription = false
   /** @type {any[]} */
   let groupSubscriptionsPendingEnrollment = []
+  /** @type {any | null} */
+  let lapsedManagedGroupSubscription = null
+  /** @type {import('../Subscription/ResubscriptionPromptHandler.mjs').ResubscriptionPrompt | null} */
+  let resubscriptionPrompt = null
 
   const isSaas = Features.hasFeature('saas')
 
   const userId = SessionManager.getLoggedInUserId(req.session)
 
   if (isSaas) {
-    const { variant: domainCaptureRedirect } =
-      await SplitTestHandler.promises.getAssignment(
-        req,
-        res,
-        'domain-capture-redirect'
+    const groupsWithEmails = (
+      await Modules.promises.hooks.fire(
+        'findDomainCaptureGroupsUserCouldBePartOf',
+        userId
       )
+    )?.[0]
 
-    if (domainCaptureRedirect === 'enabled') {
-      const groupsWithEmails = (
-        await Modules.promises.hooks.fire(
-          'findDomainCaptureGroupsUserCouldBePartOf',
-          userId
+    if (groupsWithEmails && groupsWithEmails.length > 0) {
+      if (
+        groupsWithEmails.some(
+          (/** @type {any} */ { subscription }) =>
+            subscription.managedUsersEnabled
         )
-      )?.[0]
-
-      if (groupsWithEmails && groupsWithEmails.length > 0) {
-        if (
-          groupsWithEmails.some(
-            (/** @type {any} */ { subscription }) =>
-              subscription.managedUsersEnabled
-          )
-        ) {
-          return res.redirect('/domain-capture')
-        } else {
-          // TODO show notification or anything else
-        }
+      ) {
+        return res.redirect('/domain-capture')
+      } else {
+        // TODO show notification or anything else
       }
     }
   }
 
-  const projectsBlobPending = _getProjects(userId).catch(err => {
+  const showAccessRequestBanners = await _showAccessRequestBanners(
+    req,
+    res,
+    userId
+  )
+
+  const projectsBlobPending = _getProjects(req, res, userId, {
+    includeOwnedAccessRequests: showAccessRequestBanners,
+  }).catch(err => {
     logger.err({ err, userId }, 'projects listing in background failed')
     return undefined
   })
+  // The page counts its own trashed projects from the prefetched list
+  const trashPageTabCounts =
+    req.route?.path === '/project/trashed'
+      ? await getTrashPageTabCounts(req, res, userId, { countProjects: false })
+      : undefined
 
   const user = await User.findById(
     userId,
-    `email isAdmin emails features alphaProgram betaProgram lastPrimaryEmailCheck lastActive signUpDate ace refProviders${
+    `email first_name last_name isAdmin emails features alphaProgram betaProgram lastPrimaryEmailCheck lastActive signUpDate ace refProviders${
       isSaas
         ? ' enrollment writefull completedTutorials aiFeatures labsProgram'
         : ''
@@ -263,11 +278,43 @@ async function projectListPage(req, res, next) {
       usersGroupSubscriptions.length > 0 ||
       usersManagedGroupSubscriptions.length > 0
 
-    // TODO use helper function
-    if (!user.enrollment?.managedBy) {
+    if (user.enrollment?.managedBy) {
+      const allSubscriptions = usersGroupSubscriptions.concat(
+        usersManagedGroupSubscriptions
+      )
+      const enrolledSubscription = allSubscriptions.find(
+        sub => sub._id.toString() === user.enrollment?.managedBy?.toString()
+      )
+      if (enrolledSubscription?.lifecycle?.state === 'lapsed') {
+        lapsedManagedGroupSubscription = {
+          groupId: enrolledSubscription._id,
+          groupName: enrolledSubscription.teamName || null,
+          scheduledForSoftDeletionAt:
+            enrolledSubscription.lifecycle.scheduledForSoftDeletionAt?.toISOString() ||
+            null,
+        }
+      }
+    } else {
       groupSubscriptionsPendingEnrollment = usersGroupSubscriptions.filter(
         subscription =>
           subscription.groupPlan && subscription.managedUsersEnabled
+      )
+    }
+
+    try {
+      resubscriptionPrompt =
+        await ResubscriptionPromptHandler.promises.getResubscriptionPrompt(
+          userId,
+          {
+            bestSubscription: usersBestSubscription,
+            memberGroupSubscriptions: usersGroupSubscriptions,
+            managedGroupSubscriptions: usersManagedGroupSubscriptions,
+          }
+        )
+    } catch (error) {
+      logger.err(
+        { err: error, userId },
+        'Failed to check resubscription prompt eligibility'
       )
     }
 
@@ -284,6 +331,7 @@ async function projectListPage(req, res, next) {
         emails: user.emails,
         lastPrimaryEmailCheck: user.lastPrimaryEmailCheck,
         signUpDate: user.signUpDate,
+        enrollment: user.enrollment,
       })
     ) {
       return res.redirect('/user/emails/primary-email-check')
@@ -363,8 +411,23 @@ async function projectListPage(req, res, next) {
 
   const { allInReconfirmNotificationPeriods } = userEmailsData
 
-  const notifications =
+  /** @type {Array<{ _id: string, templateKey: string, messageOpts?: Record<string, any>, html?: string }>} */
+  const allNotifications =
     await NotificationsHandler.promises.getUserNotifications(userId)
+  // Shown as a modal rather than in the notification list.
+  const billingRemediationNotifications = allNotifications
+    .filter(n => BILLING_REMEDIATION_TEMPLATE_KEYS.includes(n.templateKey))
+    .map(({ _id, templateKey, messageOpts }) => ({
+      _id,
+      templateKey,
+      messageOpts,
+    }))
+  const notifications = await _removeInvitesBlockedBySharingPolicy(
+    userId,
+    allNotifications.filter(
+      n => !BILLING_REMEDIATION_TEMPLATE_KEYS.includes(n.templateKey)
+    )
+  )
 
   for (const notification of notifications) {
     notification.html = req.i18n.translate(
@@ -474,7 +537,15 @@ async function projectListPage(req, res, next) {
     delete req.session.saml
   }
 
-  const prefetchedProjectsBlob = await projectsBlobPending
+  const projectsResult = await projectsBlobPending
+  const prefetchedProjectsBlob = projectsResult && {
+    totalSize: projectsResult.totalSize,
+    projects: projectsResult.projects,
+  }
+  const accessRequestBanners = await _getAccessRequestBanners(
+    userId,
+    projectsResult?.ownedProjects
+  )
   Metrics.inc('project-list-prefetch-projects', 1, {
     status: prefetchedProjectsBlob ? 'success' : 'error',
   })
@@ -575,8 +646,8 @@ async function projectListPage(req, res, next) {
     // Split tests that will be made available to the frontend
     'import-docx',
     'import-markdown',
-    'themed-modals',
     'shared-workspace',
+    'other-paywalls-design',
   ].filter(Boolean)
 
   await Promise.all(
@@ -584,6 +655,29 @@ async function projectListPage(req, res, next) {
       SplitTestHandler.promises.getAssignment(req, res, splitTestName)
     )
   )
+
+  /** @type {Workspace[]} */
+  let workspaces = []
+  let workspacesLoaded = false
+  if (isSaas) {
+    const { variant: sharedWorkspaceVariant } =
+      await SplitTestHandler.promises.getAssignment(
+        req,
+        res,
+        'shared-workspace'
+      )
+    if (sharedWorkspaceVariant === 'enabled') {
+      try {
+        ;[workspaces = []] = await Modules.promises.hooks.fire(
+          'getWorkspacesForUser',
+          userId
+        )
+        workspacesLoaded = true
+      } catch (err) {
+        logger.err({ err, userId }, 'Failed to load workspaces for user')
+      }
+    }
+  }
 
   const userSettings = await UserSettingsHelper.buildUserSettings(
     req,
@@ -646,6 +740,9 @@ async function projectListPage(req, res, next) {
       ...(commonsInstitution && { commons_institution: commonsInstitution }),
       ...CustomerIoPlanHelpers.getAffiliationProperties(userEmails),
       ...(groupRole && { group_role: groupRole }),
+      ...(workspacesLoaded && {
+        has_shared_workspace_access: workspaces.length > 0,
+      }),
       is_managed_user: Boolean(user.enrollment?.managedBy),
       ...(user.email && { email: user.email }),
       ...splitTestUserProperties,
@@ -658,6 +755,7 @@ async function projectListPage(req, res, next) {
     title: 'your_projects',
     usersBestSubscription,
     notifications,
+    billingRemediationNotifications,
     notificationsInstitution,
     user,
     userAffiliations,
@@ -670,6 +768,8 @@ async function projectListPage(req, res, next) {
     tags,
     portalTemplates,
     prefetchedProjectsBlob,
+    accessRequestBanners,
+    trashPageTabCounts,
     showGroupsAndEnterpriseBanner,
     groupsAndEnterpriseBannerVariant,
     showUSGovBanner,
@@ -686,10 +786,13 @@ async function projectListPage(req, res, next) {
         groupId: subscription._id,
         groupName: subscription.teamName,
       })),
+    lapsedManagedGroupSubscription,
+    resubscriptionPrompt,
     hasIndividualPaidSubscription,
     userRestrictions: Array.from(req.userRestrictions || []),
     customerIoEnabled,
     inactiveTutorials,
+    workspaces,
   })
 }
 
@@ -704,8 +807,47 @@ async function getProjectsJson(req, res) {
   const { body } = parseReq(req, getProjectsJsonSchema, { logOnly: true })
   const { filters, page, sort } = body
   const userId = SessionManager.getLoggedInUserId(req.session)
-  const projectsPage = await _getProjects(userId, filters, sort, page)
+  const projectsPage = await _getProjects(req, res, userId, {
+    filters,
+    sort,
+    page,
+  })
   res.json(projectsPage)
+}
+
+/**
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {string} userId
+ * @param {{ countProjects?: boolean }} [options]
+ * @returns {Promise<Record<string, number> | undefined>}
+ */
+async function getTrashPageTabCounts(
+  req,
+  res,
+  userId,
+  { countProjects = true } = {}
+) {
+  try {
+    const [projectsResult, moduleCounts] = await Promise.all([
+      countProjects ? _getFormattedProjects(req, res, userId) : undefined,
+      Modules.promises.hooks.fire('getTrashPageTabCounts', userId),
+    ])
+    const counts = projectsResult
+      ? {
+          projects: _applyFilters(
+            projectsResult.formattedProjects,
+            [],
+            { trashed: true },
+            userId
+          ).length,
+        }
+      : {}
+    return Object.assign(counts, ...moduleCounts)
+  } catch (err) {
+    logger.warn({ err, userId }, 'failed to get trash page tab counts')
+    return undefined
+  }
 }
 
 /**
@@ -725,29 +867,38 @@ async function _checkForOldDebugProjects(userId) {
 }
 
 /**
+ * @typedef {object} GetProjectsOptions
+ * @property {Filters} [filters]
+ * @property {Partial<Sort>} [sort]
+ * @property {Partial<Page>} [page]
+ * @property {boolean} [includeOwnedAccessRequests] also return the raw owned
+ *   projects with their access requests, for the request banners
+ */
+
+/**
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
  * @param {string} userId
- * @param {Filters} filters
- * @param {Partial<Sort>} sort
- * @param {Partial<Page>} page
- * @returns {Promise<{totalSize: number, projects: Project[]}>}
+ * @param {GetProjectsOptions} [options]
+ * @returns {Promise<{totalSize: number, projects: Project[], ownedProjects?: any[]}>}
  * @private
  */
 async function _getProjects(
+  req,
+  res,
   userId,
-  filters = {},
-  sort = { by: 'lastUpdated', order: 'desc' },
-  page = { size: 20 }
+  {
+    filters = {},
+    sort = { by: 'lastUpdated', order: 'desc' },
+    page = { size: 20 },
+    includeOwnedAccessRequests = false,
+  } = {}
 ) {
-  /** @type {[AllUsersProjects, MongoTag[]]} */
-  const results = await Promise.all([
-    ProjectGetter.promises.findAllUsersProjects(
-      userId,
-      'name lastUpdated lastUpdatedBy publicAccesLevel archived trashed owner_ref tokens compiler'
-    ),
+  const [{ allProjects, formattedProjects }, tags] = await Promise.all([
+    _getFormattedProjects(req, res, userId, { includeOwnedAccessRequests }),
     TagsHandler.promises.getAllTags(userId),
   ])
-  const [allProjects, tags] = results
-  const formattedProjects = _formatProjects(allProjects, userId)
+
   const filteredProjects = _applyFilters(
     formattedProjects,
     tags,
@@ -761,16 +912,186 @@ async function _getProjects(
   return {
     totalSize: filteredProjects.length,
     projects,
+    ...(includeOwnedAccessRequests && { ownedProjects: allProjects.owned }),
   }
+}
+
+/**
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {string} userId
+ * @param {{ includeOwnedAccessRequests?: boolean }} [options]
+ * @returns {Promise<{ allProjects: AllUsersProjects, formattedProjects: FormattedProject[] }>}
+ * @private
+ */
+async function _getFormattedProjects(
+  req,
+  res,
+  userId,
+  { includeOwnedAccessRequests = false } = {}
+) {
+  const PROJECT_FIELDS =
+    'name lastUpdated lastUpdatedBy publicAccesLevel archived trashed owner_ref tokens workspace_ref workspaceTrashed workspacePrivilegeLevel compiler'
+  // Access requests are only read for owned projects here (managing editors'
+  // projects are loaded separately), so they can't reach collaborators.
+  const ownedFields = includeOwnedAccessRequests
+    ? `${PROJECT_FIELDS} editAccessRequests`
+    : undefined
+
+  const { variant: sharedWorkspaceVariant } =
+    await SplitTestHandler.promises.getAssignment(req, res, 'shared-workspace')
+  const sharedWorkspaceEnabled = sharedWorkspaceVariant === 'enabled'
+
+  /** @type {AllUsersProjects} */
+  const allProjects = await ProjectGetter.promises.findAllUsersProjects(
+    userId,
+    PROJECT_FIELDS,
+    { ownedFields }
+  )
+
+  /** @type {WorkspaceProjects | undefined} */
+  let workspaceProjects
+  /** @type {Record<string, string> | undefined} */
+  let workspaceLevels
+  if (sharedWorkspaceEnabled) {
+    const [projectResults, levelResults] = await Promise.all([
+      Modules.promises.hooks.fire(
+        'getUserWorkspaceProjects',
+        userId,
+        PROJECT_FIELDS
+      ),
+      Modules.promises.hooks.fire('getUserWorkspaceLevels', userId),
+    ])
+    workspaceProjects = projectResults[0]
+    workspaceLevels = levelResults[0]
+  }
+
+  const formattedProjects = _formatProjects(
+    allProjects,
+    userId,
+    workspaceProjects,
+    workspaceLevels
+  )
+  return { allProjects, formattedProjects }
+}
+
+/**
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {string} userId
+ * @return {Promise<boolean>}
+ */
+async function _showAccessRequestBanners(req, res, userId) {
+  try {
+    const { variant } = await SplitTestHandler.promises.getAssignment(
+      req,
+      res,
+      'access-request-banners'
+    )
+    return variant === 'enabled'
+  } catch (err) {
+    logger.error({ err, userId }, 'failed to check access request banners')
+    return false
+  }
+}
+
+/**
+ * `ownedProjects` is only set when the banners split test is on.
+ *
+ * @param {string} userId
+ * @param {any[] | undefined} ownedProjects
+ * @return {Promise<any[]>}
+ */
+async function _getAccessRequestBanners(userId, ownedProjects) {
+  if (!ownedProjects) {
+    return []
+  }
+  try {
+    const managedProjects =
+      await ProjectGetter.promises.findManagedProjectsWithAccessRequests(
+        userId,
+        'name trashed workspaceTrashed workspace_ref editAccessRequests'
+      )
+    const projects = await _keepAccessRequestRecipientProjects(userId, [
+      ...ownedProjects,
+      ...managedProjects,
+    ])
+    return await AccessRequestBanners.build(userId, projects)
+  } catch (err) {
+    logger.error({ err, userId }, 'failed to build access request banners')
+    return []
+  }
+}
+
+/**
+ * @param {string} userId
+ * @param {any[]} projects
+ * @return {Promise<any[]>}
+ */
+async function _keepAccessRequestRecipientProjects(userId, projects) {
+  const needsCheck = (/** @type {any} */ project) =>
+    project.workspace_ref && project.editAccessRequests?.length
+  const projectAccessById =
+    await CollaboratorsGetter.promises.getProjectAccessForProjects(
+      projects.filter(needsCheck).map(project => project._id)
+    )
+  return projects.filter(
+    project =>
+      !needsCheck(project) ||
+      projectAccessById
+        .get(project._id.toString())
+        ?.accessRequestRecipientIds()
+        .includes(userId.toString())
+  )
+}
+
+/**
+ * Invites sent before the owner's group restricted email sharing can no longer
+ * be accepted, so their notifications are hidden. They are kept rather than
+ * deleted in case the policy is relaxed again.
+ *
+ * @template {{ templateKey: string, messageOpts?: Record<string, any> }} N
+ * @param {string} userId
+ * @param {N[]} notifications
+ * @return {Promise<N[]>}
+ */
+async function _removeInvitesBlockedBySharingPolicy(userId, notifications) {
+  const allowed = await Promise.all(
+    notifications.map(async notification => {
+      if (notification.templateKey !== 'notification_project_invite') {
+        return true
+      }
+      const projectId = notification.messageOpts?.projectId
+      try {
+        const ownerId =
+          await CollaboratorsGetter.promises.getProjectOwnerId(projectId)
+        const policy =
+          await SharingPolicyHelper.promises.getSharingPolicy(ownerId)
+        return await SharingPolicyHelper.promises.isInviteeAllowed(
+          policy,
+          userId
+        )
+      } catch (err) {
+        logger.warn(
+          { err, userId, projectId },
+          'failed to check project invite against the sharing policy'
+        )
+        return true
+      }
+    })
+  )
+  return notifications.filter((_notification, i) => allowed[i])
 }
 
 /**
  * @param {AllUsersProjects} projects
  * @param {string} userId
+ * @param {WorkspaceProjects} [workspaceProjects]
+ * @param {Record<string, string>} [workspaceLevels]
  * @returns {FormattedProject[]}
  * @private
  */
-function _formatProjects(projects, userId) {
+function _formatProjects(projects, userId, workspaceProjects, workspaceLevels) {
   const {
     owned,
     review,
@@ -778,44 +1099,102 @@ function _formatProjects(projects, userId) {
     readOnly,
     tokenReadAndWrite,
     tokenReadOnly,
+    linkSharing,
   } = projects
 
-  const formattedProjects = /** @type {FormattedProject[]} **/ []
-  for (const project of owned) {
+  const {
+    workspaceReadOnly = [],
+    workspaceReview = [],
+    workspaceReadAndWrite = [],
+    workspaceTrashed: workspaceTrashedProjects = [],
+  } = workspaceProjects ?? {}
+
+  /** @type {FormattedProject[]} */
+  const formattedProjects = []
+
+  /**
+   * @param {MongoProject} project
+   * @param {ProjectAccessLevel} accessLevel
+   * @param {Source} source
+   * @param {boolean} [joined]
+   */
+  const add = (project, accessLevel, source, joined = true) => {
     formattedProjects.push(
-      _formatProjectInfo(project, 'owner', Sources.OWNER, userId)
+      _formatProjectInfo(
+        project,
+        accessLevel,
+        source,
+        userId,
+        workspaceLevels,
+        joined
+      )
     )
+  }
+
+  /**
+   * Adds only if the project is not already listed.
+   *
+   * @param {MongoProject} project
+   * @param {ProjectAccessLevel} accessLevel
+   * @param {Source} source
+   * @param {boolean} [joined]
+   */
+  const addIfAbsent = (project, accessLevel, source, joined = true) => {
+    if (formattedProjects.some(p => p.id === project._id.toString())) {
+      return
+    }
+    add(project, accessLevel, source, joined)
+  }
+
+  for (const project of owned) {
+    add(project, 'owner', Sources.OWNER)
   }
   // Invite-access
   for (const project of readAndWrite) {
-    formattedProjects.push(
-      _formatProjectInfo(project, 'readWrite', Sources.INVITE, userId)
-    )
+    add(project, 'readWrite', Sources.INVITE)
   }
   for (const project of review) {
-    formattedProjects.push(
-      _formatProjectInfo(project, 'review', Sources.INVITE, userId)
-    )
+    add(project, 'review', Sources.INVITE)
   }
   for (const project of readOnly) {
-    formattedProjects.push(
-      _formatProjectInfo(project, 'readOnly', Sources.INVITE, userId)
-    )
+    add(project, 'readOnly', Sources.INVITE)
   }
   // Token-access
-  // Only add these formattedProjects if they're not already present, this gives us cascading access
-  // from 'owner' => 'token-read-only'
   for (const project of tokenReadAndWrite) {
-    if (!formattedProjects.some(p => p.id === project._id.toString())) {
-      formattedProjects.push(
-        _formatProjectInfo(project, 'readAndWrite', Sources.TOKEN, userId)
-      )
-    }
+    addIfAbsent(project, 'readAndWrite', Sources.TOKEN)
   }
   for (const project of tokenReadOnly) {
+    addIfAbsent(project, 'readOnly', Sources.TOKEN)
+  }
+  // Workspace-access
+  for (const project of workspaceReadAndWrite) {
+    addIfAbsent(project, 'readWrite', Sources.WORKSPACE)
+  }
+  for (const project of workspaceReview) {
+    addIfAbsent(project, 'review', Sources.WORKSPACE)
+  }
+  for (const project of workspaceReadOnly) {
+    addIfAbsent(project, 'readOnly', Sources.WORKSPACE)
+  }
+  const linkSharingIds = new Set(
+    (linkSharing || []).map(project => project._id.toString())
+  )
+  for (const project of workspaceTrashedProjects) {
+    addIfAbsent(
+      project,
+      'readOnly',
+      Sources.WORKSPACE,
+      Boolean(project.workspaceMember_refs?.length) ||
+        linkSharingIds.has(project._id.toString())
+    )
+  }
+  // Link-sharing members. Prototype: labelled readOnly for the dashboard badge;
+  // the effective privilege is derived from the sharing link when the
+  // project is opened, so an editor-link member may still get edit access.
+  for (const project of linkSharing || []) {
     if (!formattedProjects.some(p => p.id === project._id.toString())) {
       formattedProjects.push(
-        _formatProjectInfo(project, 'readOnly', Sources.TOKEN, userId)
+        _formatProjectInfo(project, 'readOnly', Sources.LINK_SHARING, userId)
       )
     }
   }
@@ -866,15 +1245,44 @@ function _sortAndPaginate(projects, sort, page) {
  * @param {ProjectAccessLevel} accessLevel
  * @param {Source} source
  * @param {string} userId
+ * @param {Record<string, string>} [workspaceLevels]
+ * @param {boolean} [joined]
  * @returns {FormattedProject}
  * @private
  */
-function _formatProjectInfo(project, accessLevel, source, userId) {
-  const archived = ProjectHelper.isArchived(project, userId)
+function _formatProjectInfo(
+  project,
+  accessLevel,
+  source,
+  userId,
+  workspaceLevels,
+  joined = true
+) {
+  const workspaceId = project.workspace_ref?.toString() ?? null
+  const isWorkspaceMember =
+    workspaceId != null &&
+    workspaceLevels != null &&
+    workspaceId in workspaceLevels
+  // Workspace members trash a project for the whole workspace and cannot
+  // archive it, so their personal `trashed`/`archived` entries (e.g. left
+  // from before they joined the group) are ignored while they are members.
+  const archived =
+    !isWorkspaceMember && ProjectHelper.isArchived(project, userId)
   // If a project is simultaneously trashed and archived, we will consider it archived but not trashed.
-  const trashed = ProjectHelper.isTrashed(project, userId) && !archived
+  const trashed = isWorkspaceMember
+    ? ProjectHelper.isWorkspaceTrashed(project)
+    : ProjectHelper.isTrashed(project, userId) && !archived
+  const effectiveAccessLevel = /** @type {ProjectAccessLevel} */ (
+    effectiveProjectAccessLevel(
+      accessLevel,
+      workspaceId,
+      workspaceLevels,
+      project.workspacePrivilegeLevel
+    )
+  )
   const readOnlyTokenAccess =
-    accessLevel === PrivilegeLevels.READ_ONLY && source === Sources.TOKEN
+    effectiveAccessLevel === PrivilegeLevels.READ_ONLY &&
+    source === Sources.TOKEN
 
   return {
     id: project._id.toString(),
@@ -882,11 +1290,12 @@ function _formatProjectInfo(project, accessLevel, source, userId) {
     owner_ref: readOnlyTokenAccess ? null : project.owner_ref,
     lastUpdated: project.lastUpdated,
     lastUpdatedBy: readOnlyTokenAccess ? null : project.lastUpdatedBy,
-    accessLevel,
+    accessLevel: effectiveAccessLevel,
     source,
     archived,
     trashed,
-    compiler: project.compiler || 'latex',
+    workspaceId,
+    joined,
   }
 }
 
@@ -923,15 +1332,16 @@ async function _injectProjectUsers(projects) {
     }
   }
 
-  return /** @type {Project[]} */ (
-    /** @type {unknown} */ (
-      projects.map(project => ({
+  return projects.map(project => ({
     id: project.id,
     name: project.name,
     archived: project.archived,
     trashed: project.trashed,
     accessLevel: project.accessLevel,
     source: project.source,
+    workspaceId: project.workspaceId ?? undefined,
+    joined: project.joined,
+    compiler: project.compiler || 'latex',
     lastUpdated: project.lastUpdated.toISOString(),
     lastUpdatedBy:
       project.lastUpdatedBy == null
@@ -942,10 +1352,7 @@ async function _injectProjectUsers(projects) {
         ? undefined
         : users[project.owner_ref.toString()],
     owner_ref: undefined,
-    compiler: project.compiler || 'latex',
   }))
-    )
-  )
 }
 
 /**
@@ -1046,4 +1453,5 @@ async function _canUseAIAssist(user) {
 export default {
   projectListPage: expressify(projectListPage),
   getProjectsJson: expressify(getProjectsJson),
+  getTrashPageTabCounts,
 }

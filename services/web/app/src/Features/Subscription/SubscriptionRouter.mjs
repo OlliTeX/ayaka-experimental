@@ -27,7 +27,7 @@ export default {
       '/user/subscription',
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
-      PermissionsController.capabilitiesMiddleware(),
+      PermissionsController.useCapabilities(),
       SubscriptionController.userSubscriptionPage
     )
 
@@ -43,6 +43,13 @@ export default {
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
       SubscriptionController.canceledSubscription
+    )
+
+    webRouter.get(
+      '/user/subscription/switch-to-annual',
+      AuthenticationController.requireLogin(),
+      RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
+      SubscriptionController.annualSwitchPage
     )
 
     webRouter.delete(
@@ -126,14 +133,14 @@ export default {
     webRouter.get(
       '/subscription/invites/:token/',
       RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
-      PermissionsController.capabilitiesMiddleware(),
+      PermissionsController.useCapabilities(),
       TeamInvitesController.viewInvite
     )
     webRouter.get(
       '/subscription/invites/',
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
-      PermissionsController.capabilitiesMiddleware(),
+      PermissionsController.useCapabilities(),
       TeamInvitesController.viewInvites
     )
     webRouter.put(
@@ -219,7 +226,7 @@ export default {
       '/user/subscription/reactivate',
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
-      PermissionsController.capabilitiesMiddleware(),
+      PermissionsController.useCapabilities(),
       SubscriptionController.reactivateSubscription
     )
 
@@ -242,6 +249,20 @@ export default {
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
       SubscriptionController.updateAccountEmailAddress
+    )
+
+    // Recurly-Stripe migration: billing address campaign. Temporary.
+    webRouter.get(
+      '/user/subscription/billing-address',
+      AuthenticationController.requireLogin(),
+      RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
+      SubscriptionController.getPendingBillingAddress
+    )
+    webRouter.post(
+      '/user/subscription/billing-address',
+      AuthenticationController.requireLogin(),
+      RateLimiterMiddleware.rateLimit(subscriptionRateLimiter),
+      SubscriptionController.updatePendingBillingAddress
     )
   },
 }

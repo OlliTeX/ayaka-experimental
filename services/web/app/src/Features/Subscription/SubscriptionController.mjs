@@ -4,6 +4,7 @@ import SessionManager from '../Authentication/SessionManager.mjs'
 import SubscriptionHandler from './SubscriptionHandler.mjs'
 import SubscriptionHelper from './SubscriptionHelper.mjs'
 import SubscriptionViewModelBuilder from './SubscriptionViewModelBuilder.mjs'
+import SubscriptionLocator from './SubscriptionLocator.mjs'
 import LimitationsManager from './LimitationsManager.mjs'
 import RecurlyWrapper from './RecurlyWrapper.mjs'
 import Settings from '@overleaf/settings'
@@ -17,6 +18,7 @@ import RecurlyEventHandler from './RecurlyEventHandler.mjs'
 import { expressify } from '@overleaf/promise-utils'
 import OError from '@overleaf/o-error'
 import Errors from './Errors.mjs'
+import { SubscriptionNotFoundError } from '../Errors/Errors.js'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
 import AuthorizationManager from '../Authorization/AuthorizationManager.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
@@ -24,23 +26,108 @@ import async from 'async'
 import HttpErrorHandler from '../Errors/HttpErrorHandler.mjs'
 import { AI_ADD_ON_CODE } from './AiHelper.mjs'
 import PlansLocator from './PlansLocator.mjs'
-import { DEFAULT_PRICE_VERSION } from './PriceVersions.mjs'
+import {
+  annualMonthsFree,
+  DEFAULT_PRICE_VERSION,
+  MIN_ANNUAL_MONTHS_FREE,
+} from './PriceVersions.mjs'
 import { User } from '../../models/User.mjs'
 import UserGetter from '../User/UserGetter.mjs'
 import { sanitizeSessionUserForFrontEnd } from '../../infrastructure/FrontEndUser.mjs'
 import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
-import { PaymentProviderSubscriptionChange } from './PaymentProviderEntities.mjs'
+import { Subscription } from '../../models/Subscription.mjs'
+import SubscriptionChangePreviewBuilder from './SubscriptionChangePreviewBuilder.mjs'
+import RecurlyAddressPendingNotifications, {
+  AddressNotPendingError,
+  InvalidPostalCodeError,
+  InvalidRegionError,
+} from './RecurlyAddressPendingNotifications.mjs'
 
 const { AddOnNotPresentError, MultiplePendingChangesError } = Errors
-const { AddressPendingReactivationError } = Errors
+
+const {
+  AddressPendingReactivationError,
+  PaymentMethodPendingReactivationError,
+} = Errors
 
 const SUBSCRIPTION_PAUSED_REDIRECT_PATH =
   '/user/subscription?redirect-reason=subscription-paused'
 
+const ANNUAL_SWITCH_PROMPT_PLAN_CODES = /** @type {Record<string, string>} */ ({
+  student: 'student-annual',
+  collaborator: 'collaborator-annual',
+  professional: 'professional-annual',
+})
+
+/**
+ * The annual plan to offer a monthly subscriber, with what switching saves
+ * against `monthlyPaid`, the price they are billed today. Nothing is offered
+ * when a price is unavailable, or the saving is under whole months: the bar the
+ * headline is truthful at, which keeps the old prices out.
+ *
+ * @param {Pick<Plan, 'planCode' | 'name' | 'listPrice' | 'monthlyEquivalentListPrice'>[]} plans
+ * @param {string | undefined} planCode - the plan the subscriber is on
+ * @param {number | undefined} monthlyPaid
+ * @returns {AnnualSwitchOffer | undefined}
+ */
+function getAnnualSwitchOffer(plans, planCode, monthlyPaid) {
+  const annualPlan = plans.find(
+    plan => plan.planCode === ANNUAL_SWITCH_PROMPT_PLAN_CODES[planCode ?? '']
+  )
+  const { listPrice, monthlyEquivalentListPrice } = annualPlan ?? {}
+  if (
+    !annualPlan ||
+    !listPrice ||
+    !monthlyEquivalentListPrice ||
+    !monthlyPaid
+  ) {
+    return undefined
+  }
+  const monthsFree = annualMonthsFree(monthlyPaid, listPrice)
+  if (monthsFree < MIN_ANNUAL_MONTHS_FREE) {
+    return undefined
+  }
+  // Quoted against the monthly equivalent as displayed, the months against the
+  // annual price itself
+  const percentage = Math.floor(
+    (1 - monthlyEquivalentListPrice / monthlyPaid) * 100
+  )
+  return {
+    planCode: annualPlan.planCode,
+    planName: annualPlan.name,
+    monthlyEquivalentPrice: monthlyEquivalentListPrice,
+    monthsFree,
+    savingPercentage: percentage > 0 ? percentage : undefined,
+  }
+}
+
+/**
+ * The charges to itemise under "Payment details" on the confirmation page.
+ * Credits take our own wording rather than the provider's and sort last, so the
+ * refund for the plan being left reads directly above the total.
+ *
+ * @param {import('../../../../types/subscription/subscription-change-preview').ImmediateCharge} immediateCharge
+ * @param {string} planName
+ * @param {string} refundDescription
+ * @returns {{ description: string, amount: number }[]}
+ */
+function getImmediateChargeLines(immediateCharge, planName, refundDescription) {
+  if (immediateCharge.lineItems.length > 1) {
+    return immediateCharge.lineItems
+      .map(item => ({
+        description: item.subtotal < 0 ? refundDescription : item.description,
+        amount: item.subtotal,
+      }))
+      .sort((a, b) => Number(a.amount < 0) - Number(b.amount < 0))
+  }
+
+  return [{ description: planName, amount: immediateCharge.subtotal }]
+}
+
 /**
  * @typedef {import('../../../../types/subscription/currency').CurrencyCode} CurrencyCode
- * @typedef {import('./PaymentProviderEntities.mjs').PaymentProviderSubscription} PaymentProviderSubscription
  * @typedef {import('../../../../types/subscription/plan').Plan} Plan
+ * @typedef {import('../../../../types/subscription/plan').AnnualSwitchOffer} AnnualSwitchOffer
  * @typedef {import('express').Request} Request
  * @typedef {import('express').Response} Response
  * @typedef {import('express').NextFunction} NextFunction
@@ -137,8 +224,6 @@ async function checkSubscriptionPauseStatus(user) {
 }
 
 /**
- * @import { SubscriptionChangeDescription } from '../../../../types/subscription/subscription-change-preview'
- * @import { SubscriptionChangePreview } from '../../../../types/subscription/subscription-change-preview'
  * @import { PaymentMethod } from './types'
  */
 
@@ -172,32 +257,17 @@ async function userSubscriptionPage(req, res) {
     logOnly: true,
   })
   const user = SessionManager.getSessionUser(req.session)
-  await SplitTestHandler.promises.getAssignment(req, res, 'sharing-updates')
-  await SplitTestHandler.promises.getAssignment(
-    req,
-    res,
-    'sharing-updates-sharing-permissions'
+  const splitTests = [
+    'sharing-updates-sharing-permissions',
+    'pause-subscription',
+    'combined-user-management',
+    'shared-workspace',
+  ]
+  await Promise.all(
+    splitTests.map(test =>
+      SplitTestHandler.promises.getAssignment(req, res, test)
+    )
   )
-  await SplitTestHandler.promises.getAssignment(req, res, 'pause-subscription')
-  await SplitTestHandler.promises.getAssignment(
-    req,
-    res,
-    'combined-user-management'
-  )
-  const groupPricingDiscount = await SplitTestHandler.promises.getAssignment(
-    req,
-    res,
-    'group-discount-10'
-  )
-  await SplitTestHandler.promises.getAssignment(req, res, 'ai-toggling')
-  await SplitTestHandler.promises.getAssignment(req, res, 'shared-workspace')
-  await SplitTestHandler.promises.getAssignment(
-    req,
-    res,
-    'cancel-loss-messaging'
-  )
-
-  const showGroupDiscount = groupPricingDiscount.variant === 'enabled'
 
   const results =
     await SubscriptionViewModelBuilder.promises.buildUsersSubscriptionViewModel(
@@ -216,7 +286,7 @@ async function userSubscriptionPage(req, res) {
     await LimitationsManager.promises.userHasSubscription(user)
 
   const userCanExtendTrial = (
-    await Modules.promises.hooks.fire('userCanExtendTrial', user)
+    await Modules.promises.hooks.fire('userCanExtendTrial', req, res, user)
   )?.[0]
   const redirectedPaymentErrorCode = query.errorCode
   const isInTrial = SubscriptionHelper.isInTrial(
@@ -229,7 +299,7 @@ async function userSubscriptionPage(req, res) {
       await Modules.promises.hooks.fire('getPriceVersionForUser', user._id)
     )?.[0] ?? DEFAULT_PRICE_VERSION
   const plansData =
-    SubscriptionViewModelBuilder.buildPlansListForSubscriptionDash(
+    await SubscriptionViewModelBuilder.buildPlansListForSubscriptionDash(
       personalSubscription?.plan,
       isInTrial,
       {
@@ -239,6 +309,30 @@ async function userSubscriptionPage(req, res) {
         subscriptionPlanPrice: personalSubscription?.payment?.planPrice,
       }
     )
+
+  // Keep in step with the same condition on the annual switch page, which
+  // reads the provider record directly rather than this view model.
+  const payment = personalSubscription?.payment
+
+  const annualSwitchOffer =
+    // Some legacy group subscriptions carry a personal plan code
+    !personalSubscription?.groupPlan &&
+    !personalSubscription?.pendingPlan &&
+    !personalSubscription?.addOns?.length &&
+    !payment?.addOns?.length &&
+    payment?.state === 'active' &&
+    // Recurly keeps a subscription 'active' while it is in dunning, so past due
+    // invoices have to be excluded separately from the state check
+    !payment?.hasPastDueInvoice &&
+    // A pending pause also leaves the state 'active'
+    !payment?.remainingPauseCycles &&
+    !isInTrial
+      ? getAnnualSwitchOffer(
+          plansData.plans,
+          personalSubscription?.planCode,
+          payment?.planPrice
+        )
+      : undefined
 
   const host = req.headers.host
   const domain = host?.split('.')[0]
@@ -331,6 +425,26 @@ async function userSubscriptionPage(req, res) {
     premiumSource: aiAssistViaWritefullSource,
   } = await UserGetter.promises.getWritefullData(user._id)
 
+  let lapsedManagedGroupSubscription = null
+  if (req.managedBy) {
+    // eslint-disable-next-line no-restricted-syntax
+    const enrolledSubscription = await Subscription.findById(
+      req.managedBy
+    ).exec()
+    if (enrolledSubscription?.lifecycle?.state === 'lapsed') {
+      const enrolledAdminId =
+        enrolledSubscription.admin_id?._id || enrolledSubscription.admin_id
+      lapsedManagedGroupSubscription = {
+        groupId: enrolledSubscription._id,
+        groupName: enrolledSubscription.teamName || null,
+        isAdmin: enrolledAdminId?.toString() === user._id.toString(),
+        scheduledForSoftDeletionAt:
+          enrolledSubscription.lifecycle.scheduledForSoftDeletionAt?.toISOString() ||
+          null,
+      }
+    }
+  }
+
   const data = {
     title: 'your_subscriptions',
     plans: plansData?.plans,
@@ -344,7 +458,7 @@ async function userSubscriptionPage(req, res) {
     managedGroupSubscriptions,
     managedInstitutions,
     managedPublishers,
-    showGroupDiscount,
+    annualSwitchOffer,
     currentInstitutionsWithLicence,
     canUseFlexibleLicensing:
       personalSubscription?.plan?.canUseFlexibleLicensing,
@@ -356,6 +470,7 @@ async function userSubscriptionPage(req, res) {
     userRestrictions: Array.from(req.userRestrictions || []),
     hasAiAssistViaWritefull,
     aiAssistViaWritefullSource,
+    lapsedManagedGroupSubscription,
   }
   res.render('subscriptions/dashboard-react', data)
 }
@@ -365,6 +480,19 @@ const successfulSubscriptionSchema = z.object({
     // only ever sent as the literal 'true', or omitted entirely -- see
     // callers in modules/subscriptions/.../root.tsx.
     upgrade: z.stringbool().optional(),
+    // set by PaymentController.completeStripeSubscription when an
+    // asynchronous payment method (e.g. UPI) is still processing
+    pendingPayment: z.stringbool().optional(),
+    // forwarded alongside pendingPayment so the page can poll for the outcome
+    serviceId: z.string().optional(),
+    payment_intent: z.string().optional(),
+    setupIntentId: z.string().optional(),
+    planCode: z.string().optional(),
+    currency: z.string().optional(),
+    countryCode: z.string().optional(),
+    itm_campaign: z.string().optional(),
+    itm_content: z.string().optional(),
+    itm_referrer: z.string().optional(),
   }),
 })
 // Rollout-temporary fallback (pre-refinement schema from main); delete
@@ -377,6 +505,19 @@ const successfulSubscriptionFallbackSchema = z.object({
       .unknown()
       .optional()
       .transform(v => v === 'true' || v === true),
+    pendingPayment: z
+      .unknown()
+      .optional()
+      .transform(v => v === 'true' || v === true),
+    serviceId: z.string().optional(),
+    payment_intent: z.string().optional(),
+    setupIntentId: z.string().optional(),
+    planCode: z.string().optional(),
+    currency: z.string().optional(),
+    countryCode: z.string().optional(),
+    itm_campaign: z.string().optional(),
+    itm_content: z.string().optional(),
+    itm_referrer: z.string().optional(),
   }),
 })
 
@@ -402,7 +543,13 @@ async function successfulSubscription(req, res) {
   const postCheckoutRedirect = req.session?.postCheckoutRedirect
   const isUpgrade = query.upgrade === true
 
-  if (!personalSubscription) {
+  // An asynchronous payment (e.g. UPI) is only synced to Mongo once the
+  // webhook confirms it, so show a "payment processing" state instead of
+  // bouncing the user to the plans page as if they had no subscription.
+  const isPaymentPending =
+    !personalSubscription && query.pendingPayment === true
+
+  if (!personalSubscription && !isPaymentPending) {
     res.redirect('/user/subscription/plans')
   } else {
     const userInDb = await User.findById(user._id, {
@@ -414,11 +561,27 @@ async function successfulSubscription(req, res) {
       throw new Error('User not found')
     }
 
+    const pendingPaymentParams = isPaymentPending
+      ? {
+          serviceId: query.serviceId,
+          payment_intent: query.payment_intent,
+          setupIntentId: query.setupIntentId,
+          planCode: query.planCode,
+          currency: query.currency,
+          countryCode: query.countryCode,
+          itm_campaign: query.itm_campaign,
+          itm_content: query.itm_content,
+          itm_referrer: query.itm_referrer,
+        }
+      : undefined
+
     res.render('subscriptions/successful-subscription-react', {
       title: 'thank_you',
       personalSubscription,
       postCheckoutRedirect,
       isUpgrade,
+      isPaymentPending,
+      pendingPaymentParams,
       user: {
         _id: user._id,
         features: userInDb.features,
@@ -501,6 +664,12 @@ async function resumeSubscription(req, res, next) {
     await SubscriptionHandler.promises.resumeSubscription(user)
     return res.sendStatus(200)
   } catch (err) {
+    if (err instanceof SubscriptionNotFoundError) {
+      return res.sendStatus(404)
+    }
+    if (err instanceof Errors.InactiveError) {
+      return res.sendStatus(422)
+    }
     if (err instanceof Error) {
       OError.tag(err, 'something went wrong resuming subscription', {
         user_id: user._id,
@@ -539,6 +708,161 @@ async function canceledSubscription(req, res) {
     user: sanitizeSessionUserForFrontEnd(
       SessionManager.getSessionUser(req.session)
     ),
+  })
+}
+
+const annualSwitchPageSchema = z.object({
+  query: z.object({
+    // Added by _addErrorCodeParamToPath when an offsite payment (Paypal, or a
+    // 3DS challenge the issuer cannot complete inline) returns here having
+    // failed. Passed to the page to show a notification, not consumed as a
+    // real error-code enum by this handler.
+    errorCode: z.string().optional(),
+  }),
+})
+
+/**
+ * The confirmation step for switching a monthly subscription to annual.
+ *
+ * The guard below runs before the split test is assigned and before the
+ * preview and payment method are fetched, so none of those is spent on a
+ * subscriber we cannot serve.
+ *
+ * @param {Request} req
+ * @param {Response} res
+ */
+async function annualSwitchPage(req, res) {
+  const { query } = parseReq(req, annualSwitchPageSchema, { logOnly: true })
+  const user = SessionManager.getSessionUser(req.session)
+
+  // Only what this page needs, rather than the whole dashboard view model
+  const [subscription, priceVersionResults] = await Promise.all([
+    SubscriptionLocator.promises.getUsersSubscription(user),
+    Modules.promises.hooks.fire('getPriceVersionForUser', user._id),
+  ])
+  const { subscription: providerSubscription, account } =
+    (
+      await Modules.promises.hooks.fire('getPaymentFromRecord', subscription)
+    )?.[0] ?? {}
+  const plan = PlansLocator.findLocalPlanInSettings(subscription?.planCode)
+  const isInTrial = SubscriptionHelper.isInTrial(
+    providerSubscription?.trialPeriodEnd
+  )
+  const currency = providerSubscription?.currency
+
+  // Quote the annual plan at the price version the switch will be charged at,
+  // matching the change plan modal and the promo box. Resolved before the
+  // guard because it is settings lookups over cached prices, no I/O.
+  const priceVersion = priceVersionResults?.[0] ?? DEFAULT_PRICE_VERSION
+  const plans = (
+    await SubscriptionViewModelBuilder.buildPlansListForSubscriptionDash(
+      plan,
+      isInTrial,
+      {
+        currency,
+        priceVersion,
+        subscriptionPlanCode: subscription?.planCode,
+      }
+    )
+  )?.plans
+  // Resolved as the prompt this page is reached from does, so the two agree on
+  // who qualifies and on what the saving is
+  const annualSwitchOffer = getAnnualSwitchOffer(
+    plans,
+    subscription?.planCode,
+    providerSubscription?.planPrice
+  )
+
+  // Keep in step with the same condition on the subscription dashboard, which
+  // reads these off the view model it builds rather than the record.
+  const isEligible =
+    annualSwitchOffer &&
+    // Some legacy group subscriptions carry a personal plan code
+    !subscription.groupPlan &&
+    !subscription.addOns?.length &&
+    providerSubscription != null &&
+    providerSubscription.state === 'active' &&
+    !providerSubscription.addOns?.length &&
+    // The provider's pending change; the dashboard reads the same fact off the
+    // view model, where the builder has renamed it `pendingPlan`
+    !providerSubscription.pendingChange &&
+    // A pending pause also leaves the state 'active'
+    !providerSubscription.remainingPauseCycles &&
+    // Recurly keeps a subscription 'active' while it is in dunning, so past due
+    // invoices are excluded separately. No account fails closed: read as
+    // nothing being past due, it would widen who is offered the switch.
+    account != null &&
+    !account.hasPastDueInvoice &&
+    !isInTrial
+
+  // `plan` is implied by the offer -- every code the map pairs is a real
+  // plan -- but the type checker cannot read that out of the boolean
+  if (!isEligible || plan == null) {
+    return res.redirect('/user/subscription')
+  }
+
+  let subscriptionChange
+  try {
+    subscriptionChange =
+      await SubscriptionHandler.promises.previewSubscriptionChange(
+        user._id,
+        annualSwitchOffer.planCode
+      )
+  } catch (err) {
+    // Duck-typed rather than an instanceof, because the error comes from the
+    // SaaS-only subscriptions module, which core cannot import
+    if (
+      err instanceof Error &&
+      err.constructor.name === 'PaymentServiceResourceNotFoundError'
+    ) {
+      return res.redirect('/user/subscription')
+    }
+    throw err
+  }
+  const changePreview = SubscriptionChangePreviewBuilder.makeChangePreview(
+    {
+      type: 'premium-subscription',
+      plan: {
+        code: annualSwitchOffer.planCode,
+        name: annualSwitchOffer.planName,
+      },
+    },
+    subscriptionChange
+  )
+
+  // Shared with the confirm click fired by the client, and lines up with the
+  // `subscription-page-view` event recorded for the dashboard
+  const eventSegmentation = {
+    plan_code: subscription.planCode,
+    billing_cycle: PlansLocator.getPlanCadence({ plan }),
+    is_trial: isInTrial,
+    currency,
+  }
+  // Arrivals at the page, not renders of it: the offsite return comes back here
+  // with an error code, and whoever it belongs to was counted on their way in.
+  // Keeps this the denominator for the confirm click fired by the client.
+  if (!query.errorCode) {
+    AnalyticsManager.recordEventForSession(
+      req.session,
+      'subscription-page-annual-switch-view',
+      eventSegmentation
+    )
+  }
+
+  return res.render('subscriptions/annual-switch', {
+    title: 'switch_to_annual',
+    changePreview,
+    annualSwitchOffer,
+    chargeLines: getImmediateChargeLines(
+      changePreview.immediateCharge,
+      annualSwitchOffer.planName,
+      // The credit is for the unused remainder of the plan being left
+      req.i18n.translate('pro_rata_refund_x', {
+        planName: plan.name,
+      })
+    ),
+    redirectedPaymentErrorCode: query.errorCode,
+    eventSegmentation,
   })
 }
 
@@ -745,19 +1069,25 @@ async function previewSubscription(req, res) {
     }
     throw err
   }
-  /** @type {PaymentMethod[]} */
-  const paymentMethod = await Modules.promises.hooks.fire(
-    'getPaymentMethod',
-    userId
-  )
-  const changePreview = makeChangePreview(
+  const changePreview = SubscriptionChangePreviewBuilder.makeChangePreview(
     {
       type: 'premium-subscription',
       plan: { code: plan.planCode, name: plan.name },
     },
-    subscriptionChange,
-    paymentMethod[0]
+    subscriptionChange
   )
+
+  if (!query.errorCode) {
+    AnalyticsManager.recordEventForSession(
+      req.session,
+      'subscription-preview-page-view',
+      {
+        currentPlan: changePreview.currentPlan.code,
+        newPlan: plan.planCode,
+        currency: changePreview.currency,
+      }
+    )
+  }
 
   res.render('subscriptions/preview-change', {
     changePreview,
@@ -814,6 +1144,63 @@ async function updateAccountEmailAddress(req, res, next) {
 /**
  * @param {Request} req
  * @param {Response} res
+ */
+async function getPendingBillingAddress(req, res) {
+  const user = SessionManager.getSessionUser(req.session)
+  const address = await RecurlyAddressPendingNotifications.getPendingAddress(
+    user._id
+  )
+  if (address == null) {
+    return HttpErrorHandler.notFound(req, res)
+  }
+  res.json({ address })
+}
+
+const updatePendingBillingAddressSchema = z.object({
+  body: z.object({
+    postalCode: z.string().max(20),
+    // Recurly silently truncates these at 60
+    street1: z.string().trim().min(1).max(60),
+    street2: z.string().max(60).optional(),
+    city: z.string().trim().min(1).max(60),
+    region: z.string().length(2),
+  }),
+})
+
+/**
+ * @param {Request} req
+ * @param {Response} res
+ */
+async function updatePendingBillingAddress(req, res) {
+  const user = SessionManager.getSessionUser(req.session)
+  const { body } = parseReq(req, updatePendingBillingAddressSchema)
+  try {
+    await RecurlyAddressPendingNotifications.updatePendingAddress(
+      user._id,
+      body
+    )
+  } catch (error) {
+    if (error instanceof InvalidPostalCodeError) {
+      return HttpErrorHandler.unprocessableEntity(
+        req,
+        res,
+        'invalid_postal_code'
+      )
+    }
+    if (error instanceof InvalidRegionError) {
+      return HttpErrorHandler.unprocessableEntity(req, res, 'invalid_region')
+    }
+    if (error instanceof AddressNotPendingError) {
+      return HttpErrorHandler.conflict(req, res, 'address_not_pending')
+    }
+    throw error
+  }
+  res.sendStatus(200)
+}
+
+/**
+ * @param {Request} req
+ * @param {Response} res
  * @param {NextFunction} next
  */
 function reactivateSubscription(req, res, next) {
@@ -836,6 +1223,13 @@ function reactivateSubscription(req, res, next) {
           code: 'address_pending',
           message:
             'Please add a valid billing address to your account before reactivating your subscription.',
+        })
+      }
+      if (err instanceof PaymentMethodPendingReactivationError) {
+        return res.status(422).json({
+          code: 'payment_method_pending',
+          message:
+            'Please add a payment method to your account before reactivating your subscription.',
         })
       }
       OError.tag(err, 'something went wrong reactivating subscription', {
@@ -898,6 +1292,9 @@ function recurlyCallback(req, res, next) {
     )
   } else if (event === 'billing_info_updated_notification') {
     const recurlyAccountCode = eventData.account.account_code
+    // The account code is the user id. Fire and forget: a billing update made
+    // on the Recurly hosted page may have completed the address.
+    void RecurlyAddressPendingNotifications.healSafely(recurlyAccountCode)
     SubscriptionHandler.attemptPaypalInvoiceCollection(
       recurlyAccountCode,
       function (err) {
@@ -922,7 +1319,7 @@ async function extendTrial(req, res) {
     await LimitationsManager.promises.userHasSubscription(user)
 
   const allowed = (
-    await Modules.promises.hooks.fire('userCanExtendTrial', user)
+    await Modules.promises.hooks.fire('userCanExtendTrial', req, res, user)
   )?.[0]
   if (!allowed) {
     logger.warn({ userId: user._id }, 'user can not extend trial')
@@ -935,7 +1332,7 @@ async function extendTrial(req, res) {
       req.session,
       'subscription-trial-extended'
     )
-  } catch (_error) {
+  } catch (error) {
     return res.sendStatus(500)
   }
   res.sendStatus(200)
@@ -1097,174 +1494,6 @@ async function getLatamCountryBannerDetails(req, res) {
   return latamCountryBannerDetails
 }
 
-/**
- * There are two sets of group plans: legacy plans and consolidated plans,
- * and their naming conventions differ.
- * This helper method computes the name of legacy group plans to ensure
- * consistency with the naming of consolidated group plans.
- *
- * @param {string} planName
- * @param {string} planCode
- * @return {string}
- */
-
-function getPlanNameForDisplay(planName, planCode) {
-  const match = planCode.match(
-    /^group_(collaborator|professional)_\d+_(enterprise|educational)$/
-  )
-
-  if (!match) return planName
-
-  const [, type, category] = match
-  const prefix = type === 'collaborator' ? 'Standard' : 'Pro'
-  const suffix = category === 'educational' ? ' with edu discount' : ''
-
-  return `${prefix} group${suffix}`
-}
-
-/**
- * Compute the date displayed as the user's next invoice on the preview page.
- *
- * Default: the current cycle's end (`subscription.periodEnd`).
- *
- * Exception: when the change is applied immediately AND flips cadence
- * (monthly ↔ annual), the user starts a new term today and the next invoice
- * lands one new-term-length from now. We reuse
- * `SubscriptionHelper.shouldPlanChangeAtTermEnd` so the immediate-vs-deferred
- * decision stays in step with the apply path (including the trial case).
- *
- * @param {PaymentProviderSubscription} subscription
- * @param {Plan | null | undefined} currentPlan Plan settings for the current plan, or null/undefined when unknown.
- * @param {Plan | null | undefined} nextPlan Plan settings for the post-change plan, or null/undefined when unknown.
- * @return {Date}
- */
-function _getNextInvoiceDate(subscription, currentPlan, nextPlan) {
-  if (currentPlan == null || nextPlan == null) {
-    return subscription.periodEnd
-  }
-  const isCadenceChange =
-    Boolean(currentPlan.annual) !== Boolean(nextPlan.annual)
-  if (!isCadenceChange) {
-    return subscription.periodEnd
-  }
-  const isAppliedImmediately = !SubscriptionHelper.shouldPlanChangeAtTermEnd(
-    currentPlan,
-    nextPlan,
-    SubscriptionHelper.isInTrial(subscription.trialPeriodEnd)
-  )
-  if (!isAppliedImmediately) {
-    return subscription.periodEnd
-  }
-  const nextInvoiceDate = new Date()
-  if (nextPlan.annual) {
-    nextInvoiceDate.setFullYear(nextInvoiceDate.getFullYear() + 1)
-  } else {
-    nextInvoiceDate.setMonth(nextInvoiceDate.getMonth() + 1)
-  }
-  return nextInvoiceDate
-}
-
-/**
- * Build a subscription change preview for display purposes
- *
- * @param {SubscriptionChangeDescription} subscriptionChangeDescription A description of the change for the frontend
- * @param {PaymentProviderSubscriptionChange} subscriptionChange The subscription change object coming from Recurly
- * @param {PaymentMethod} [paymentMethod] The payment method associated to the user
- * @return {SubscriptionChangePreview}
- */
-function makeChangePreview(
-  subscriptionChangeDescription,
-  subscriptionChange,
-  paymentMethod
-) {
-  const subscription = subscriptionChange.subscription
-
-  // For the future invoice display, if there's a pending change scheduled,
-  // we should show what will happen at renewal (the pending change state)
-  // merged with any new changes from this immediate update
-  const pendingChange = subscription.pendingChange
-
-  let futureInvoiceChange
-  if (pendingChange) {
-    const pendingAddOnCodes = new Set(pendingChange.nextAddOns.map(a => a.code))
-    const mergedAddOns = [...pendingChange.nextAddOns]
-
-    for (const addOn of subscriptionChange.nextAddOns) {
-      if (!pendingAddOnCodes.has(addOn.code)) {
-        mergedAddOns.push(addOn)
-      }
-    }
-
-    // If the current change is a plan change, it overrides the pending scheduled
-    // plan change — use the new plan for future payments, not the stale pending one.
-    const isPlanChange =
-      subscriptionChangeDescription.type === 'premium-subscription' ||
-      subscriptionChangeDescription.type === 'group-plan-upgrade'
-
-    futureInvoiceChange = new PaymentProviderSubscriptionChange({
-      subscription,
-      nextPlanCode: isPlanChange
-        ? subscriptionChange.nextPlanCode
-        : pendingChange.nextPlanCode,
-      nextPlanName: isPlanChange
-        ? subscriptionChange.nextPlanName
-        : pendingChange.nextPlanName,
-      nextPlanPrice: isPlanChange
-        ? subscriptionChange.nextPlanPrice
-        : pendingChange.nextPlanPrice,
-      nextAddOns: mergedAddOns,
-    })
-  } else {
-    futureInvoiceChange = subscriptionChange
-  }
-
-  const nextPlan = PlansLocator.findLocalPlanInSettings(
-    futureInvoiceChange.nextPlanCode
-  )
-  const currentPlan = PlansLocator.findLocalPlanInSettings(
-    subscription.planCode
-  )
-  const nextInvoiceDate = _getNextInvoiceDate(
-    subscription,
-    currentPlan,
-    nextPlan
-  )
-
-  return {
-    change: subscriptionChangeDescription,
-    currency: subscription.currency,
-    immediateCharge: { ...subscriptionChange.immediateCharge },
-    paymentMethod: paymentMethod?.toString(),
-    netTerms: subscription.netTerms,
-    nextPlan: {
-      annual: nextPlan?.annual ?? false,
-    },
-    nextInvoice: {
-      date: nextInvoiceDate.toISOString(),
-      plan: {
-        name: getPlanNameForDisplay(
-          nextPlan?.name ?? futureInvoiceChange.nextPlanName,
-          futureInvoiceChange.nextPlanCode
-        ),
-        amount: futureInvoiceChange.nextPlanPrice,
-      },
-      addOns: futureInvoiceChange.nextAddOns.map(addOn => ({
-        code: addOn.code,
-        name: addOn.name,
-        quantity: addOn.quantity,
-        unitAmount: addOn.unitPrice,
-        amount: addOn.preTaxTotal,
-      })),
-      subtotal: futureInvoiceChange.subtotal,
-      tax: {
-        rate: subscription.taxRate,
-        amount: futureInvoiceChange.tax,
-      },
-      total: futureInvoiceChange.total,
-    },
-  }
-}
-
 export default {
   userSubscriptionPage: expressify(userSubscriptionPage),
   successfulSubscription: expressify(successfulSubscription),
@@ -1272,10 +1501,13 @@ export default {
   pauseSubscription,
   resumeSubscription,
   canceledSubscription: expressify(canceledSubscription),
+  annualSwitchPage: expressify(annualSwitchPage),
   cancelV1Subscription,
   previewSubscription: expressify(previewSubscription),
   cancelPendingSubscriptionChange,
   updateAccountEmailAddress: expressify(updateAccountEmailAddress),
+  getPendingBillingAddress: expressify(getPendingBillingAddress),
+  updatePendingBillingAddress: expressify(updatePendingBillingAddress),
   reactivateSubscription,
   recurlyCallback,
   extendTrial: expressify(extendTrial),
@@ -1285,9 +1517,7 @@ export default {
   purchaseAddon,
   removeAddon,
   reactivateAddon,
-  makeChangePreview,
   getRecommendedCurrency,
   getLatamCountryBannerDetails,
-  getPlanNameForDisplay,
   checkSubscriptionPauseStatus,
 }

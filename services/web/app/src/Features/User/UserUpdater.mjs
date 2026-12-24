@@ -138,6 +138,12 @@ async function addEmailAddress(userId, newEmail, affiliationOptions, auditLog) {
     return
   }
 
+  // a university is only present when the user went through the affiliation
+  // flow; plain email additions reach here with empty affiliation options
+  if (affiliationOptions?.university) {
+    AnalyticsManager.recordEventForUserInBackground(userId, 'affiliation-added')
+  }
+
   try {
     await EmailChangeHelper.registerEmailCreation(userId, newEmail, {
       createdAt: new Date(),

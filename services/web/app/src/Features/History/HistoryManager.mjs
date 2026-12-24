@@ -14,7 +14,17 @@ import ProjectGetter from '../Project/ProjectGetter.mjs'
 import HistoryBackupDeletionHandler from './HistoryBackupDeletionHandler.mjs'
 import { db, waitForDb } from '../../infrastructure/mongodb.mjs'
 import Metrics from '@overleaf/metrics'
-import { NotFoundError, FileTooLargeError } from '../Errors/Errors.js'
+import {
+  NotFoundError,
+  FileTooLargeError,
+  UnprocessableHistoryChangeError,
+  ConflictingHistoryChangeError,
+} from '../Errors/Errors.js'
+import historyClient from './HistoryV1Client.mjs'
+
+// Bounds one change submission: longer than the editor waits, but far short
+// of holding a web request open indefinitely.
+const APPLY_CHANGE_TIMEOUT_MS = 30_000
 
 const HISTORY_V1_URL = settings.apis.v1_history.url
 const HISTORY_V1_BASIC_AUTH = {
@@ -22,7 +32,7 @@ const HISTORY_V1_BASIC_AUTH = {
   password: settings.apis.v1_history.pass,
 }
 
-// BEGIN copy from services/history-v1/storage/lib/blob_store/index.js
+// BEGIN copy from services/history-v1/storage/lib/blob_store/index.ts
 
 const GLOBAL_BLOBS = new Set() // CHANGE FROM SOURCE: only store hashes.
 
@@ -34,7 +44,7 @@ async function loadGlobalBlobs() {
   }
 }
 
-// END copy from services/history-v1/storage/lib/blob_store/index.js
+// END copy from services/history-v1/storage/lib/blob_store/index.ts
 
 function isGlobalBlob(hash) {
   return GLOBAL_BLOBS.has(hash)
@@ -158,6 +168,31 @@ async function _deleteProjectInFullProjectHistory(historyId) {
     })
   } catch (err) {
     throw OError.tag(err, 'failed to clear project history', { historyId })
+  }
+}
+
+const CLEAR_OWNER_HAS_DROPBOX_CACHE_BATCH_SIZE = 1000
+
+async function clearOwnerHasDropboxCache(projectIds) {
+  for (
+    let i = 0;
+    i < projectIds.length;
+    i += CLEAR_OWNER_HAS_DROPBOX_CACHE_BATCH_SIZE
+  ) {
+    await fetchNothing(
+      `${HISTORY_V1_URL}/projects/clear-owner-has-dropbox-cache`,
+      {
+        method: 'POST',
+        json: {
+          projectIds: projectIds.slice(
+            i,
+            i + CLEAR_OWNER_HAS_DROPBOX_CACHE_BATCH_SIZE
+          ),
+        },
+        basicAuth: HISTORY_V1_BASIC_AUTH,
+        signal: AbortSignal.timeout(30_000),
+      }
+    )
   }
 }
 
@@ -302,6 +337,49 @@ async function getLatestHistory(projectId) {
   return await getLatestHistoryWithHistoryId(historyId)
 }
 
+async function cloneLatest(
+  fromHistoryId,
+  toHistoryId,
+  cloneRanges,
+  userId,
+  rootDocPathname
+) {
+  const url = new URL(HISTORY_V1_URL)
+  url.pathname += `/projects/${fromHistoryId}/clone-latest`
+  return await fetchJson(url, {
+    method: 'POST',
+    basicAuth: HISTORY_V1_BASIC_AUTH,
+    json: {
+      targetProjectId: toHistoryId,
+      cloneRanges: Boolean(cloneRanges),
+      userId,
+      rootDocPathname,
+    },
+  })
+}
+
+/**
+ * The last structure version recorded in history.
+ * @param {string} projectId
+ */
+async function getLatestProjectStructureVersion(projectId) {
+  const { chunk } = await getLatestHistory(projectId)
+  const { changes = [], snapshot } = chunk.history
+  const version =
+    changes.findLast(change => change.projectVersion != null)?.projectVersion ??
+    snapshot?.projectVersion
+  if (version == null) return null
+
+  const structureVersion = Number(String(version).split('.')[0])
+  if (!Number.isSafeInteger(structureVersion) || structureVersion < 0) {
+    throw new OError('invalid structure version in project history', {
+      projectId,
+      version,
+    })
+  }
+  return structureVersion
+}
+
 /**
  * Get the latest chunk from history using already resolved historyId
  *
@@ -312,6 +390,7 @@ async function getLatestHistoryWithHistoryId(historyId) {
     `${HISTORY_V1_URL}/projects/${historyId}/latest/history`,
     {
       basicAuth: HISTORY_V1_BASIC_AUTH,
+      signal: AbortSignal.timeout(300_000), // history-v1 express timeout is 5 minutes
     }
   )
 }
@@ -371,7 +450,73 @@ async function getChangesWithHistoryId(historyId, opts = {}) {
 
   return await fetchJson(url, {
     basicAuth: HISTORY_V1_BASIC_AUTH,
+    signal: AbortSignal.timeout(300_000), // history-v1 express timeout is 5 minutes
   })
+}
+
+/**
+ * Get history changes since a given version, from the current chunk only
+ *
+ * @param {string} projectId
+ * @param {number} since
+ * @return {Promise<object[]>}
+ */
+async function getChangesInCurrentChunk(projectId, since) {
+  const historyId = await getHistoryId(projectId)
+  return await historyClient.getChangesInCurrentChunk(historyId, since)
+}
+
+/**
+ * Submit one change built by an editor client.
+ *
+ * The counterpart of the `applyHistoryOt` rpc real-time serves, and it reaches the
+ * same endpoint: history rebases the change onto whatever landed since
+ * `baseVersion`, announces it to the project's connected editors, and answers with
+ * what became of it. A change it will not take is reported as an error rather than
+ * as an outcome, so the caller can tell "written" from "refused".
+ *
+ * @param {string} projectId
+ * @param {number} baseVersion - the version the change was built against
+ * @param {object} change - raw, carrying its author and origin
+ * @return {Promise<{status: 'applied'|'dedupe'|'no-op', latestVersion: number}>}
+ */
+async function applyChange(projectId, baseVersion, change) {
+  const historyId = await getHistoryId(projectId)
+  try {
+    return await fetchJson(
+      `${HISTORY_V1_URL}/projects/${historyId}/changes/apply`,
+      {
+        method: 'POST',
+        json: { projectId, baseVersion, change },
+        basicAuth: HISTORY_V1_BASIC_AUTH,
+        // history-v1 rebases before answering, so a hung call would hold this
+        // request and its per-project rate-limit slot open indefinitely.
+        // real-time bounds the same call with applyHistoryOtTimeoutMs.
+        signal: AbortSignal.timeout(APPLY_CHANGE_TIMEOUT_MS),
+      }
+    )
+  } catch (err) {
+    if (err instanceof RequestFailedError) {
+      const { status } = err.response
+      const info = { projectId, historyId, baseVersion, status }
+      if (status === 409) {
+        throw new ConflictingHistoryChangeError(
+          'change cannot be applied at its base version',
+          info,
+          err
+        )
+      } else if (status === 422) {
+        throw new UnprocessableHistoryChangeError(
+          'change rejected by history',
+          info,
+          err
+        )
+      } else if (status === 404) {
+        throw new NotFoundError('project not found in history', info, err)
+      }
+    }
+    throw err
+  }
 }
 
 async function getHistoryId(projectId) {
@@ -512,6 +657,7 @@ export default {
     deleteProjectHistory,
     getCurrentContent,
     getContentAtVersion,
+    cloneLatest,
     uploadBlobFromDisk,
     copyBlob,
     requestBlob,
@@ -520,10 +666,15 @@ export default {
     getLatestZipWithHistoryId,
     getChanges,
     getChangesWithHistoryId,
+    getChangesInCurrentChunk,
+    getHistoryId,
     getProjectBlobStats,
     getBlobStats,
     getLatestHistoryWithHistoryId,
+    getLatestProjectStructureVersion,
     getDebugInfo,
     getHistoryFailures,
+    applyChange,
+    clearOwnerHasDropboxCache,
   },
 }

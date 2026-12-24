@@ -407,6 +407,14 @@ async function _checkIfInviteIsPossible(subscription, email) {
     return { possible: false, reason: { wrongPlan: true } }
   }
 
+  if (subscription.lifecycle?.state === 'lapsed') {
+    logger.debug(
+      { subscriptionId: subscription.id },
+      'cannot add members to a lapsed subscription'
+    )
+    return { possible: false, reason: { subscriptionLapsed: true } }
+  }
+
   if (LimitationsManager.teamHasReachedMemberLimit(subscription)) {
     logger.debug(
       { subscriptionId: subscription.id },

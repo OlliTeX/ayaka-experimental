@@ -59,9 +59,9 @@ const ProjectOptionsHandler = {
     return Project.updateOne(conditions, update, {})
   },
 
-  async setPng2pdf(projectId, png2pdf) {
+  async setOptimizedCompiles(projectId, optimizedCompiles) {
     const conditions = { _id: projectId }
-    const update = { png2pdf: Boolean(png2pdf) }
+    const update = { optimizedCompiles: Boolean(optimizedCompiles) }
     return Project.updateOne(conditions, update, {})
   },
 
@@ -156,7 +156,7 @@ const ProjectOptionsHandler = {
 export default {
   setCompiler: callbackify(ProjectOptionsHandler.setCompiler),
   setImageName: callbackify(ProjectOptionsHandler.setImageName),
-  setPng2pdf: callbackify(ProjectOptionsHandler.setPng2pdf),
+  setOptimizedCompiles: callbackify(ProjectOptionsHandler.setOptimizedCompiles),
   setSpellCheckLanguage: callbackify(
     ProjectOptionsHandler.setSpellCheckLanguage
   ),

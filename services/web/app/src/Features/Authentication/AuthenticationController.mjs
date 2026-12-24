@@ -448,6 +448,22 @@ const AuthenticationController = {
           err.code = 401
           err.overleafErrorCode = 'token_malformed'
         }
+        if (err.code !== 401) {
+          // ServerError wraps the original error in `inner`
+          const logFields = {
+            err: err.inner ?? err,
+            oauthError: err.name,
+            statusCode: err.code,
+            path: req.path,
+            scope,
+          }
+          const logMessage = 'OAuth authentication failed'
+          if (err.code >= 500) {
+            logger.error(logFields, logMessage)
+          } else {
+            logger.warn(logFields, logMessage)
+          }
+        }
         // send all other errors
         res.status(err.code).json({
           error: err.name,

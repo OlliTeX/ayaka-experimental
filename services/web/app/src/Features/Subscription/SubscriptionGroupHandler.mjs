@@ -3,7 +3,7 @@ import _ from 'lodash'
 import OError from '@overleaf/o-error'
 import SubscriptionUpdater from './SubscriptionUpdater.mjs'
 import SubscriptionLocator from './SubscriptionLocator.mjs'
-import SubscriptionController from './SubscriptionController.mjs'
+import SubscriptionChangePreviewBuilder from './SubscriptionChangePreviewBuilder.mjs'
 import SubscriptionHelper from './SubscriptionHelper.mjs'
 import { Subscription } from '../../models/Subscription.mjs'
 import { User } from '../../models/User.mjs'
@@ -17,9 +17,13 @@ import {
   InactiveError,
   HasPastDueInvoiceError,
   HasNoAdditionalLicenseWhenManuallyCollectedError,
+  NotGroupSubscriptionError,
 } from './Errors.mjs'
 import EmailHelper from '../Helpers/EmailHelper.mjs'
-import { InvalidEmailError } from '../Errors/Errors.js'
+import {
+  InvalidEmailError,
+  SubscriptionNotFoundError,
+} from '../Errors/Errors.js'
 
 const MEMBERS_LIMIT_ADD_ON_CODE =
   PaymentProviderEntities.MEMBERS_LIMIT_ADD_ON_CODE
@@ -136,11 +140,14 @@ async function getUsersGroupSubscriptionDetails(userId) {
     await SubscriptionLocator.promises.getUsersSubscription(userId)
 
   if (!subscription) {
-    throw new Error('No subscription was found')
+    throw new SubscriptionNotFoundError({ info: { userId } })
   }
 
   if (!subscription.groupPlan) {
-    throw new Error('User subscription is not a group plan')
+    throw new NotGroupSubscriptionError(
+      'User subscription is not a group plan',
+      { userId }
+    )
   }
 
   const plan = PlansLocator.findLocalPlanInSettings(subscription.planCode)
@@ -253,19 +260,20 @@ async function previewAddSeatsSubscriptionChange(userId, adding) {
     changeRequest
   )
   const subscriptionChange = response[0]
-  const subscriptionChangePreview = SubscriptionController.makeChangePreview(
-    {
-      type: 'add-on-update',
-      addOn: {
-        code: MEMBERS_LIMIT_ADD_ON_CODE,
-        quantity: subscriptionChange.nextAddOns.find(
-          addon => addon.code === MEMBERS_LIMIT_ADD_ON_CODE
-        ).quantity,
-        prevQuantity: currentAddonQuantity,
+  const subscriptionChangePreview =
+    SubscriptionChangePreviewBuilder.makeChangePreview(
+      {
+        type: 'add-on-update',
+        addOn: {
+          code: MEMBERS_LIMIT_ADD_ON_CODE,
+          quantity: subscriptionChange.nextAddOns.find(
+            addon => addon.code === MEMBERS_LIMIT_ADD_ON_CODE
+          ).quantity,
+          prevQuantity: currentAddonQuantity,
+        },
       },
-    },
-    subscriptionChange
-  )
+      subscriptionChange
+    )
 
   return subscriptionChangePreview
 }
@@ -297,7 +305,11 @@ async function updateSubscriptionPaymentTerms(
 ) {
   const [termsAndConditions] = await Modules.promises.hooks.fire(
     'generateTermsAndConditions',
-    { currency: paymentProviderSubscription.currency, poNumber }
+    {
+      currency: paymentProviderSubscription.currency,
+      poNumber,
+      service: paymentProviderSubscription.service,
+    }
   )
 
   const subscriptionDetailUpdateRequest = poNumber
@@ -320,19 +332,18 @@ async function getGroupPlanUpgradePreview(ownerId) {
     'previewGroupPlanUpgrade',
     ownerId
   )
-  const { subscriptionChange, paymentMethod } = preview[0]
-  return SubscriptionController.makeChangePreview(
+  const { subscriptionChange } = preview[0]
+  return SubscriptionChangePreviewBuilder.makeChangePreview(
     {
       type: 'group-plan-upgrade',
       prevPlan: {
-        name: SubscriptionController.getPlanNameForDisplay(
+        name: SubscriptionChangePreviewBuilder.getPlanNameForDisplay(
           subscriptionChange.subscription.planName,
           subscriptionChange.subscription.planCode
         ),
       },
     },
-    subscriptionChange,
-    paymentMethod
+    subscriptionChange
   )
 }
 

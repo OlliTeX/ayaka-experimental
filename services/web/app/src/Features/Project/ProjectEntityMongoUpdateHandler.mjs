@@ -14,6 +14,7 @@ import ProjectGetter from './ProjectGetter.mjs'
 import ProjectLocator from './ProjectLocator.mjs'
 import FolderStructureBuilder from './FolderStructureBuilder.mjs'
 import SafePath from './SafePath.mjs'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
 import { iterablePaths } from './IterablePath.mjs'
 
 const { ObjectId } = mongodb
@@ -74,6 +75,7 @@ export default {
   createNewFolderStructure: callbackify(wrapWithLock(createNewFolderStructure)),
   _putElement: callbackifyMultiResult(_putElement, ['result', 'project']),
   _confirmFolder,
+  _countElements,
   promises: {
     addDoc: wrapWithLock(addDoc),
     addFile: wrapWithLock(addFile),
@@ -86,6 +88,7 @@ export default {
     deleteEntity: wrapWithLock(deleteEntity),
     renameEntity: wrapWithLock(renameEntity),
     createNewFolderStructure: wrapWithLock(createNewFolderStructure),
+    ensureVersionAtLeast: wrapWithLock(ensureVersionAtLeast),
     _putElement,
   },
 }
@@ -103,15 +106,40 @@ function wrapWithLock(methodWithoutLock) {
   return methodWithLock
 }
 
-async function addDoc(projectId, folderId, doc, userId) {
+/**
+ * The project whose file tree is about to change, refused if history owns it.
+ *
+ * Callers read the migration stage long before they write (git-bridge's
+ * legacy push by minutes), and a write landing after the stage advanced would
+ * go into a tree nothing reads, yet report success. Reading the stage here,
+ * inside the lock, narrows that window to the mongo write itself.
+ *
+ * @param {string | ObjectId} projectId
+ * @param {object} projection what the caller needs of the project besides the stage
+ */
+async function _getProjectForFileTreeUpdate(projectId, projection) {
   const project = await ProjectGetter.promises.getProjectWithoutLock(
     projectId,
     {
-      rootFolder: true,
-      name: true,
+      ...projection,
       overleaf: true,
     }
   )
+  if (project && fileTreeIsInHistory(project)) {
+    throw new Errors.FileTreeIsInHistoryError(
+      'refusing to change a file tree history owns',
+      { projectId }
+    )
+  }
+  return project
+}
+
+async function addDoc(projectId, folderId, doc, userId) {
+  const project = await _getProjectForFileTreeUpdate(projectId, {
+    rootFolder: true,
+    name: true,
+    overleaf: true,
+  })
   folderId = _confirmFolder(project, folderId)
   const { result, project: newProject } = await _putElement(
     project,
@@ -124,10 +152,11 @@ async function addDoc(projectId, folderId, doc, userId) {
 }
 
 async function addFile(projectId, folderId, fileRef, userId) {
-  const project = await ProjectGetter.promises.getProjectWithoutLock(
-    projectId,
-    { rootFolder: true, name: true, overleaf: true }
-  )
+  const project = await _getProjectForFileTreeUpdate(projectId, {
+    rootFolder: true,
+    name: true,
+    overleaf: true,
+  })
   folderId = _confirmFolder(project, folderId)
   const { result, project: newProject } = await _putElement(
     project,
@@ -140,10 +169,11 @@ async function addFile(projectId, folderId, fileRef, userId) {
 }
 
 async function addFolder(projectId, parentFolderId, folderName, userId) {
-  const project = await ProjectGetter.promises.getProjectWithoutLock(
-    projectId,
-    { rootFolder: true, name: true, overleaf: true }
-  )
+  const project = await _getProjectForFileTreeUpdate(projectId, {
+    rootFolder: true,
+    name: true,
+    overleaf: true,
+  })
   parentFolderId = _confirmFolder(project, parentFolderId)
   const folder = new Folder({ name: folderName })
   await _putElement(project, parentFolderId, folder, 'folder', userId)
@@ -151,10 +181,11 @@ async function addFolder(projectId, parentFolderId, folderName, userId) {
 }
 
 async function replaceFileWithNew(projectId, fileId, newFileRef, userId) {
-  const project = await ProjectGetter.promises.getProjectWithoutLock(
-    projectId,
-    { rootFolder: true, name: true, overleaf: true }
-  )
+  const project = await _getProjectForFileTreeUpdate(projectId, {
+    rootFolder: true,
+    name: true,
+    overleaf: true,
+  })
   const { element: fileRef, path } = await ProjectLocator.promises.findElement({
     project,
     element_id: fileId,
@@ -196,10 +227,11 @@ async function replaceFileWithNew(projectId, fileId, newFileRef, userId) {
 }
 
 async function replaceDocWithFile(projectId, docId, fileRef, userId) {
-  const project = await ProjectGetter.promises.getProjectWithoutLock(
-    projectId,
-    { rootFolder: true, name: true, overleaf: true }
-  )
+  const project = await _getProjectForFileTreeUpdate(projectId, {
+    rootFolder: true,
+    name: true,
+    overleaf: true,
+  })
   const { path } = await ProjectLocator.promises.findElement({
     project,
     element_id: docId,
@@ -230,10 +262,11 @@ async function replaceDocWithFile(projectId, docId, fileRef, userId) {
 }
 
 async function replaceFileWithDoc(projectId, fileId, newDoc, userId) {
-  const project = await ProjectGetter.promises.getProjectWithoutLock(
-    projectId,
-    { rootFolder: true, name: true, overleaf: true }
-  )
+  const project = await _getProjectForFileTreeUpdate(projectId, {
+    rootFolder: true,
+    name: true,
+    overleaf: true,
+  })
   const { path } = await ProjectLocator.promises.findElement({
     project,
     element_id: fileId,
@@ -268,10 +301,9 @@ async function mkdirp(projectId, path, userId, options = {}) {
   // to make matching case-sensitive
   const folders = path.split('/').filter(folder => folder.length !== 0)
 
-  const project = await ProjectGetter.promises.getProjectWithoutLock(
-    projectId,
-    { rootFolder: 1 }
-  )
+  const project = await _getProjectForFileTreeUpdate(projectId, {
+    rootFolder: 1,
+  })
   if (path === '/') {
     return { newFolders: [], folder: project.rootFolder[0] }
   }
@@ -310,10 +342,11 @@ async function moveEntity(
   entityType,
   userId
 ) {
-  const project = await ProjectGetter.promises.getProjectWithoutLock(
-    projectId,
-    { rootFolder: true, name: true, overleaf: true }
-  )
+  const project = await _getProjectForFileTreeUpdate(projectId, {
+    rootFolder: true,
+    name: true,
+    overleaf: true,
+  })
   const { element: entity, path: entityPath } =
     await ProjectLocator.promises.findElement({
       project,
@@ -388,10 +421,12 @@ async function moveEntity(
 }
 
 async function deleteEntity(projectId, entityId, entityType, userId) {
-  const project = await ProjectGetter.promises.getProjectWithoutLock(
-    projectId,
-    { name: true, rootFolder: true, overleaf: true, rootDoc_id: true }
-  )
+  const project = await _getProjectForFileTreeUpdate(projectId, {
+    name: true,
+    rootFolder: true,
+    overleaf: true,
+    rootDoc_id: true,
+  })
   if (
     entityType === 'folder' &&
     project.rootFolder.some(
@@ -421,10 +456,11 @@ async function deleteEntity(projectId, entityId, entityType, userId) {
 }
 
 async function renameEntity(projectId, entityId, entityType, newName, userId) {
-  const project = await ProjectGetter.promises.getProjectWithoutLock(
-    projectId,
-    { rootFolder: true, name: true, overleaf: true }
-  )
+  const project = await _getProjectForFileTreeUpdate(projectId, {
+    rootFolder: true,
+    name: true,
+    overleaf: true,
+  })
   const {
     element: entity,
     path: entPath,
@@ -725,7 +761,7 @@ async function createNewFolderStructure(projectId, docEntries, fileEntries) {
       {
         new: true,
         lean: true,
-        fields: { version: 1 },
+        fields: { version: 1, 'overleaf.history.otMigrationStage': 1 },
       }
     ).exec()
     if (project == null) {
@@ -733,10 +769,36 @@ async function createNewFolderStructure(projectId, docEntries, fileEntries) {
         projectId,
       })
     }
+    if (fileTreeIsInHistory(project)) {
+      // A backstop rather than the guard, since callers settle where initial
+      // content goes first. It catches a tree written where nothing would
+      // read it.
+      throw new Errors.FileTreeIsInHistoryError(
+        'wrote a file tree history owns',
+        { projectId }
+      )
+    }
     return project.version
   } catch (err) {
     throw OError.tag(err, 'failed to create folder structure', { projectId })
   }
+}
+
+/**
+ * @param {string | ObjectId} projectId
+ * @param {number} version
+ * @returns {Promise<number>} the project version after the operation
+ */
+async function ensureVersionAtLeast(projectId, version) {
+  const project = await Project.findOneAndUpdate(
+    { _id: projectId },
+    { $max: { version } },
+    { fields: { version: 1 }, lean: true, new: false }
+  ).exec()
+  if (project == null) {
+    throw new OError('cloned project not found', { projectId })
+  }
+  return project.version ?? 0
 }
 
 /**

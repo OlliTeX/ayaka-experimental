@@ -1,13 +1,12 @@
 // @ts-check
 import Settings from '@overleaf/settings'
 import { AI_ADD_ON_CODE, isStandaloneAiAddOnPlanCode } from './AiHelper.mjs'
-import FeaturesHelper from './FeaturesHelper.mjs'
 import PlansLocator from './PlansLocator.mjs'
 
 /**
  * @typedef {InstanceType<typeof import('../../models/Subscription.mjs').Subscription>} MongoSubscription
  * @typedef {import('../../../../types/subscription/plan').Plan} Plan
- * @typedef {any} PaymentRecord — the subscriptions module is not part of this fork; plan payloads are loosely typed here
+ * @typedef {import('../../../../modules/subscriptions/app/src/PaymentService.mjs').PaymentRecord} PaymentRecord
  * @typedef {import('../../../../types/user-email').UserEmailData} UserEmailData
  */
 
@@ -17,11 +16,13 @@ import PlansLocator from './PlansLocator.mjs'
  */
 
 /**
- * Subset of the "best subscription" object from
- * SubscriptionViewModelBuilder.buildUsersSubscriptionViewModel
+ * Subset of the "best paid subscription" object from
+ * SubscriptionViewModelBuilder.getUsersSubscriptionDetails: the best
+ * subscription the user pays for, individually or through a group. Commons
+ * access is never a candidate here; it is reported via the `commons` trait.
  *
  * @typedef {object} BestSubscription
- * @property {'free' | 'individual' | 'group' | 'commons' | 'standalone-ai-add-on'} [type]
+ * @property {'free' | 'individual' | 'group' | 'standalone-ai-add-on'} [type]
  * @property {Partial<Plan>} [plan]
  * @property {{ teamName?: string, membersLimit?: number }} [subscription]
  * @property {number} [remainingTrialDays]
@@ -72,10 +73,7 @@ function normalizePlanType(bestSubscription) {
     return ''
   }
 
-  if (
-    bestSubscription.type === 'standalone-ai-add-on' ||
-    bestSubscription.type === 'commons'
-  ) {
+  if (bestSubscription.type === 'standalone-ai-add-on') {
     return bestSubscription.type
   }
 
@@ -146,7 +144,6 @@ function getFriendlyPlanName(planType) {
     standard: 'Standard',
     professional: 'Pro',
     student: 'Student',
-    commons: 'Commons',
     'group-standard': 'Group Standard',
     'group-professional': 'Group Pro',
     'standalone-ai-add-on': 'AI Assist add-on',
@@ -275,7 +272,7 @@ function hasIndividualAiAssistAddOn(individualSubscription, paymentRecord) {
 
   return Boolean(
     paymentRecord?.subscription?.addOns?.some(
-      /** @type {(addOn: any) => boolean} */ (addOn => addOn.code === AI_ADD_ON_CODE)
+      addOn => addOn.code === AI_ADD_ON_CODE
     )
   )
 }
@@ -469,31 +466,6 @@ function getPaymentProvider(
 }
 
 /**
- * @param {boolean} hasCommons
- * @param {Nullable<BestSubscription>} [bestSubscription]
- * @param {Nullable<Partial<Plan>>} [commonsPlan]
- * @returns {boolean}
- */
-function shouldUseCommonsBestSubscription(
-  hasCommons,
-  bestSubscription,
-  commonsPlan
-) {
-  if (!hasCommons) {
-    return false
-  }
-
-  if (bestSubscription == null) {
-    return true
-  }
-
-  return FeaturesHelper.isFeatureSetBetter(
-    commonsPlan?.features || {},
-    bestSubscription.plan?.features || {}
-  )
-}
-
-/**
  * Determine the user's role in any group subscription they participate in.
  *
  * @param {MongoSubscription[]} memberGroupSubscriptions
@@ -553,7 +525,8 @@ function getAffiliationProperties(userEmails) {
  * Compute plan-related user properties for sending to customer.io.
  *
  * @param {object} options
- * @param {BestSubscription} options.bestSubscription
+ * @param {BestSubscription} options.bestPaidSubscription - the user's best paid
+ *   (individual or group) subscription, excluding Commons
  * @param {Nullable<MongoSubscription>} [options.individualSubscription]
  * @param {Nullable<PaymentRecord>} [options.individualPaymentRecord]
  * @param {MongoSubscription[]} [options.memberGroupSubscriptions]
@@ -565,7 +538,7 @@ function getAffiliationProperties(userEmails) {
  * @param {string|object} options.userId
  */
 function getPlanProperties({
-  bestSubscription,
+  bestPaidSubscription,
   individualSubscription,
   individualPaymentRecord,
   memberGroupSubscriptions,
@@ -576,18 +549,18 @@ function getPlanProperties({
   aiBlockedByPolicyId,
   userId,
 }) {
-  const planType = normalizePlanType(bestSubscription)
+  const planType = normalizePlanType(bestPaidSubscription)
   const displayPlanType = getFriendlyPlanName(planType)
-  const planTermLabel = PlansLocator.getPlanCadence(bestSubscription)
+  const planTermLabel = PlansLocator.getPlanCadence(bestPaidSubscription)
   const aiPlan = getAiPlanType(
-    bestSubscription,
+    bestPaidSubscription,
     individualSubscription,
     individualPaymentRecord,
     writefullData
   )
   const aiPlanTermLabel = getAiPlanCadence(
     aiPlan,
-    bestSubscription,
+    bestPaidSubscription,
     individualSubscription,
     individualPaymentRecord
   )
@@ -602,7 +575,7 @@ function getPlanProperties({
   )
   const expiryDate = getExpiryDateFromPaymentRecord(individualPaymentRecord)
   const groupSizeValue = getGroupSize(
-    bestSubscription,
+    bestPaidSubscription,
     memberGroupSubscriptions,
     managedGroupSubscriptions
   )
@@ -643,8 +616,8 @@ function getPlanProperties({
 
   if (planType) properties.plan_type = planType
   if (displayPlanType) properties.display_plan_type = displayPlanType
-  if (planTermLabel) properties.plan_term_label = planTermLabel
-  if (aiPlanTermLabel) properties.ai_plan_term_label = aiPlanTermLabel
+  properties.plan_term_label = planTermLabel ?? ''
+  properties.ai_plan_term_label = aiPlanTermLabel ?? ''
   if (groupAiEnabled !== null) properties.group_ai_enabled = groupAiEnabled
   if (nextRenewalDateTrait !== undefined)
     properties.next_renewal_date = nextRenewalDateTrait
@@ -663,7 +636,6 @@ export default {
   getAiPlanType,
   getAiPlanCadence,
   hasPlanAiEnabled,
-  shouldUseCommonsBestSubscription,
   getGroupRole,
   getPlanProperties,
   getAffiliationProperties,

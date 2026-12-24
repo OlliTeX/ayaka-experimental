@@ -8,19 +8,27 @@
  * DS207: Consider shorter variations of null checks
  * Full docs: https://github.com/decaffeinate/decaffeinate/blob/master/docs/suggestions.md
  */
+import Path from 'node:path'
 import SessionManager from '../Authentication/SessionManager.mjs'
 import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import _ from 'lodash'
+import { safePathname } from '@overleaf/editor-core'
 import AnalyticsManager from '../../../../app/src/Features/Analytics/AnalyticsManager.mjs'
 import LinkedFilesHandler from './LinkedFilesHandler.mjs'
 import LinkedFilesErrors from './LinkedFilesErrors.mjs'
 import {
   OutputFileFetchFailedError,
   FileTooLargeError,
+  FileTreeIsInHistoryError,
   TooManyFilesError,
+  TooManyHistoryAttemptsError,
+  UnprocessableHistoryChangeError,
 } from '../Errors/Errors.js'
 import Modules from '../../infrastructure/Modules.mjs'
+import ProjectGetter from '../Project/ProjectGetter.mjs'
+import * as HistoryOTContentManager from '../History/HistoryOTContentManager.mjs'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
 import { plainTextResponse } from '../../infrastructure/Response.mjs'
 import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
@@ -161,6 +169,45 @@ const refreshLinkedFileFallbackSchema = z.object({
   }),
 })
 
+// The by-path routes serve a project whose file tree lives in history, and read the
+// source of an import from history too: a file the source project has in a blob is
+// copied blob to blob rather than fetched, and nothing depends on the source project's
+// mongo file tree -- which a source at this stage has stopped keeping as well.
+//
+// The `linked-file-from-history` split test only decides this for the routes below,
+// where the project's own tree is still in mongo.
+const HISTORY_SOURCE = true
+
+// The pathname goes in the body, as it can outgrow a URL path segment.
+// baseVersion is required, so the import can follow the file through renames
+// since the client's snapshot.
+const createLinkedFileByPathSchema = z.object({
+  params: z.object({
+    project_id: zz.objectId(),
+  }),
+  body: z.discriminatedUnion(
+    'provider',
+    createLinkedFileSchema.shape.body.options.map(branch =>
+      branch.omit({ name: true, parent_folder_id: true }).extend({
+        path: zz.safePath(),
+        baseVersion: z.number().int().nonnegative(),
+      })
+    )
+  ),
+})
+
+const refreshLinkedFileByPathSchema = z.object({
+  params: z.object({
+    project_id: zz.objectId(),
+  }),
+  body: z.strictObject({
+    path: zz.safePath(),
+    baseVersion: z.number().int().nonnegative(),
+    clientId: z.uuid().optional(),
+    shouldReindexReferences: z.boolean().optional(),
+  }),
+})
+
 // Keys whose values are safe to log as-is. Every other key is kept (so the shape of the data stays visible in the log) but its value is replaced.
 const LINKED_FILE_DATA_ALLOW_LIST = [
   'provider',
@@ -218,7 +265,7 @@ async function createLinkedFile(req, res, next) {
       projectId,
       data,
       name,
-      parentFolderId,
+      { parentFolderId },
       userId,
       historySource
     )
@@ -287,7 +334,7 @@ async function refreshLinkedFile(req, res, next) {
       projectId,
       linkedFileData,
       name,
-      parentFolderId,
+      { parentFolderId },
       userId,
       historySource
     )
@@ -313,6 +360,150 @@ async function refreshLinkedFile(req, res, next) {
     )
   }
   res.json({ new_file_id: newFileId })
+}
+
+/**
+ * The project, if its file tree is derived from its history snapshot. A file
+ * added to the snapshot of any other project would sit where the editor cannot
+ * see it.
+ *
+ * @param {string} projectId
+ * @return {Promise<object | null>} the project, or null where its file tree is
+ *         not in history yet
+ */
+async function _getProjectWithFileTreeInHistory(projectId) {
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    overleaf: 1,
+  })
+  if (!project) return null
+  if (!fileTreeIsInHistory(project)) return null
+  return project
+}
+
+async function createLinkedFileByPath(req, res, next) {
+  const { params, body } = parseReq(req, createLinkedFileByPathSchema)
+  const { project_id: projectId } = params
+  const { path: pathname, baseVersion, provider, data } = body
+  const userId = SessionManager.getLoggedInUserId(req.session)
+
+  const project = await _getProjectWithFileTreeInHistory(projectId)
+  if (!project) {
+    return res.sendStatus(409)
+  }
+  if (!safePathname.isClean(pathname)) {
+    return res.sendStatus(400)
+  }
+
+  const Agent = await LinkedFilesController._getAgent(provider)
+  if (Agent == null) {
+    return res.sendStatus(400)
+  }
+
+  data.provider = provider
+  data.importedAt = new Date().toISOString()
+
+  const name = Path.basename(pathname)
+  try {
+    await Agent.promises.createLinkedFile(
+      projectId,
+      data,
+      name,
+      { pathname, baseVersion },
+      userId,
+      HISTORY_SOURCE
+    )
+    if (name.endsWith('.bib')) {
+      AnalyticsManager.recordEventForSession(req.session, 'linked-bib-file', {
+        integration: provider,
+      })
+    }
+  } catch (err) {
+    return LinkedFilesController.handleError(
+      err,
+      { projectId, userId, pathname, baseVersion },
+      data,
+      req,
+      res,
+      next
+    )
+  }
+  res.json({ path: pathname })
+}
+
+async function refreshLinkedFileByPath(req, res, next) {
+  const { params, body } = parseReq(req, refreshLinkedFileByPathSchema)
+  const {
+    path: requestedPathname,
+    baseVersion,
+    clientId,
+    shouldReindexReferences,
+  } = body
+  const { project_id: projectId } = params
+  const userId = SessionManager.getLoggedInUserId(req.session)
+
+  const project = await _getProjectWithFileTreeInHistory(projectId)
+  if (!project) {
+    return res.sendStatus(409)
+  }
+  if (!safePathname.isClean(requestedPathname)) {
+    return res.sendStatus(400)
+  }
+
+  // Resolved here, as the link is read from the file as it is now. Its version
+  // goes along so the import does not follow this rename twice.
+  const { snapshot, version, pathname } =
+    await HistoryOTContentManager.resolvePathname(project.overleaf.history.id, {
+      pathname: requestedPathname,
+      baseVersion,
+    })
+  const file = snapshot.getFile(pathname)
+  if (!file) {
+    return res.sendStatus(404)
+  }
+
+  // At this stage the link lives only in the snapshot metadata.
+  const linkedFileData = file.getMetadata()
+  if (linkedFileData?.provider == null) {
+    return res.sendStatus(409)
+  }
+
+  const Agent = await LinkedFilesController._getAgent(linkedFileData.provider)
+  if (Agent == null) {
+    return res.sendStatus(400)
+  }
+
+  linkedFileData.importedAt = new Date().toISOString()
+
+  try {
+    await Agent.promises.refreshLinkedFile(
+      projectId,
+      linkedFileData,
+      Path.basename(pathname),
+      { pathname, baseVersion: version },
+      userId,
+      HISTORY_SOURCE
+    )
+  } catch (err) {
+    return LinkedFilesController.handleError(
+      err,
+      { projectId, userId, pathname, baseVersion: version },
+      linkedFileData,
+      req,
+      res,
+      next
+    )
+  }
+
+  if (shouldReindexReferences) {
+    EditorRealTimeController.emitToRoom(
+      projectId,
+      'references:keys:updated',
+      [],
+      true,
+      clientId
+    )
+  }
+  res.json({ path: pathname })
 }
 
 export default LinkedFilesController = {
@@ -350,6 +541,10 @@ export default LinkedFilesController = {
   createLinkedFile: expressify(createLinkedFile),
 
   refreshLinkedFile: expressify(refreshLinkedFile),
+
+  createLinkedFileByPath: expressify(createLinkedFileByPath),
+
+  refreshLinkedFileByPath: expressify(refreshLinkedFileByPath),
 
   handleError(error, info, linkedFileData, req, res, next) {
     logger.warn(
@@ -426,8 +621,12 @@ export default LinkedFilesController = {
     } else if (error instanceof RemoteServiceError) {
       if (error.info?.statusCode === 403) {
         res.status(400).json({ relink: true })
-      } else if (error.info?.statusCode === 429) {
-        res.status(429).json({ message: 'rate_limited' })
+      } else if (
+        error.info?.statusCode === 429 ||
+        error.info?.statusCode === 503
+      ) {
+        // 429: our own per-user limit; 503: the provider is throttling us
+        res.status(error.info.statusCode).json({ message: 'rate_limited' })
       } else {
         res.status(502)
         plainTextResponse(res, 'The remote service produced an error')
@@ -438,6 +637,18 @@ export default LinkedFilesController = {
     } else if (error instanceof TooManyFilesError) {
       res.status(400)
       plainTextResponse(res, 'too many files')
+    } else if (error instanceof UnprocessableHistoryChangeError) {
+      res.status(422)
+      plainTextResponse(res, 'History could not process this file')
+    } else if (error instanceof TooManyHistoryAttemptsError) {
+      // The client holds the snapshot it wants the file in, so it must retry.
+      res.status(409)
+      plainTextResponse(res, 'The project changed while importing this file')
+    } else if (error instanceof FileTreeIsInHistoryError) {
+      // The file tree moved into history after the gate read; a retry takes
+      // the by-path route.
+      res.status(409)
+      plainTextResponse(res, 'The project changed while importing this file')
     } else if (/\bECONNREFUSED\b/.test(error.message)) {
       res.status(500)
       plainTextResponse(res, 'Importing references is not currently available')

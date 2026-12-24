@@ -61,7 +61,14 @@ async function _ensureAffiliation(userId, emailData) {
   if (emailData.samlProviderId) {
     await UserUpdater.promises.confirmEmail(userId, emailData.email)
   } else {
-    await UserUpdater.promises.addAffiliationForNewUser(userId, emailData.email)
+    const affiliationOptions = emailData.confirmedAt
+      ? { confirmedAt: emailData.confirmedAt }
+      : {}
+    await UserUpdater.promises.addAffiliationForNewUser(
+      userId,
+      emailData.email,
+      affiliationOptions
+    )
   }
 }
 

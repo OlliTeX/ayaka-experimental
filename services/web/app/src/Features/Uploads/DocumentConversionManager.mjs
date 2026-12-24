@@ -1,6 +1,7 @@
 import Settings from '@overleaf/settings'
 import CompileManager from '../Compile/CompileManager.mjs'
 import ClsiManager from '../Compile/ClsiManager.mjs'
+import { getClsiServerIdFromResponse } from '../Compile/ClsiCookieManager.mjs'
 import { getOutputFileURL } from '../Compile/ClsiURLHelpers.mjs'
 import fs from 'node:fs'
 import fsPromises from 'node:fs/promises'
@@ -26,6 +27,26 @@ function extractClsiUserFacingError(error) {
     // body wasn't JSON
   }
   return undefined
+}
+
+// The CLSI may attach a machine-readable code (e.g. 'timeout') to a 422 so
+// the frontend can explain the failure instead of showing the raw message.
+function extractClsiErrorCode(error) {
+  try {
+    const parsed = JSON.parse(error.body)
+    if (typeof parsed?.code === 'string') {
+      return parsed.code
+    }
+  } catch {
+    // body wasn't JSON
+  }
+  return undefined
+}
+
+function conversionErrorFromClsi(error) {
+  return new DocumentConversionError(extractClsiUserFacingError(error), {
+    code: extractClsiErrorCode(error),
+  }).withCause(error)
 }
 
 async function convertDocumentToLaTeXZipArchive(path, userId, conversionType) {
@@ -89,9 +110,7 @@ async function convertDocumentToLaTeXZipArchive(path, userId, conversionType) {
     }
 
     if (error?.response?.status === 422) {
-      throw new DocumentConversionError(
-        extractClsiUserFacingError(error)
-      ).withCause(error)
+      throw conversionErrorFromClsi(error)
     }
 
     throw new OError('document conversion failed').withCause(error)
@@ -107,7 +126,7 @@ async function convertDocumentToLaTeXZipArchive(path, userId, conversionType) {
  * @param {Object} options
  * @param {boolean} options.compileFromHistory
  * @param {string} options.rootResourcePath
- * @return {Promise<{conversionId: string, buildId: string, clsiServerId: string|null, file: string}>}
+ * @return {Promise<{conversionId: string, buildId: string, clsiServerId: string|undefined, file: string}>}
  */
 async function convertProjectToDocument(projectId, userId, type, options) {
   const limits = await CompileManager.promises._getUserCompileLimits(userId)
@@ -174,16 +193,12 @@ async function convertProjectToDocumentOnce(
     }))
   } catch (error) {
     if (error?.response?.status === 422) {
-      throw new DocumentConversionError(
-        extractClsiUserFacingError(error)
-      ).withCause(error)
+      throw conversionErrorFromClsi(error)
     }
     throw error
   }
   const { conversionId, buildId, file } = json
-  const clsiServerId = ClsiManager.CLSI_COOKIES_ENABLED
-    ? ClsiManager.getClsiServerIdFromResponse(response)
-    : undefined
+  const clsiServerId = getClsiServerIdFromResponse(response)
 
   return { conversionId, buildId, clsiServerId, file }
 }
@@ -199,7 +214,7 @@ async function streamConvertedProjectDocument({
     null,
     buildId,
     file,
-    clsiServerId ?? undefined
+    clsiServerId
   )
 
   const { stream, response } = await fetchStreamWithResponse(downloadUrl, {

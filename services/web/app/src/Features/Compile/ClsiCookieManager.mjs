@@ -7,11 +7,32 @@ import {
   RequestFailedError,
 } from '@overleaf/fetch-utils'
 import RedisWrapper from '../../infrastructure/RedisWrapper.mjs'
-import Cookie from 'cookie'
+import { Cookie } from 'tough-cookie'
 import logger from '@overleaf/logger'
 import Metrics from '@overleaf/metrics'
 
 const clsiCookiesEnabled = (Settings.clsiCookie?.key ?? '') !== ''
+
+/**
+ * Extract the clsi server id from a haproxy response.
+ *
+ * @param {Response} response a node-fetch response
+ * @return {string | undefined}
+ */
+export function getClsiServerIdFromResponse(response) {
+  if (!clsiCookiesEnabled) {
+    return undefined
+  }
+  const setCookieHeaders = response.headers.raw()['set-cookie'] ?? []
+  for (const header of setCookieHeaders) {
+    const cookie = Cookie.parse(header)
+    if (cookie.key === Settings.clsiCookie.key) {
+      return cookie.value
+    }
+  }
+  // Return undefined, not null: the optionalClsiServerId schema in ClsiURLHelpers rejects null.
+  return undefined
+}
 
 const rclient = RedisWrapper.client('clsi_cookie')
 let rclientSecondary
@@ -105,7 +126,7 @@ const ClsiCookieManagerFactory = function (backendGroup) {
     if (!clsiCookiesEnabled) {
       return
     }
-    const serverId = cookieManager._parseServerIdFromResponse(res)
+    const serverId = getClsiServerIdFromResponse(res)
     try {
       await cookieManager.promises.setServerId(
         projectId,
@@ -123,11 +144,6 @@ const ClsiCookieManagerFactory = function (backendGroup) {
       )
       throw err
     }
-  }
-
-  function _parseServerIdFromResponse(response) {
-    const cookies = Cookie.parse(response.headers['set-cookie']?.[0] || '')
-    return cookies?.[Settings.clsiCookie.key]
   }
 
   async function checkIsLoadSheddingEvent(
@@ -180,17 +196,14 @@ const ClsiCookieManagerFactory = function (backendGroup) {
     if (!clsiCookiesEnabled) {
       return
     }
-    if (serverId == null) {
-      // We don't get a cookie back if it hasn't changed
-      return await rclient.expire(
-        buildKey(projectId, userId, compileBackendClass),
-        _getTTLInSeconds(previous)
-      )
+    if (!serverId) {
+      // Nothing to persist, e.g. haproxy did not assign a server.
+      return
     }
     if (!previous) {
       // Initial assignment of a user+project or after clearing cache.
       Metrics.inc('clsi-lb-assign-initial-backend')
-    } else {
+    } else if (previous !== serverId) {
       await checkIsLoadSheddingEvent(
         previous,
         compileGroup,
@@ -249,7 +262,6 @@ const ClsiCookieManagerFactory = function (backendGroup) {
   }
 
   const cookieManager = {
-    _parseServerIdFromResponse,
     promises: {
       getServerId,
       clearServerId,

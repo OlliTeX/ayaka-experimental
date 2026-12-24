@@ -550,6 +550,38 @@ async function getPaymentMethod(userId) {
 }
 
 /**
+ * Get the billing info address for the given user
+ *
+ * @param {string} userId
+ * @return {Promise<recurly.Address | null>} null if there is no billing info
+ */
+async function getBillingAddress(userId) {
+  try {
+    const billingInfo = await client.getBillingInfo(`code-${userId}`)
+    return billingInfo.address ?? {}
+  } catch (error) {
+    if (error instanceof recurly.errors.NotFoundError) {
+      return null
+    }
+    throw error
+  }
+}
+
+/**
+ * Update the billing info address, leaving the payment method as it is
+ *
+ * @param {string} userId
+ * @param {recurly.Address} address
+ * @return {Promise<recurly.Address>}
+ */
+async function updateBillingAddress(userId, address) {
+  const billingInfo = await client.updateBillingInfo(`code-${userId}`, {
+    address,
+  })
+  return billingInfo.address ?? {}
+}
+
+/**
  * Get the configuration for a given add-on
  *
  * @param {string} planCode
@@ -944,6 +976,8 @@ export default {
   reactivateSubscriptionByUuid: callbackify(reactivateSubscriptionByUuid),
   cancelSubscriptionByUuid: callbackify(cancelSubscriptionByUuid),
   getPaymentMethod: callbackify(getPaymentMethod),
+  getBillingAddress: callbackify(getBillingAddress),
+  updateBillingAddress: callbackify(updateBillingAddress),
   getAddOn: callbackify(getAddOn),
   getPlan: callbackify(getPlan),
   subscriptionIsCanceledOrExpired,
@@ -968,6 +1002,8 @@ export default {
     pauseSubscriptionByUuid,
     resumeSubscriptionByUuid,
     getPaymentMethod,
+    getBillingAddress,
+    updateBillingAddress,
     getAddOn,
     getPlan,
     terminateSubscriptionByUuid,

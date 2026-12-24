@@ -11,6 +11,7 @@ import { expressify } from '@overleaf/promise-utils'
 import Modules from '../../infrastructure/Modules.mjs'
 import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
 import rangesSchemas from '@overleaf/ranges-tracker/schemas.js'
+import { changePreviewSchema } from './ChangePreviewSchema.mjs'
 
 const getDocumentSchema = z.object({
   params: z.strictObject({
@@ -158,21 +159,6 @@ async function setDocument(req, res) {
   res.json(result)
 }
 
-const changePreview = z.strictObject({
-  sectionPath: z.array(z.string()),
-  startLine: z.number().int().min(1),
-  changes: z.array(
-    z.strictObject({
-      i: z.string().optional(),
-      d: z.string().optional(),
-      p: z.number().int().min(0),
-    })
-  ),
-  slice: z.string(),
-  sliceStart: z.number().int().min(0),
-  userIds: z.array(zz.objectId()),
-})
-
 const trackChangesRejectedSchema = z.object({
   params: z.strictObject({
     Project_id: zz.objectId(),
@@ -183,7 +169,7 @@ const trackChangesRejectedSchema = z.object({
     // github sync at TpdsController.updateProjectContents can write updates as a null (system) user
     //  causing null userId when the sync overwrited a tracked change.
     userId: zz.objectId().nullish(),
-    previews: z.array(changePreview).optional(),
+    previews: z.array(changePreviewSchema).optional(),
   }),
 })
 

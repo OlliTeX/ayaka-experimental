@@ -62,6 +62,15 @@ class UnsupportedFileTypeError extends BackwardCompatibleError {}
 
 class FileTooLargeError extends BackwardCompatibleError {}
 
+// the text to replace in a doc matched zero times, or more than once when only
+// one match may be replaced; info.matches is the number of matches, and
+// info.edit the index of the edit
+class DocTextMatchError extends OError {}
+
+// the doc is no longer at the version the caller expected; info.version is
+// its current version
+class DocVersionMismatchError extends OError {}
+
 class DocumentConversionError extends OError {}
 
 class UnsupportedExportRecordsError extends BackwardCompatibleError {}
@@ -69,6 +78,22 @@ class UnsupportedExportRecordsError extends BackwardCompatibleError {}
 class V1HistoryNotSyncedError extends BackwardCompatibleError {}
 
 class ProjectHistoryDisabledError extends BackwardCompatibleError {}
+
+// History refused to commit a change: it was built against a stale version, or
+// was rejected outright.
+class UnprocessableHistoryChangeError extends OError {}
+
+// History cannot rebase from the change's base version, so the client has to
+// start again from a fresh snapshot.
+class ConflictingHistoryChangeError extends OError {}
+
+// Every attempt to commit a change was built against a version that history
+// had already moved on from.
+class TooManyHistoryAttemptsError extends OError {}
+
+// A write to a project's mongo file tree after history took ownership of it.
+// Made again, the same change takes the history path.
+class FileTreeIsInHistoryError extends OError {}
 
 class V1ConnectionError extends BackwardCompatibleError {}
 
@@ -83,6 +108,8 @@ class EmailExistsError extends OErrorV2CompatibleError {
 class InvalidError extends BackwardCompatibleError {}
 
 class NotifyGroupAdminError extends OError {}
+
+class NoPendingAccessRequestError extends OError {}
 
 class NotInV2Error extends BackwardCompatibleError {}
 
@@ -243,6 +270,8 @@ class SAMLSessionProviderDataMissing extends SAMLAuthenticationError {
   }
 }
 
+class SAMLSessionBindingTokenMissing extends SAMLSessionProviderDataMissing {}
+
 class SAMLDomainCaptureEmailDomainMismatchError extends SAMLDomainCaptureError {
   get i18nKey() {
     return 'invalid_organization_email'
@@ -387,6 +416,8 @@ class ConcurrentLoadingOfDocsDetectedError extends OError {
 
 class DomainAlreadyExistsError extends OErrorV2CompatibleError {}
 
+class DuplicateCitationKeyError extends BackwardCompatibleError {}
+
 module.exports = {
   OError,
   BackwardCompatibleError,
@@ -400,15 +431,22 @@ module.exports = {
   InvalidNameError,
   UnsupportedFileTypeError,
   FileTooLargeError,
+  DocTextMatchError,
+  DocVersionMismatchError,
   DocumentConversionError,
   UnsupportedExportRecordsError,
   V1HistoryNotSyncedError,
   ProjectHistoryDisabledError,
+  UnprocessableHistoryChangeError,
+  ConflictingHistoryChangeError,
+  TooManyHistoryAttemptsError,
+  FileTreeIsInHistoryError,
   V1ConnectionError,
   UnconfirmedEmailError,
   EmailExistsError,
   InvalidError,
   NotifyGroupAdminError,
+  NoPendingAccessRequestError,
   NotInV2Error,
   OutputFileFetchFailedError,
   SAMLAssertionAudienceMismatch,
@@ -426,6 +464,7 @@ module.exports = {
   SAMLEmailAffiliatedWithAnotherInstitutionError,
   SAMLSessionDataMissing,
   SAMLSessionProviderDataMissing,
+  SAMLSessionBindingTokenMissing,
   SAMLAuthenticationError,
   SAMLGroupSSOLoginIdentityNotFoundError,
   SAMLGroupSSODisabledError,
@@ -464,4 +503,5 @@ module.exports = {
   FoundConnectedClientsError,
   ConcurrentLoadingOfDocsDetectedError,
   DomainAlreadyExistsError,
+  DuplicateCitationKeyError,
 }

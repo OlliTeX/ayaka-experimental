@@ -1,3 +1,4 @@
+import Crypto from 'node:crypto'
 import { zz } from '@overleaf/validation-tools'
 import Settings from '@overleaf/settings'
 
@@ -24,6 +25,10 @@ const schema = {
   optionalUserId: zz.objectId().optional(),
   buildId: zz.buildId(),
   filepath: zz.filepath(),
+}
+
+export function generateBuildId() {
+  return `${Date.now().toString(16)}-${Crypto.randomBytes(8).toString('hex')}`
 }
 
 /**

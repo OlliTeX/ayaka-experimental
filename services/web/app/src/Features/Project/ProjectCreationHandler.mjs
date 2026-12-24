@@ -9,6 +9,8 @@ import { Folder } from '../../models/Folder.mjs'
 import ProjectEntityUpdateHandler from './ProjectEntityUpdateHandler.mjs'
 import ProjectDetailsHandler from './ProjectDetailsHandler.mjs'
 import HistoryManager from '../History/HistoryManager.mjs'
+import * as HistoryOTContentManager from '../History/HistoryOTContentManager.mjs'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
 import { User } from '../../models/User.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -17,9 +19,13 @@ import _ from 'lodash'
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
 import TpdsUpdateSender from '../ThirdPartyDataStore/TpdsUpdateSender.mjs'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
-import SplitTestUserGetter from '../SplitTests/SplitTestUserGetter.mjs'
 import ClsiCacheManager from '../Compile/ClsiCacheManager.mjs'
 import crypto from 'node:crypto'
+import { ProjectCreationSources } from './ProjectCreationSources.mjs'
+
+/**
+ * @import { RawSnapshot } from '@overleaf/editor-core/lib/types'
+ */
 
 const { ObjectId } = mongodb
 
@@ -42,13 +48,29 @@ const templateProjectDir = Features.hasFeature('saas')
   ? 'example-project'
   : 'example-project-sp'
 
+function _workspaceSegmentation(attributes) {
+  return attributes?.workspace_ref
+    ? { workspaceId: attributes.workspace_ref.toString() }
+    : {}
+}
+
+/**
+ * Every `project-created` event carries a `source`; callers that do not say
+ * how the project was created are recorded as `other`.
+ */
+function _recordProjectCreated(ownerId, segmentation) {
+  AnalyticsManager.recordEventForUserInBackground(ownerId, 'project-created', {
+    ...segmentation,
+    source: segmentation.source ?? ProjectCreationSources.OTHER,
+  })
+}
+
 async function createBlankProject(
   ownerId,
   projectName,
   attributes = {},
   options
 ) {
-  const isImport = attributes && attributes.overleaf
   const project = await _createBlankProject(
     ownerId,
     projectName,
@@ -61,55 +83,69 @@ async function createBlankProject(
   ])
   Object.assign(segmentation, attributes.segmentation)
   segmentation.projectId = project._id
-  if (isImport) {
-    AnalyticsManager.recordEventForUserInBackground(
-      ownerId,
-      'project-imported',
-      segmentation
-    )
-  } else {
-    AnalyticsManager.recordEventForUserInBackground(
-      ownerId,
-      'project-created',
-      segmentation
-    )
-  }
+  Object.assign(segmentation, _workspaceSegmentation(attributes))
+  _recordProjectCreated(ownerId, segmentation)
   return project
 }
 
-async function createProjectFromSnippet(ownerId, projectName, docLines) {
-  const project = await _createBlankProject(ownerId, projectName)
-  AnalyticsManager.recordEventForUserInBackground(ownerId, 'project-created', {
+/**
+ * @param {Object} [options]
+ * @param {Object} [options.segmentation] extra properties for the
+ *   `project-created` event, such as `source`
+ */
+async function createProjectFromSnippet(
+  ownerId,
+  projectName,
+  docLines,
+  options
+) {
+  const { segmentation, ...creationOptions } = options ?? {}
+  const project = await _createBlankProject(
+    ownerId,
+    projectName,
+    {},
+    creationOptions
+  )
+  _recordProjectCreated(ownerId, {
+    ...segmentation,
     projectId: project._id,
   })
-  await _createRootDoc(project, ownerId, docLines)
+  await _createMainDoc(project, ownerId, docLines)
   return project
 }
 
-async function createBasicProject(ownerId, projectName) {
-  const project = await _createBlankProject(ownerId, projectName)
+async function createBasicProject(
+  ownerId,
+  projectName,
+  attributes = {},
+  options
+) {
+  const project = await _createBlankProject(
+    ownerId,
+    projectName,
+    attributes,
+    options
+  )
 
   const docLines = await _buildTemplate('mainbasic.tex', ownerId, projectName)
-  await _createRootDoc(project, ownerId, docLines)
+  await _createMainDoc(project, ownerId, docLines)
 
-  AnalyticsManager.recordEventForUserInBackground(ownerId, 'project-created', {
+  _recordProjectCreated(ownerId, {
+    ...attributes.segmentation,
     projectId: project._id,
+    ..._workspaceSegmentation(attributes),
   })
 
   return project
 }
 
-function hashProjectContent({ fileEntries, docEntries }) {
-  const entries = []
-  for (const {
-    path,
-    file: { hash },
-  } of fileEntries) {
-    entries.push(`${path}:${hash}`)
-  }
-  for (const { path, docLines } of docEntries) {
-    entries.push(`${path}:${docLines}`)
-  }
+/**
+ * @param {RawSnapshot} rawSnapshot
+ */
+function hashProjectContent(rawSnapshot) {
+  const entries = Object.entries(rawSnapshot.files).map(
+    ([pathname, file]) => `${pathname}:${file.hash || file.content}`
+  )
   entries.sort()
   const hash = crypto.createHash('sha256')
   for (const item of entries) {
@@ -118,29 +154,38 @@ function hashProjectContent({ fileEntries, docEntries }) {
   return hash.digest('hex')
 }
 
-let exampleProjectContentHash
+// One hash per file tree store: a mongo snapshot holds doc content, a history
+// snapshot holds blob hashes, so the same project hashes differently in each.
+const exampleProjectContentHashes = new Map()
 
+/**
+ * @param {string} ownerId
+ * @param {any} project
+ * @param {{rawSnapshot: RawSnapshot, rootResourcePath: string, historyVersion?: number}} content
+ */
 async function populateClsiCacheForExampleProject(
   ownerId,
   project,
-  fileEntries,
-  docEntries
+  { rawSnapshot, rootResourcePath, historyVersion }
 ) {
-  const hash = hashProjectContent({ fileEntries, docEntries })
-  if (exampleProjectContentHash && exampleProjectContentHash !== hash) {
+  const hash = hashProjectContent(rawSnapshot)
+  const store = fileTreeIsInHistory(project) ? 'history' : 'mongo'
+  const seen = exampleProjectContentHashes.get(store)
+  if (seen && seen !== hash) {
     // We need a stable identifier for example projects. Otherwise we will
     // generate a lot of cruft in clsi-cache/GCS.
     const err = new Error('example project content is not static')
     logger.error({ err }, err.message)
     return
   }
-  exampleProjectContentHash = hash
+  exampleProjectContentHashes.set(store, hash)
 
   const templateVersionId = `example-project-${hash}`
   const { _id: projectId, imageName } = project
   const found = await ClsiCacheManager.prepareClsiCache(projectId, ownerId, {
     templateVersionId,
     imageName: imageName && path.basename(imageName),
+    historyVersion,
   }).catch(err => {
     logger.error(
       { err, templateVersionId, projectId },
@@ -152,8 +197,8 @@ async function populateClsiCacheForExampleProject(
     ClsiCacheManager.createTemplateClsiCache({
       templateVersionId,
       project,
-      fileEntries,
-      docEntries,
+      rawSnapshot,
+      rootResourcePath,
     }).catch(err => {
       logger.error(
         { err, templateVersionId },
@@ -164,34 +209,68 @@ async function populateClsiCacheForExampleProject(
   return projectId
 }
 
-async function createExampleProject(ownerId, projectName, attributes = {}) {
-  const project = await _createBlankProject(ownerId, projectName, attributes)
-
-  const { fileEntries, docEntries } = await _addExampleProjectFiles(
+async function createExampleProject(
+  ownerId,
+  projectName,
+  attributes = {},
+  options
+) {
+  const project = await _createBlankProject(
     ownerId,
     projectName,
-    project
-  )
-  await populateClsiCacheForExampleProject(
-    ownerId,
-    project,
-    fileEntries,
-    docEntries
+    attributes,
+    options
   )
 
-  AnalyticsManager.recordEventForUserInBackground(ownerId, 'project-created', {
+  const content = await _addExampleProjectFiles(ownerId, projectName, project)
+  await populateClsiCacheForExampleProject(ownerId, project, content)
+
+  _recordProjectCreated(ownerId, {
+    ...attributes.segmentation,
     projectId: project._id,
+    ..._workspaceSegmentation(attributes),
   })
 
   return project
 }
 
+/**
+ * @return {Promise<{rawSnapshot: RawSnapshot, rootResourcePath: string, historyVersion?: number}>}
+ *   the inputs for the template compile, and the history version after the
+ *   import if the file tree is in history
+ */
 async function _addExampleProjectFiles(ownerId, projectName, project) {
   const mainDocLines = await _buildTemplate(
     `${templateProjectDir}/main.tex`,
     ownerId,
     projectName
   )
+  if (fileTreeIsInHistory(project)) {
+    const bibDocLines = await _buildTemplate(
+      `${templateProjectDir}/sample.bib`,
+      ownerId,
+      projectName
+    )
+    const frogPath = path.join(
+      import.meta.dirname,
+      `/../../../templates/project_files/${templateProjectDir}/frog.jpg`
+    )
+    const { rawSnapshot, rootDocPathname, version } = await _importInitialFiles(
+      project,
+      ownerId,
+      [
+        { pathname: 'main.tex', content: mainDocLines.join('\n') },
+        { pathname: 'sample.bib', content: bibDocLines.join('\n') },
+        { pathname: 'frog.jpg', fsPath: frogPath },
+      ]
+    )
+    return {
+      rawSnapshot,
+      rootResourcePath: rootDocPathname,
+      historyVersion: version,
+    }
+  }
+
   const rootDoc = await _createRootDoc(project, ownerId, mainDocLines)
 
   const bibDocLines = await _buildTemplate(
@@ -204,8 +283,7 @@ async function _addExampleProjectFiles(ownerId, projectName, project) {
     project.rootFolder[0]._id,
     'sample.bib',
     bibDocLines,
-    ownerId,
-    null
+    ownerId
   )
 
   const frogPath = path.join(
@@ -218,23 +296,22 @@ async function _addExampleProjectFiles(ownerId, projectName, project) {
     'frog.jpg',
     frogPath,
     null,
-    ownerId,
-    null
+    ownerId
   )
-  return {
+  return ClsiCacheManager.templateCompileInputsFromEntities(project, {
     fileEntries: [{ path: fileRef.name, file: fileRef }],
     docEntries: [
       { path: 'main.tex', doc: rootDoc, docLines: mainDocLines.join('\n') },
       { path: 'sample.bib', doc: bibDoc, docLines: bibDocLines.join('\n') },
     ],
-  }
+  })
 }
 
 async function _createBlankProject(
   ownerId,
   projectName,
   attributes = {},
-  { skipCreatingInTPDS = false } = {}
+  { skipCreatingInTPDS = false, otMigrationStage } = {}
 ) {
   metrics.inc('project-creation')
   const timer = new metrics.Timer('project-creation')
@@ -246,6 +323,10 @@ async function _createBlankProject(
   attributes.name = projectName
   const project = new Project(attributes)
 
+  if (otMigrationStage != null) {
+    project.overleaf.history.otMigrationStage = otMigrationStage
+  }
+
   // Initialise the history unless the caller has overridden it in the attributes
   // (to allow scripted creation of projects without full project history)
   if (project.overleaf.history.id == null && !attributes.overleaf) {
@@ -255,6 +336,12 @@ async function _createBlankProject(
     if (historyId != null) {
       project.overleaf.history.id = historyId
     }
+  }
+
+  if (otMigrationStage != null && project.overleaf.history.id == null) {
+    throw new OError('an OT migration stage needs a project history', {
+      otMigrationStage,
+    })
   }
 
   // All the projects are initialised with Full Project History. This property
@@ -272,7 +359,9 @@ async function _createBlankProject(
   const user = await User.findById(ownerId, {
     'ace.spellCheckLanguage': 1,
     _id: 1,
-    ...SplitTestUserGetter.getProjection('history-ranges-support'),
+    ...(await SplitTestHandler.promises.getProjectionForMongoUser(
+      'history-ranges-support'
+    )),
   })
   project.spellCheckLanguage = user.ace.spellCheckLanguage
   const historyRangesSupportAssignment =
@@ -301,6 +390,26 @@ async function _createBlankProject(
   return project
 }
 
+async function _createMainDoc(project, ownerId, docLines) {
+  if (fileTreeIsInHistory(project)) {
+    await _importInitialFiles(project, ownerId, [
+      { pathname: 'main.tex', content: docLines.join('\n') },
+    ])
+    return
+  }
+  await _createRootDoc(project, ownerId, docLines)
+}
+
+async function _importInitialFiles(project, ownerId, files) {
+  return await HistoryOTContentManager.importFiles({
+    projectId: project._id.toString(),
+    historyId: project.overleaf.history.id.toString(),
+    files,
+    userId: ownerId,
+    source: 'create-project',
+  })
+}
+
 async function _createRootDoc(project, ownerId, docLines) {
   try {
     const { doc } = await ProjectEntityUpdateHandler.promises.addDoc(
@@ -308,8 +417,7 @@ async function _createRootDoc(project, ownerId, docLines) {
       project.rootFolder[0]._id,
       'main.tex',
       docLines,
-      ownerId,
-      null
+      ownerId
     )
     await ProjectEntityUpdateHandler.promises.setRootDoc(project._id, doc._id)
     // update the rootDoc id on the project in memory

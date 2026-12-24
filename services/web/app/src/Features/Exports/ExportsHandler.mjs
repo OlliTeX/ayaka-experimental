@@ -11,7 +11,17 @@ import {
   fetchJson,
   RequestFailedError,
 } from '@overleaf/fetch-utils'
+import Errors from '../Errors/Errors.js'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
+import { getLatestSnapshot } from '../History/HistoryOTContentManager.mjs'
+import { getRootDocPathname } from '../History/HistoryOTRootDoc.mjs'
 let ExportsHandler
+
+async function _getRootDocPathFromHistory(project) {
+  const { snapshot } = await getLatestSnapshot(project.overleaf.history.id)
+  const pathname = await getRootDocPathname(project, snapshot)
+  return pathname && `/${pathname}`
+}
 
 export default ExportsHandler = {
   async exportProject(exportParams) {
@@ -44,18 +54,25 @@ export default ExportsHandler = {
         overleaf: 1,
         compiler: 1,
         imageName: 1,
+        rootDoc_id: 1,
+        rootFolder: 1,
       })
 
-      const result =
-        await ProjectRootDocManager.promises.ensureRootDocumentIsValid(
-          projectId
-        )
-      if (!result) {
-        throw new OError('cannot export project without root doc', {
-          project_id: projectId,
-        })
+      if (fileTreeIsInHistory(project)) {
+        rootResourcePath = await _getRootDocPathFromHistory(project)
+      } else {
+        const result =
+          await ProjectRootDocManager.promises.ensureRootDocumentIsValid(
+            projectId
+          )
+        rootResourcePath = result?.rootResourcePath
       }
-      rootResourcePath = result.rootResourcePath
+      if (!rootResourcePath) {
+        throw new Errors.InvalidError(
+          'This project has no main document. Choose one in the project settings and try again.',
+          { project_id: projectId }
+        )
+      }
 
       user = await UserGetter.promises.getUser(userId, {
         first_name: 1,

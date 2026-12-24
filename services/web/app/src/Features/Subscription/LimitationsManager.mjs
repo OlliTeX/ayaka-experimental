@@ -54,9 +54,23 @@ async function canAddXEditCollaborators(
   projectId,
   numberOfNewEditCollaborators
 ) {
+  const slotsLeft = await getEditCollaboratorSlotsLeft(projectId)
+  return numberOfNewEditCollaborators <= slotsLeft
+}
+
+/**
+ * Edit-collaborator slots still free: the limit minus named editors and
+ * reviewers and outstanding edit invites. Negative when the project is over
+ * its limit, Infinity on unlimited plans.
+ *
+ * @param {any} projectId
+ * @return {Promise<number>}
+ */
+async function getEditCollaboratorSlotsLeft(projectId) {
   const allowedNumber = await allowedNumberOfCollaboratorsInProject(projectId)
+  // -1 means unlimited
   if (allowedNumber < 0) {
-    return true // -1 means unlimited
+    return Infinity
   }
   const currentEditors =
     await CollaboratorsGetter.promises.getInvitedEditCollaboratorCount(
@@ -64,10 +78,7 @@ async function canAddXEditCollaborators(
     )
   const editInviteCount =
     await CollaboratorsInvitesGetter.promises.getEditInviteCount(projectId)
-  return (
-    currentEditors + editInviteCount + numberOfNewEditCollaborators <=
-    allowedNumber
-  )
+  return allowedNumber - currentEditors - editInviteCount
 }
 
 /**
@@ -260,6 +271,7 @@ const LimitationsManager = {
     canAcceptEditCollaboratorInvite,
     canAddXEditCollaborators,
     canChangeCollaboratorPrivilegeLevel,
+    getEditCollaboratorSlotsLeft,
     hasPaidSubscription,
     userHasSubscriptionOrIsGroupMember,
     userHasSubscription,

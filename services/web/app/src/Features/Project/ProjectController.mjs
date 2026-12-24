@@ -11,6 +11,7 @@ import { DeletedProjectReasons } from './DeletedProjectReasons.mjs'
 import ProjectDuplicator from './ProjectDuplicator.mjs'
 import ProjectCreationHandler from './ProjectCreationHandler.mjs'
 import EditorController from '../Editor/EditorController.mjs'
+import { setMainBibFile } from './BibFilesManager.mts'
 import ProjectHelper from './ProjectHelper.mjs'
 import metrics from '@overleaf/metrics'
 import { User } from '../../models/User.mjs'
@@ -28,35 +29,39 @@ import SessionManager from '../Authentication/SessionManager.mjs'
 import Sources from '../Authorization/Sources.mjs'
 import TokenAccessHandler from '../TokenAccess/TokenAccessHandler.mjs'
 import CollaboratorsGetter from '../Collaborators/CollaboratorsGetter.mjs'
+import SharingPolicyHelper from '../Collaborators/SharingPolicyHelper.mjs'
 import ProjectEntityHandler from './ProjectEntityHandler.mjs'
 import TpdsProjectFlusher from '../ThirdPartyDataStore/TpdsProjectFlusher.mjs'
 import Features from '../../infrastructure/Features.mjs'
 import BrandVariationsHandler from '../BrandVariations/BrandVariationsHandler.mjs'
 import UserController from '../User/UserController.mjs'
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
-import LocalsHelper from '../SplitTests/LocalsHelper.mjs'
+import LocalsHelper from '../SplitTests/LocalsHelper.mts'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
-import SplitTestSessionHandler from '../SplitTests/SplitTestSessionHandler.mjs'
+import { otMigrationStageForNewProject } from '../History/HistoryOTCreation.mjs'
+import SplitTestSessionHandler from '../SplitTests/SplitTestSessionHandler.mts'
 import FeaturesUpdater from '../Subscription/FeaturesUpdater.mjs'
 import SpellingHandler from '../Spelling/SpellingHandler.mjs'
 import AdminAuthorizationHelper from '../Helpers/AdminAuthorizationHelper.mjs'
 import InstitutionsFeatures from '../Institutions/InstitutionsFeatures.mjs'
 import InstitutionsGetter from '../Institutions/InstitutionsGetter.mjs'
 import ProjectAuditLogHandler from './ProjectAuditLogHandler.mjs'
+import HttpErrorHandler from '../Errors/HttpErrorHandler.mjs'
 import PublicAccessLevels from '../Authorization/PublicAccessLevels.mjs'
 import TagsHandler from '../Tags/TagsHandler.mjs'
 import TutorialHandler from '../Tutorial/TutorialHandler.mjs'
-import UserUpdater from '../User/UserUpdater.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
 import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
 import UserGetter from '../User/UserGetter.mjs'
 import { isStandaloneAiAddOnPlanCode } from '../Subscription/AiHelper.mjs'
-import SubscriptionController from '../Subscription/SubscriptionController.mjs'
 import UserSettingsHelper from './UserSettingsHelper.mjs'
 import AiFeatureUsageRateLimiter from '../../infrastructure/rate-limiters/AiFeatureUsageRateLimiter.mjs'
 import WorkbenchRateLimiter from '../../infrastructure/rate-limiters/WorkbenchRateLimiter.mjs'
 import PermissionsManager from '../Authorization/PermissionsManager.mjs'
 import { FileTooLargeError } from '../Errors/Errors.js'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
+import * as HistoryOTContentManager from '../History/HistoryOTContentManager.mjs'
+import { ProjectCreationSources } from './ProjectCreationSources.mjs'
 
 const { checkUserPermissions } = PermissionsManager.promises
 const { isPaidSubscription } = SubscriptionHelper
@@ -103,15 +108,15 @@ const updateProjectSettingsSchema = z.object({
   body: z.strictObject({
     compiler: z.string().optional(),
     imageName: z.string().optional(),
-    png2pdf: z.boolean().optional(),
+    optimizedCompiles: z.boolean().optional(),
+    languageToolEnabled: z.boolean().optional(),
+    languageToolPicky: z.boolean().optional(),
+    languageToolLanguage: z.string().optional(),
     mainBibliographyDocId: zz.objectId().optional(),
     name: z.string().optional(),
     rootDocId: zz.objectId().optional(),
     spellCheckLanguage: z.string().optional(),
     referenceFormat: z.enum(['bibtex', 'biblatex']).optional(),
-    languageToolEnabled: z.boolean().optional(),
-    languageToolPicky: z.boolean().optional(),
-    languageToolLanguage: z.string().optional(),
   }),
 })
 
@@ -124,15 +129,15 @@ const updateProjectSettingsFallbackSchema = z.object({
   body: z.object({
     compiler: z.string().optional(),
     imageName: z.string().optional(),
-    png2pdf: z.boolean().optional(),
+    optimizedCompiles: z.boolean().optional(),
+    languageToolEnabled: z.boolean().optional(),
+    languageToolPicky: z.boolean().optional(),
+    languageToolLanguage: z.string().optional(),
     mainBibliographyDocId: zz.objectId().optional(),
     name: z.string().optional(),
     rootDocId: zz.objectId().optional(),
     spellCheckLanguage: z.string().optional(),
     referenceFormat: z.enum(['bibtex', 'biblatex']).optional(),
-    languageToolEnabled: z.boolean().optional(),
-    languageToolPicky: z.boolean().optional(),
-    languageToolLanguage: z.string().optional(),
   }),
 })
 
@@ -164,6 +169,7 @@ const cloneProjectSchema = z.object({
     cloneHistory: z.boolean().optional(),
     cloneRanges: z.boolean().optional(),
     tags: z.array(z.strictObject({ id: zz.objectId() })).optional(),
+    workspaceId: zz.objectId().optional(),
   }),
 })
 
@@ -171,6 +177,7 @@ const newProjectSchema = z.object({
   body: z.strictObject({
     projectName: z.string().optional(),
     template: z.string().optional(),
+    workspaceId: zz.objectId().optional(),
   }),
 })
 
@@ -195,6 +202,39 @@ const loadEditorSchema = z.object({
 })
 
 const _ProjectController = {
+  /**
+   * Whether this user acts on the project on behalf of its whole workspace:
+   * trashing or restoring it does so for everyone in the workspace, and it
+   * cannot be archived. That is the case for members of the project's
+   * workspace, including its group admins and managers, when shared
+   * workspaces are enabled for them. Anyone else, such as a collaborator
+   * invited by name from outside the group, trashes, restores and archives
+   * the project only for themselves, just as for a project outside a
+   * workspace.
+   *
+   * @param {import('express').Request} req
+   * @param {import('express').Response} res
+   * @param {string} projectId
+   * @param {string} userId
+   * @return {Promise<boolean>}
+   */
+  async _actsForWorkspace(req, res, projectId, userId) {
+    const { variant } = await SplitTestHandler.promises.getAssignment(
+      req,
+      res,
+      'shared-workspace'
+    )
+    if (variant !== 'enabled') {
+      return false
+    }
+    const projectAccess =
+      await CollaboratorsGetter.promises.getProjectAccess(projectId)
+    return Boolean(
+      projectAccess.getWorkspaceRef() &&
+      projectAccess.hasWorkspaceAccess(userId)
+    )
+  },
+
   _isInPercentageRollout(rolloutName, objectId, percentage) {
     if (Settings.bypassPercentageRollouts === true) {
       return true
@@ -219,21 +259,9 @@ const _ProjectController = {
       await EditorController.promises.setImageName(projectId, body.imageName)
     }
 
-    if (body.png2pdf != null) {
-      await EditorController.promises.setPng2pdf(projectId, body.png2pdf)
-    }
-
-    if (body.name != null) {
-      await EditorController.promises.renameProject(projectId, body.name)
-    }
-
-    if (body.spellCheckLanguage != null) {
-      await EditorController.promises.setSpellCheckLanguage(
-        projectId,
-        body.spellCheckLanguage
-      )
-    }
-
+    // LanguageTool grammar check (project-wide settings — the Settings
+    // modal reads these back through the project context; without them the
+    // client never sees saved values and changes look "not stored").
     if (body.languageToolEnabled != null) {
       await EditorController.promises.setLanguageToolEnabled(
         projectId,
@@ -255,15 +283,30 @@ const _ProjectController = {
       )
     }
 
+    if (body.optimizedCompiles != null) {
+      await EditorController.promises.setOptimizedCompiles(
+        projectId,
+        body.optimizedCompiles
+      )
+    }
+
+    if (body.name != null) {
+      await EditorController.promises.renameProject(projectId, body.name)
+    }
+
+    if (body.spellCheckLanguage != null) {
+      await EditorController.promises.setSpellCheckLanguage(
+        projectId,
+        body.spellCheckLanguage
+      )
+    }
+
     if (body.rootDocId != null) {
       await EditorController.promises.setRootDoc(projectId, body.rootDocId)
     }
 
     if (body.mainBibliographyDocId != null) {
-      await EditorController.promises.setMainBibliographyDoc(
-        projectId,
-        body.mainBibliographyDocId
-      )
+      await setMainBibFile(projectId, body.mainBibliographyDocId)
     }
 
     if (body.referenceFormat != null) {
@@ -331,6 +374,19 @@ const _ProjectController = {
     })
     const projectId = params.Project_id
     const userId = SessionManager.getLoggedInUserId(req.session)
+    // Archiving is a private shelf, which a shared workspace does not have:
+    // its projects are the group's, and hiding one from yourself alone would
+    // leave it in everyone else's list looking untouched. Collaborators from
+    // outside the group keep their private shelf, as for any other project.
+    if (
+      await _ProjectController._actsForWorkspace(req, res, projectId, userId)
+    ) {
+      return HttpErrorHandler.forbidden(
+        req,
+        res,
+        'projects in a shared workspace cannot be archived'
+      )
+    }
     await ProjectDeleter.promises.archiveProject(projectId, userId)
     ProjectAuditLogHandler.addEntryIfManagedInBackground(
       projectId,
@@ -363,12 +419,25 @@ const _ProjectController = {
     })
     const projectId = params.project_id
     const userId = SessionManager.getLoggedInUserId(req.session)
-    await ProjectDeleter.promises.trashProject(projectId, userId)
+    const forWorkspace = await _ProjectController._actsForWorkspace(
+      req,
+      res,
+      projectId,
+      userId
+    )
+
+    if (forWorkspace) {
+      await ProjectDeleter.promises.trashProjectForWorkspace(projectId)
+    } else {
+      await ProjectDeleter.promises.trashProject(projectId, userId)
+    }
+
     ProjectAuditLogHandler.addEntryIfManagedInBackground(
       projectId,
       'project-trashed',
       userId,
-      req.ip
+      req.ip,
+      forWorkspace ? { workspace: true } : undefined
     )
     res.sendStatus(200)
   },
@@ -379,12 +448,24 @@ const _ProjectController = {
     })
     const projectId = params.project_id
     const userId = SessionManager.getLoggedInUserId(req.session)
+    const forWorkspace = await _ProjectController._actsForWorkspace(
+      req,
+      res,
+      projectId,
+      userId
+    )
+
+    if (forWorkspace) {
+      await ProjectDeleter.promises.untrashProjectForWorkspace(projectId)
+    }
     await ProjectDeleter.promises.untrashProject(projectId, userId)
+
     ProjectAuditLogHandler.addEntryIfManagedInBackground(
       projectId,
       'project-untrashed',
       userId,
-      req.ip
+      req.ip,
+      forWorkspace ? { workspace: true } : undefined
     )
     res.sendStatus(200)
   },
@@ -425,37 +506,86 @@ const _ProjectController = {
       logOnly: true,
     })
     const projectId = params.Project_id
-    let { projectName, isDebugCopy, cloneHistory, cloneRanges, tags } = body
+    let {
+      projectName,
+      isDebugCopy,
+      cloneHistory,
+      cloneRanges,
+      tags,
+      workspaceId,
+    } = body
     const currentUser = SessionManager.getSessionUser(req.session)
     if (!hasAdminAccess(currentUser)) {
       isDebugCopy = false
       cloneHistory = false
       cloneRanges = false
     }
-    logger.debug({ projectId, projectName, isDebugCopy }, 'cloning project')
+    logger.debug(
+      { projectId, projectName, isDebugCopy, workspaceId },
+      'cloning project'
+    )
     if (!SessionManager.isUserLoggedIn(req.session)) {
       return res.json({ redir: '/register' })
     }
+
+    let workspaceRef
+    if (workspaceId != null) {
+      const [workspace] = await Modules.promises.hooks.fire(
+        'getWorkspaceForUser',
+        currentUser._id,
+        workspaceId
+      )
+      if (!workspace) {
+        return HttpErrorHandler.forbidden(req, res)
+      }
+      workspaceRef = workspace._id
+    }
+
+    const cloneFromHistory = await SplitTestHandler.promises.featureFlagEnabled(
+      req,
+      res,
+      'clone-from-history',
+      { includeReferer: true }
+    )
+
+    const otMigrationStage = await otMigrationStageForNewProject(req, res)
+
     const { first_name: firstName, last_name: lastName, email } = currentUser
+
     try {
       const project = await ProjectDuplicator.promises.duplicate(
         currentUser,
         projectId,
         projectName,
         tags,
-        { isDebugCopy, cloneHistory, cloneRanges }
+        {
+          isDebugCopy,
+          cloneHistory,
+          cloneRanges,
+          cloneFromHistory,
+          workspaceRef,
+          otMigrationStage,
+        }
       )
       ProjectAuditLogHandler.addEntryIfManagedInBackground(
         projectId,
         'project-cloned',
         currentUser._id,
-        req.ip
+        req.ip,
+        workspaceRef ? { workspaceId: workspaceRef } : {}
       )
+      metrics.inc('cloned-project-outcome', 1, {
+        cloneMethod: cloneFromHistory ? 'history' : 'legacy',
+        status: 'success',
+      })
       res.json({
         name: project.name,
         lastUpdated: project.lastUpdated,
         project_id: project._id,
         owner_ref: project.owner_ref,
+        ...(project.workspace_ref && {
+          workspaceId: project.workspace_ref.toString(),
+        }),
         owner: {
           first_name: firstName,
           last_name: lastName,
@@ -464,9 +594,14 @@ const _ProjectController = {
         },
       })
     } catch (err) {
+      metrics.inc('cloned-project-outcome', 1, {
+        cloneMethod: cloneFromHistory ? 'history' : 'legacy',
+        status: 'failure',
+      })
       OError.tag(err, 'error cloning project', {
         projectId,
         userId: currentUser._id,
+        cloneFromHistory,
       })
       const { path, size } = OError.getFullInfo(err)
       if (err instanceof FileTooLargeError && path) {
@@ -494,20 +629,52 @@ const _ProjectController = {
     const { body } = parseReq(req, newProjectSchema, { logOnly: true })
     const projectName =
       body.projectName != null ? body.projectName.trim() : undefined
-    const { template } = body
+    const { template, workspaceId } = body
 
-    const project = await (template === 'example'
+    let workspaceRef
+    if (workspaceId != null) {
+      const [workspace] = await Modules.promises.hooks.fire(
+        'getWorkspaceForUser',
+        userId,
+        workspaceId
+      )
+      if (!workspace) {
+        return HttpErrorHandler.forbidden(req, res)
+      }
+      workspaceRef = workspace._id
+    }
+
+    const isExample = template === 'example'
+    const attributes = {
+      ...(workspaceRef ? { workspace_ref: workspaceRef } : {}),
+      segmentation: {
+        source: isExample
+          ? ProjectCreationSources.NEW_PROJECT_EXAMPLE
+          : ProjectCreationSources.NEW_PROJECT_BLANK,
+      },
+    }
+    const otMigrationStage = await otMigrationStageForNewProject(req, res)
+
+    const project = await (isExample
       ? ProjectCreationHandler.promises.createExampleProject(
           userId,
-          projectName
+          projectName,
+          attributes,
+          { otMigrationStage }
         )
-      : ProjectCreationHandler.promises.createBasicProject(userId, projectName))
+      : ProjectCreationHandler.promises.createBasicProject(
+          userId,
+          projectName,
+          attributes,
+          { otMigrationStage }
+        ))
 
     ProjectAuditLogHandler.addEntryIfManagedInBackground(
       project._id,
       'project-created',
       project.owner_ref,
-      req.ip
+      req.ip,
+      workspaceRef ? { workspaceId: workspaceRef } : {}
     )
 
     res.json({
@@ -528,17 +695,7 @@ const _ProjectController = {
     })
     const projectId = params.Project_id
     const newName = body.newProjectName
-    const userId = SessionManager.getLoggedInUserId(req.session)
     await EditorController.promises.renameProject(projectId, newName)
-    // Notify members that the project was renamed (best-effort).
-    try {
-      await Modules.promises.hooks.fire('projectRenamed', {
-        projectId: String(projectId),
-        actorId: userId ? String(userId) : null,
-      })
-    } catch (err) {
-      logger.warn({ err, projectId }, 'failed to fire projectRenamed hook')
-    }
     res.sendStatus(200)
   },
 
@@ -563,18 +720,34 @@ const _ProjectController = {
     })
     const projectId = params.Project_id
     const project = await ProjectGetter.promises.getProject(projectId)
-
-    const { docs, files } =
-      ProjectEntityHandler.getAllEntitiesFromProject(project)
-    const entities = docs
-      .concat(files)
-      // Sort by path ascending
-      .sort((a, b) => (a.path > b.path ? 1 : a.path < b.path ? -1 : 0))
-      .map(e => ({
+    let entities
+    if (fileTreeIsInHistory(project)) {
+      const { snapshot } = await HistoryOTContentManager.getLatestSnapshot(
+        project.overleaf.history.id
+      )
+      entities = Object.values(
+        snapshot.getFileMap().map((file, path) => ({
+          // Leading slash to remain consistent with old data
+          path: '/' + path,
+          type: HistoryOTContentManager.getEntityTypeFromHistory(file, path),
+        }))
+      )
+    } else {
+      const { docs, files } =
+        ProjectEntityHandler.getAllEntitiesFromProject(project)
+      entities = docs.concat(files).map(e => ({
         path: e.path,
         type: e.doc != null ? 'doc' : 'file',
       }))
-    res.json({ project_id: projectId, entities })
+    }
+
+    res.json({
+      project_id: projectId,
+      // Sort by path ascending
+      entities: entities.sort((a, b) =>
+        a.path > b.path ? 1 : a.path < b.path ? -1 : 0
+      ),
+    })
   },
 
   async loadEditor(req, res, next) {
@@ -598,31 +771,22 @@ const _ProjectController = {
     }
 
     if (Features.hasFeature('saas') && userId) {
-      const { variant: domainCaptureRedirect } =
-        await SplitTestHandler.promises.getAssignment(
-          req,
-          res,
-          'domain-capture-redirect'
+      const groupsWithEmails = (
+        await Modules.promises.hooks.fire(
+          'findDomainCaptureGroupsUserCouldBePartOf',
+          userId
         )
+      )?.[0]
 
-      if (domainCaptureRedirect === 'enabled') {
-        const groupsWithEmails = (
-          await Modules.promises.hooks.fire(
-            'findDomainCaptureGroupsUserCouldBePartOf',
-            userId
+      if (groupsWithEmails && groupsWithEmails.length > 0) {
+        if (
+          groupsWithEmails.some(
+            ({ subscription }) => subscription.managedUsersEnabled
           )
-        )?.[0]
-
-        if (groupsWithEmails && groupsWithEmails.length > 0) {
-          if (
-            groupsWithEmails.some(
-              ({ subscription }) => subscription.managedUsersEnabled
-            )
-          ) {
-            return res.redirect('/domain-capture')
-          } else {
-            // TODO show notification or anything else
-          }
+        ) {
+          return res.redirect('/domain-capture')
+        } else {
+          // TODO show notification or anything else
         }
       }
     }
@@ -641,6 +805,7 @@ const _ProjectController = {
     const splitTests = [
       'png2pdf',
       'plugin-dimensions',
+      'joplin-integration',
       'compile-log-events',
       'visual-preview',
       'external-socket-heartbeat',
@@ -657,33 +822,29 @@ const _ProjectController = {
       'editor-popup-ux-survey-03-2026',
       'chat-edit-delete',
       'comment-mentions',
-      'compile-timeout-target-plans',
       'writefull-figure-generator',
-      'writefull-toolbar-migration',
-      'wf-citations-checker',
       'wf-citations-checker-on-selection',
       'writefull-asymetric-queue-size-per-model',
       'email-notifications',
-      'wf-enable-freemium-super-complete',
       'wf-enable-super-complete-promotion',
       'wf-rebrand',
       'testing-ai-usage',
-      'wf-fake-non-english-suggestions',
       'overleaf-code',
       'export-docx',
-      'sharing-updates',
-      'sharing-updates-new-link',
       'export-markdown',
       'export-html',
       'command-palette',
-      'focus-mode',
       'markdown-visual',
-      'ai-disabled-collaborators',
-      'group-link-sharing',
-      'compile-with-checkpoint',
-      'themed-modals',
+      'shared-workspace',
+      'workspace-managing-editor',
+      'compile-visible-region',
       'intermittent-connection-improvements',
-      'ai-assistant-pointer',
+      'intermittent-connection-paywall',
+      'ai-assistant-context-menu',
+      'ai-assistant-paywall-copy',
+      'references-panel',
+      'other-paywalls-design',
+      'create-in-history',
     ].filter(Boolean)
 
     const getUserValues = async userId =>
@@ -692,7 +853,7 @@ const _ProjectController = {
           user: (async () => {
             const user = await User.findById(
               userId,
-              'email first_name last_name referal_id signUpDate featureSwitches features featuresEpoch refProviders alphaProgram betaProgram isAdmin ace labsProgram labsExperiments completedTutorials writefull aiFeatures'
+              'email first_name last_name referal_id signUpDate featureSwitches features featuresEpoch refProviders alphaProgram betaProgram isAdmin ace labsProgram labsExperiments completedTutorials writefull aiFeatures lastTrial'
             ).exec()
             // Handle case of deleted user
             if (!user) {
@@ -750,7 +911,7 @@ const _ProjectController = {
           track_changes: 1,
           owner_ref: 1,
           brandVariationId: 1,
-          png2pdf: 1,
+          optimizedCompiles: 1,
           overleaf: 1,
           tokens: 1,
         }),
@@ -785,6 +946,13 @@ const _ProjectController = {
         TpdsProjectFlusher.promises.flushProjectToTpdsIfNeeded(project),
       ])
 
+      // Not awaited: what a module makes of the open must not hold up the load.
+      Modules.promises.hooks
+        .fire('projectOpened', projectId)
+        .catch(err =>
+          logger.error({ err, projectId }, 'failed to fire projectOpened hook')
+        )
+
       const {
         user,
         learnedWords,
@@ -814,6 +982,30 @@ const _ProjectController = {
           ])
         )
       )
+
+      if (!anonymous && allowedFreeTrial && !user.lastTrial) {
+        await SplitTestHandler.promises.getAssignment(
+          req,
+          res,
+          'compile-timeout-cta-trial-eligible'
+        )
+      }
+
+      let workspaces = []
+      if (
+        Features.hasFeature('saas') &&
+        userId &&
+        splitTestAssignments['shared-workspace']?.variant === 'enabled'
+      ) {
+        try {
+          ;[workspaces = []] = await Modules.promises.hooks.fire(
+            'getWorkspacesForUser',
+            userId
+          )
+        } catch (err) {
+          logger.err({ err, userId }, 'Failed to load workspaces for user')
+        }
+      }
 
       // PDF caching, these tests are archived but we are keeping the frontend code unchanged for now
       LocalsHelper.setSplitTestVariant(
@@ -918,24 +1110,35 @@ const _ProjectController = {
       const ownerFeatures = await UserGetter.promises.getUserFeatures(
         project.owner_ref
       )
+      // The owner's group policy limits what the share modal offers.
+      const sharingPolicy = userId
+        ? await SharingPolicyHelper.promises.findSharingPolicy(
+            project.owner_ref
+          )
+        : undefined
+      let isLinkSharingDowngraded = false
       if (userId) {
         const projectAccess =
           await CollaboratorsGetter.promises.getProjectAccess(projectId)
         const planLimit = ownerFeatures?.collaborators || 0
         const { namedEditors, pendingEditors, tokenEditors } =
           projectAccess.getStats()
+        isLinkSharingDowngraded =
+          projectAccess.isUserLinkSharingMemberDowngraded(userId)
         const exceedAtLimit = planLimit > -1 && namedEditors >= planLimit
 
         let mode = 'edit'
         if (privilegeLevel === PrivilegeLevels.READ_ONLY) {
           mode = 'view'
         } else if (
+          privilegeLevel === PrivilegeLevels.REVIEW ||
           project.track_changes === true ||
           project.track_changes?.[userId] === true
         ) {
           mode = 'review'
         }
 
+        const workspaceRef = projectAccess.getWorkspaceRef()
         const projectOpenedSegmentation = {
           role: privilegeLevel,
           mode,
@@ -946,6 +1149,10 @@ const _ProjectController = {
           tokenEditors,
           planLimit,
           exceedAtLimit,
+          ...(workspaceRef && {
+            workspaceId: workspaceRef.toString(),
+            workspaceMember: projectAccess.hasWorkspaceAccess(userId),
+          }),
         }
         AnalyticsManager.recordEventForSession(
           req.session,
@@ -1013,7 +1220,7 @@ const _ProjectController = {
             project.owner_ref,
             ['use-ai']
           )
-        } catch (_err) {
+        } catch (err) {
           // still allow users to access project if we cant get their permissions, but disable AI feature
           aiFeaturesAllowedForUser = false
           aiFeaturesAllowedForProject = false
@@ -1028,14 +1235,6 @@ const _ProjectController = {
           ...(await WorkbenchRateLimiter.getRemainingTokens(userId)),
         }
       }
-
-      await ProjectController._setWritefullTrialState(
-        user,
-        userValues,
-        userId,
-        aiFeaturesAllowedForUser && aiFeaturesAllowedForProject,
-        userIsMemberOfGroupSubscription
-      )
 
       AnalyticsManager.setUserPropertyForSessionInBackground(
         req.session,
@@ -1072,41 +1271,15 @@ const _ProjectController = {
       const hasPaidSubscription = isPaidSubscription(subscription)
       const aiFeaturesDisabled = user.aiFeatures?.enabled === false
 
-      let showAiFeatures = aiFeaturesAllowedForUser && !aiFeaturesDisabled
-      let showAiFeaturesDisabled =
+      const showAiFeatures = aiFeaturesAllowedForUser && !aiFeaturesDisabled
+      const showAiFeaturesDisabled =
         showAiFeatures && !aiFeaturesAllowedForProject
-      if (
-        splitTestAssignments['ai-disabled-collaborators']?.variant !== 'enabled'
-      ) {
-        showAiFeatures = showAiFeatures && !showAiFeaturesDisabled
-        showAiFeaturesDisabled = false
-      }
-
-      let standardPlanPricing
-      let recommendedCurrency
-      if (Features.hasFeature('saas')) {
-        standardPlanPricing = await ProjectController._getPlanPricing(
-          req,
-          res,
-          'collaborator'
-        )
-        const { currency } =
-          await SubscriptionController.getRecommendedCurrency(req, res)
-        recommendedCurrency = currency
-      }
-
       let planCode = subscription?.planCode
       if (!planCode && !userInNonIndividualSub) {
         planCode = 'personal'
       }
 
       const planDetails = Settings.plans.find(p => p.planCode === planCode)
-
-      const shouldLoadHotjar =
-        splitTestAssignments['compile-timeout-target-plans']?.variant ===
-          'enabled' &&
-        !userHasPremiumSub &&
-        !userInNonIndividualSub
 
       const userSettings = await UserSettingsHelper.buildUserSettings(
         req,
@@ -1122,15 +1295,11 @@ const _ProjectController = {
         await Modules.promises.hooks.fire('assignLabsSplitTests', req, res)
       }
 
-      // "Request edit access" is gated on the project owner's
-      // `sharing-updates` bucket so a viewer outside the experiment can
-      // still ask whenever the owner can act on it inside the new
-      // share modal.
-      const ownerHasSharingUpdates =
-        await SplitTestHandler.promises.featureFlagEnabledForUser(
-          project.owner_ref.toString(),
-          'sharing-updates'
-        )
+      // none while checkpoint compiles are off, so that the editor offers no
+      // visible region compiles that the server would run as full compiles
+      const checkpointingImageNames = Settings.enableCheckpointCompiles
+        ? ProjectHelper.getCheckpointImageNames()
+        : []
 
       res.render(template, {
         title: project.name,
@@ -1141,6 +1310,10 @@ const _ProjectController = {
         canUseClsiCache:
           Features.hasFeature('saas') &&
           ownerFeatures?.compileGroup === 'priority',
+        canUseOptimizedCompiles:
+          Features.hasFeature('saas') &&
+          ownerFeatures?.compileGroup === 'priority' &&
+          splitTestAssignments['png2pdf']?.variant === 'enabled',
         // CE: saas/priority gate removed, but keep the toggle in sync with the
         // compile-time png2pdf split-test flag (settings.defaults.js), which is
         // only enabled when ENABLE_PNG2PDF_CONVERSIONS is set — otherwise the
@@ -1175,7 +1348,14 @@ const _ProjectController = {
           ),
           isMemberOfGroupSubscription: userIsMemberOfGroupSubscription,
           hasInstitutionLicence: userHasInstitutionLicence,
-          activeProfessionalGroupSubscriptions,
+          activeProfessionalGroupSubscriptions:
+            activeProfessionalGroupSubscriptions?.map(
+              ({ _id, teamName, sharingPermissions }) => ({
+                _id,
+                teamName,
+                sharingPermissions,
+              })
+            ),
         },
         initialLoadingScreenTheme,
         userSettings,
@@ -1188,6 +1368,8 @@ const _ProjectController = {
           isTokenMember,
           isInvitedMember
         ),
+        isLinkSharingDowngraded,
+        sharingPolicy,
         capabilities,
         roMirrorOnClientNoLocalStorage:
           Settings.adminOnlyLogin || project.name.startsWith('Debug: '),
@@ -1209,7 +1391,6 @@ const _ProjectController = {
         debugPdfDetach,
         showSymbolPalette,
         symbolPaletteAvailable: Features.hasFeature('symbol-palette'),
-        latexEditorAvailable: Features.hasFeature('latex-editor'),
         userRestrictions: Array.from(req.userRestrictions || []),
         showAiFeatures,
         showAiFeaturesDisabled,
@@ -1226,42 +1407,18 @@ const _ProjectController = {
         hasTrackChangesFeature: Features.hasFeature('track-changes'),
         otMigrationStage: project.overleaf?.history?.otMigrationStage ?? 0,
         projectTags,
+        workspaces,
         isSaas: Features.hasFeature('saas'),
-        shouldLoadHotjar,
         customerIoEnabled: true,
         compileSettings: {
           compileTimeout: ownerFeatures?.compileTimeout,
         },
-        standardPlanPricing,
-        recommendedCurrency,
-        ownerHasSharingUpdates,
+        checkpointingImageNames,
       })
       timer.done()
     } catch (err) {
       OError.tag(err, 'error getting details for project page')
       return next(err)
-    }
-  },
-
-  async _getPlanPricing(req, res, plan = 'collaborator') {
-    const { currency } = await SubscriptionController.getRecommendedCurrency(
-      req,
-      res
-    )
-
-    const pricingForCurrency = Settings.localizedPlanPricing[currency]
-    if (!pricingForCurrency) {
-      return null
-    }
-
-    const planPricing = pricingForCurrency[plan]
-    if (!planPricing) {
-      return null
-    }
-
-    return {
-      monthly: planPricing.monthly,
-      annual: planPricing.annual,
     }
   },
 
@@ -1308,7 +1465,7 @@ const _ProjectController = {
             path: 'load-editor',
             status: 'success',
           })
-        } catch (_err) {
+        } catch (err) {
           // keep a record to prevent unneceary retries and leave
           // the original features unmodified if the refresh failed
           req.session.feature_refresh_failed = {
@@ -1459,51 +1616,6 @@ const _ProjectController = {
     }
     return portalTemplates
   },
-
-  async _setWritefullTrialState(
-    user,
-    userValues,
-    userId,
-    aiFeaturesAllowed,
-    userIsMemberOfGroupSubscription
-  ) {
-    if (!aiFeaturesAllowed) {
-      return
-    }
-
-    const affiliations = userValues.affiliations
-    const affiliateLookupFailed = affiliations === false
-
-    // if affiliations is specifically false instead of empty, we know the affiliate lookup failed, and should defer to blocking auto-loading
-    const inEnterpriseCommons =
-      affiliateLookupFailed ||
-      affiliations.some(
-        affiliation => affiliation.institution?.enterpriseCommons
-      )
-
-    const shouldPushWritefull =
-      user.writefull?.initialized === false && !userIsMemberOfGroupSubscription
-
-    // we dont have legal approval to push enterprise commons into WF auto-account-create, but we are able to auto-load it into the toolbar
-    const shouldAutoCreateAccount = shouldPushWritefull && !inEnterpriseCommons
-    const shouldAutoLoad = shouldPushWritefull && inEnterpriseCommons
-
-    if (shouldAutoCreateAccount) {
-      await UserUpdater.promises.updateUser(userId, {
-        $set: {
-          writefull: { autoCreatedAccount: true, initialized: true },
-        },
-      })
-      user.writefull.autoCreatedAccount = true
-    } else if (shouldAutoLoad) {
-      await UserUpdater.promises.updateUser(userId, {
-        $set: {
-          writefull: { autoCreatedAccount: false, initialized: true },
-        },
-      })
-      user.writefull.autoCreatedAccount = false
-    }
-  },
 }
 
 const defaultSettingsForAnonymousUser = userId => ({
@@ -1527,9 +1639,6 @@ const defaultSettingsForAnonymousUser = userId => ({
   },
   alphaProgram: false,
   betaProgram: false,
-  writefull: {
-    initialized: true,
-  },
   aiFeatures: {
     enabled: false,
   },
@@ -1618,8 +1727,6 @@ const ProjectController = {
   _injectProjectUsers: _ProjectController._injectProjectUsers,
   _isInPercentageRollout: _ProjectController._isInPercentageRollout,
   _refreshFeatures: _ProjectController._refreshFeatures,
-  _getPlanPricing: _ProjectController._getPlanPricing,
-  _setWritefullTrialState: _ProjectController._setWritefullTrialState,
 }
 
 export default ProjectController

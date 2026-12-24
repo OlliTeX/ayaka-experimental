@@ -3,7 +3,7 @@ import mongodb from 'mongodb-legacy'
 import Features from '../../infrastructure/Features.mjs'
 import CollaboratorsGetter from '../Collaborators/CollaboratorsGetter.mjs'
 import CollaboratorsHandler from '../Collaborators/CollaboratorsHandler.mjs'
-import CollaboratorsInviteGetter from '../Collaborators/CollaboratorsInviteGetter.mjs'
+import SharingLinkGetter from '../Collaborators/SharingLinkGetter.mjs'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
 import { User } from '../../models/User.mjs'
 import PrivilegeLevels from './PrivilegeLevels.mjs'
@@ -13,6 +13,7 @@ import Errors from '../Errors/Errors.js'
 import AdminAuthorizationHelper from '../Helpers/AdminAuthorizationHelper.mjs'
 import Settings from '@overleaf/settings'
 import ChatApiHandler from '../Chat/ChatApiHandler.mjs'
+import Modules from '../../infrastructure/Modules.mjs'
 
 const { hasAdminAccess, getAdminCapabilities } = AdminAuthorizationHelper
 const { ObjectId } = mongodb
@@ -172,7 +173,13 @@ async function getPrivilegeLevelForProjectWithUser(
   const privilegeLevel = projectAccess.privilegeLevelForUser(userId)
   if (privilegeLevel && privilegeLevel !== PrivilegeLevels.NONE) {
     // The user has direct access
-    return privilegeLevel
+    return _withoutReviewOnHistoryOt(privilegeLevel, projectAccess)
+  }
+
+  const linkPrivilegeLevel =
+    await projectAccess.linkPrivilegeLevelForUser(userId)
+  if (linkPrivilegeLevel !== PrivilegeLevels.NONE) {
+    return _withoutReviewOnHistoryOt(linkPrivilegeLevel, projectAccess)
   }
 
   if (!opts.ignorePublicAccess) {
@@ -192,6 +199,19 @@ async function getPrivilegeLevelForProjectWithUser(
   }
 
   return PrivilegeLevels.NONE
+}
+
+// TODO(history-ot reviewers): remove once reviewing works on projects whose
+// file tree is in history. Until then a reviewer there may change nothing, as
+// a viewer.
+function _withoutReviewOnHistoryOt(privilegeLevel, projectAccess) {
+  if (
+    privilegeLevel === PrivilegeLevels.REVIEW &&
+    projectAccess.fileTreeIsInHistory()
+  ) {
+    return PrivilegeLevels.READ_ONLY
+  }
+  return privilegeLevel
 }
 
 // User is Anonymous, Try Token-based access
@@ -241,13 +261,27 @@ async function _getPrivilegeLevelForProjectWithoutUserWithPublicAccessLevel(
   return PrivilegeLevels.NONE
 }
 
+// Only a public viewer link, or a public editor link when the
+// `allowAnonymousReadAndWriteSharing` setting is on, admits anonymous users;
+// everything else needs an account to join through.
 async function getAnonymousSharingLinkPrivilegeLevel(projectId, token) {
-  const invite =
-    await CollaboratorsInviteGetter.promises.getUsableAnonymousSharingLinkInvite(
-      projectId,
-      token
-    )
-  return invite ? PrivilegeLevels.READ_ONLY : PrivilegeLevels.NONE
+  const sharingLink = await SharingLinkGetter.promises.getSharingLinkByToken(
+    projectId,
+    token
+  )
+  if (!sharingLink || sharingLink.subscriptionId) {
+    return PrivilegeLevels.NONE
+  }
+  if (sharingLink.privileges === PrivilegeLevels.READ_ONLY) {
+    return PrivilegeLevels.READ_ONLY
+  }
+  if (
+    sharingLink.privileges === PrivilegeLevels.READ_AND_WRITE &&
+    TokenAccessHandler.ANONYMOUS_READ_AND_WRITE_ENABLED
+  ) {
+    return PrivilegeLevels.READ_AND_WRITE
+  }
+  return PrivilegeLevels.NONE
 }
 
 async function getPrivilegeLevelForProjectWithToken(projectId, token) {
@@ -333,6 +367,9 @@ async function canUserWriteProjectSettings(userId, projectId, token) {
 }
 
 async function canUserRenameProject(userId, projectId, token) {
+  if (!userId) {
+    return false
+  }
   const privilegeLevel = await getPrivilegeLevelForProject(
     userId,
     projectId,
@@ -343,6 +380,36 @@ async function canUserRenameProject(userId, projectId, token) {
     privilegeLevel === PrivilegeLevels.OWNER ||
     (await hasAdminProjectCapability(userId, 'modify-project-setting'))
   )
+}
+
+/**
+ * Deleting a project is the owner's to do, or, in a shared workspace, the
+ * group's administrators': the project belongs to the group, and someone has
+ * to be able to clear it away when its owner has moved on.
+ */
+async function canUserDeleteProject(userId, projectId, token) {
+  if (!userId) {
+    return false
+  }
+  if (await canUserAdminProject(userId, projectId, token)) {
+    return true
+  }
+  const projectAccess =
+    await CollaboratorsGetter.promises.getProjectAccess(projectId)
+  return await _isAdminOfProjectWorkspace(userId, projectAccess)
+}
+
+async function _isAdminOfProjectWorkspace(userId, projectAccess) {
+  const workspaceRef = projectAccess.getWorkspaceRef()
+  if (!workspaceRef) {
+    return false
+  }
+  const [isWorkspaceAdmin] = await Modules.promises.hooks.fire(
+    'isWorkspaceAdmin',
+    userId,
+    workspaceRef
+  )
+  return Boolean(isWorkspaceAdmin)
 }
 
 async function canUserAdminProject(userId, projectId, token) {
@@ -356,6 +423,18 @@ async function canUserAdminProject(userId, projectId, token) {
     privilegeLevel === PrivilegeLevels.OWNER ||
     (await hasAdminProjectCapability(userId, 'modify-project-setting'))
   )
+}
+
+async function canUserManageProjectAccess(userId, projectId, token) {
+  if (!userId) {
+    return false
+  }
+  if (await canUserAdminProject(userId, projectId, token)) {
+    return true
+  }
+  const projectAccess =
+    await CollaboratorsGetter.promises.getProjectAccess(projectId)
+  return projectAccess.canManageAccess(userId)
 }
 
 async function isUserSiteAdmin(userId) {
@@ -425,6 +504,8 @@ export default {
   canUserWriteProjectSettings: callbackify(canUserWriteProjectSettings),
   canUserRenameProject: callbackify(canUserRenameProject),
   canUserAdminProject: callbackify(canUserAdminProject),
+  canUserManageProjectAccess: callbackify(canUserManageProjectAccess),
+  canUserDeleteProject: callbackify(canUserDeleteProject),
   getPrivilegeLevelForProject: callbackify(getPrivilegeLevelForProject),
   isRestrictedUser,
   isRestrictedUserForProject: callbackify(isRestrictedUserForProject),
@@ -437,6 +518,8 @@ export default {
     canUserWriteProjectSettings,
     canUserRenameProject,
     canUserAdminProject,
+    canUserManageProjectAccess,
+    canUserDeleteProject,
     getPrivilegeLevelForProject,
     getPrivilegeLevelForProjectWithProjectAccess,
     isRestrictedUserForProject,

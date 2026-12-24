@@ -4,6 +4,7 @@ import logger from '@overleaf/logger'
 import ProjectEntityHandler from '../Project/ProjectEntityHandler.mjs'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
 import HistoryManager from '../History/HistoryManager.mjs'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
 import Metrics from '@overleaf/metrics'
 import DocstoreManager from '../Docstore/DocstoreManager.mjs'
 import ChatApiHandler from '../Chat/ChatApiHandler.mjs'
@@ -88,7 +89,11 @@ export default ProjectZipStreamManager = {
     const jobs = projectIds.map(projectId => cb => {
       ProjectGetter.getProject(
         projectId,
-        { name: true, 'overleaf.history.id': true },
+        {
+          name: true,
+          'overleaf.history.id': true,
+          'overleaf.history.otMigrationStage': true,
+        },
         (error, project) => {
           if (error) {
             return cb(error)
@@ -106,7 +111,10 @@ export default ProjectZipStreamManager = {
           )
           ProjectZipStreamManager.createZipStreamForProject(
             projectId,
-            zipFromHistory,
+            // Asked per project rather than once for the batch: a project whose
+            // file tree lives in history has no mongo entities to build a zip out
+            // of, and a batch can hold projects on either side of that line.
+            zipFromHistory || fileTreeIsInHistory(project),
             project.overleaf.history.id,
             (error, stream) => {
               if (error) {

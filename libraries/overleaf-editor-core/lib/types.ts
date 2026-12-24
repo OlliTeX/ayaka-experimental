@@ -1,8 +1,8 @@
-import type Blob from './blob'
-import type TrackingProps from './file_data/tracking_props'
-import type ClearTrackingProps from './file_data/clear_tracking_props'
+import type Blob from './blob.ts'
+import type TrackingProps from './file_data/tracking_props.ts'
+import type ClearTrackingProps from './file_data/clear_tracking_props.ts'
 import type { z } from '@overleaf/validation-tools'
-import type * as schemas from './schemas'
+import type * as schemas from './schemas.ts'
 
 export type BlobStore = {
   getBlob(hash: string): Promise<Blob | null>
@@ -37,6 +37,12 @@ export type RawRange = z.infer<typeof schemas.rawRange>
 
 export type CommentRawData = z.infer<typeof schemas.rawComment>
 
+export type RawCommentResolution = z.infer<typeof schemas.rawCommentResolution>
+
+export type RawCommentResolvedState = z.infer<
+  typeof schemas.rawCommentResolvedState
+>
+
 export type TrackedChangeRawData = z.infer<typeof schemas.rawTrackedChange>
 
 export type TrackingPropsRawData = z.infer<typeof schemas.rawTrackingProps>
@@ -65,6 +71,8 @@ export type RawChange = z.infer<typeof schemas.rawChange>
 
 export type RawOperation = z.infer<typeof schemas.rawOperation>
 
+export type RawAddFileOperation = z.infer<typeof schemas.rawAddFileOperation>
+
 export type RawSnapshot = z.infer<typeof schemas.rawSnapshot>
 
 export type RawHistory = {
@@ -76,6 +84,32 @@ export type RawChunk = {
   history: RawHistory
   startVersion: number
 }
+
+/**
+ * A file as the chunk routes serve it, with its blob resolved.
+ * {@see schemas.rawLoadedFile} for the shapes it is not, and why.
+ */
+export type RawLoadedFile = z.infer<typeof schemas.rawLoadedFile>
+
+export type RawLoadedSnapshot = z.infer<typeof schemas.rawLoadedSnapshot>
+
+export type RawLoadedOperation = z.infer<typeof schemas.rawLoadedOperation>
+
+export type RawLoadedChange = z.infer<typeof schemas.rawLoadedChange>
+
+export type RawLoadedHistory = z.infer<typeof schemas.rawLoadedHistory>
+
+export type RawLoadedChunk = z.infer<typeof schemas.rawLoadedChunk>
+
+/**
+ * A file as a writer submits it: by hash alone.
+ * {@see schemas.rawHashedFile} for why the lengths are not the sender's to give.
+ */
+export type RawHashedFile = z.infer<typeof schemas.rawHashedFile>
+
+export type RawHashedOperation = z.infer<typeof schemas.rawHashedOperation>
+
+export type RawHashedChange = z.infer<typeof schemas.rawHashedChange>
 
 export type RawFileMap = z.infer<typeof schemas.rawFileMap>
 
@@ -127,6 +161,22 @@ export type RawEditOperation = z.infer<typeof schemas.rawEditOperation>
 export type LinkedFileData = z.infer<typeof schemas.rawLinkedFileData>
 
 export type FileMetadata = z.infer<typeof schemas.rawFileMetadata>
+
+/**
+ * What choosing the doc a project opens on needs to know about one of its docs. See
+ * lib/root_doc.js.
+ */
+export type RootDocCandidate = {
+  pathname: string
+  length: number
+  declaresDocumentClass: boolean
+}
+
+export type SourceHash = {
+  pathname: string
+  sourceHash: string
+  hash: string
+}
 
 export type RawLabel = {
   text: string

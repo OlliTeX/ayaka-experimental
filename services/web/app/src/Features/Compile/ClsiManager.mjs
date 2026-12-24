@@ -2,6 +2,7 @@ import Path from 'node:path'
 import { callbackify } from 'node:util'
 import { callbackifyMultiResult } from '@overleaf/promise-utils'
 import {
+  fetchJson,
   fetchStream,
   fetchString,
   fetchStringWithResponse,
@@ -13,7 +14,9 @@ import ProjectEntityHandler from '../Project/ProjectEntityHandler.mjs'
 import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
 import { Cookie } from 'tough-cookie'
-import ClsiCookieManagerFactory from './ClsiCookieManager.mjs'
+import ClsiCookieManagerFactory, {
+  getClsiServerIdFromResponse,
+} from './ClsiCookieManager.mjs'
 import ClsiStateManager from './ClsiStateManager.mjs'
 import _ from 'lodash'
 import ClsiFormatChecker from './ClsiFormatChecker.mjs'
@@ -25,7 +28,7 @@ import HistoryManager from '../History/HistoryManager.mjs'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
 import RedisWrapper from '../../infrastructure/RedisWrapper.mjs'
-import { getOutputFileURL } from './ClsiURLHelpers.mjs'
+import { generateBuildId, getOutputFileURL } from './ClsiURLHelpers.mjs'
 import resolveCompileImageName from '../../util/compileImageName.mjs'
 
 // use the redis db with eviction policy enabled
@@ -40,10 +43,12 @@ const NewBackendCloudClsiCookieManager = ClsiCookieManagerFactory(
 
 const VALID_COMPILERS = Settings.safeCompilers
 const OUTPUT_FILE_TIMEOUT_MS = 60000
-const CLSI_COOKIES_ENABLED = (Settings.clsiCookie?.key ?? '') !== ''
 
 // The timeout in services/clsi/app.js is 10 minutes, so we'll be on the safe side with 12 minutes
 const COMPILE_REQUEST_TIMEOUT_MS = 12 * 60 * 1000
+
+// how long each wait on clsi lasts as web waits for a build for its caller
+const BUILD_WAIT_TIMEOUT_MS = 30_000
 
 // Number of times to attempt each project-history operation (flush, chunk
 // fetch) when compiling from history before giving up.
@@ -158,29 +163,37 @@ function collectMetricsOnBlgFiles(outputFiles) {
 
 async function sendRequest(project, projectId, userId, options) {
   let result = await sendRequestOnce(project, projectId, userId, options)
-  if (result.status === 'missing-updates') {
-    // try again with updated baseline
-    result = await sendRequestOnce(project, projectId, userId, {
-      ...options,
-      baseHistoryVersion: result.baseHistoryVersion,
-    })
-  } else if (result.status === 'conflict') {
+  if (result.status === 'conflict') {
     // Try again, with a full compile
     result = await sendRequestOnce(null, projectId, userId, {
       ...options,
       syncType: 'full',
     })
-  } else if (result.status === 'unavailable') {
+  } else if (result.status === 'unavailable' && !result.alreadyRetried) {
     result = await sendRequestOnce(null, projectId, userId, {
       ...options,
       syncType: 'full',
       forceNewClsiServer: true,
     })
   }
+  if (result.status === 'missing-updates') {
+    // try again with updated baseline, also on the clsi of a retry, as a
+    // build of its own: the failed build saved its answer for its joiners
+    result = await sendRequestOnce(project, projectId, userId, {
+      ...options,
+      buildId: generateBuildId(),
+      baseHistoryVersion: result.baseHistoryVersion,
+    })
+  }
   return result
 }
 
 async function sendRequestOnce(project, projectId, userId, options) {
+  // clsi joins only an async compile to a running build: send every compile
+  // from history as async, and wait for the build of a caller that did not
+  // ask for async
+  const waitsForBuild = options.compileFromHistory && !options.async
+  if (waitsForBuild) options = { ...options, async: true }
   let req
   try {
     req = await _buildRequest(project, projectId, userId, options)
@@ -197,7 +210,39 @@ async function sendRequestOnce(project, projectId, userId, options) {
       })
     }
   }
-  return await _sendBuiltRequest(projectId, userId, req, options)
+  let result = await _sendBuiltRequest(projectId, userId, req, options)
+  if (!waitsForBuild) return result
+  // as for the sync compile request
+  const signal = AbortSignal.timeout(COMPILE_REQUEST_TIMEOUT_MS)
+  while (result.status === 'pending') {
+    let answer
+    try {
+      answer = await waitForCompile(
+        projectId,
+        userId,
+        result.buildId,
+        result.clsiServerId,
+        options,
+        BUILD_WAIT_TIMEOUT_MS,
+        result.stateVersion,
+        signal
+      )
+    } catch (err) {
+      if (
+        err instanceof RequestFailedError &&
+        [502, 503].includes(err.response.status)
+      ) {
+        answer = { status: 'unavailable' }
+      } else {
+        throw err
+      }
+    }
+    result = { ...result, ...answer }
+  }
+  // the build failed to save its answer, or the clsi is gone and another VM
+  // answered the wait
+  if (result.status === 'expired') result.status = 'unavailable'
+  return result
 }
 
 // for public API requests where there is no project id
@@ -221,7 +266,10 @@ async function stopCompile(projectId, userId, options) {
     'compile/stop',
     options.compiler
   )
-  const opts = { method: 'POST' }
+  const opts = {
+    method: 'POST',
+    signal: AbortSignal.timeout(COMPILE_REQUEST_TIMEOUT_MS),
+  }
   await _makeRequest(
     projectId,
     userId,
@@ -230,6 +278,44 @@ async function stopCompile(projectId, userId, options) {
     url,
     opts
   )
+}
+
+async function waitForCompile(
+  projectId,
+  userId,
+  buildId,
+  clsiServerId,
+  limits,
+  timeoutMs,
+  stateVersion,
+  signal
+) {
+  const { compileBackendClass, compileGroup } = limits
+  const url = _getCompilerUrl(
+    compileBackendClass,
+    compileGroup,
+    projectId,
+    userId,
+    `build/${buildId}/wait-for-compile`
+  )
+  if (clsiServerId) {
+    url.searchParams.set('clsiserverid', clsiServerId)
+  }
+  url.searchParams.set('timeoutMs', timeoutMs)
+  // clsi answers at once a caller that missed a change of the build
+  if (stateVersion != null) {
+    url.searchParams.set('stateVersion', stateVersion)
+  }
+
+  const timeout = AbortSignal.timeout(timeoutMs + 5_000)
+  const answer = await fetchJson(url, {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  })
+  const outputFiles = _parseOutputFiles(projectId, answer.outputFiles)
+  if (answer.first) {
+    collectMetricsOnBlgFiles(outputFiles)
+  }
+  return { ...answer, outputFiles }
 }
 
 /**
@@ -255,6 +341,17 @@ async function deleteAuxFiles(projectId, userId, options, clsiserverid) {
     undefined,
     options.compiler
   )
+  const clsiRequest = _makeRequestWithClsiServerId(
+    projectId,
+    userId,
+    compileGroup,
+    compileBackendClass,
+    url,
+    { method: 'DELETE' },
+    clsiserverid
+  )
+  const clearPersistence = () =>
+    clearClsiServerId(projectId, userId, compileBackendClass)
   const [
     clsiResult,
     clsiCacheResult,
@@ -262,18 +359,12 @@ async function deleteAuxFiles(projectId, userId, options, clsiserverid) {
     clsiServerIdResult,
     baseHistoryVersionResult,
   ] = await Promise.allSettled([
-    _makeRequestWithClsiServerId(
-      projectId,
-      userId,
-      compileGroup,
-      compileBackendClass,
-      url,
-      { method: 'DELETE' },
-      clsiserverid
-    ),
+    clsiRequest,
     ClsiCacheHandler.clearCache(projectId, userId),
     DocumentUpdaterHandler.promises.clearProjectState(projectId),
-    clearClsiServerId(projectId, userId, compileBackendClass),
+    // Without a clsiserverid, the request writes to the persistence. Clear it afterwards.
+    // The double compile request to the new backend runs in the background and can still write to its persistence.
+    clsiRequest.then(clearPersistence, clearPersistence),
     clearBaseHistoryVersion(projectId, userId),
   ])
   if (clsiCacheResult.status === 'rejected') {
@@ -311,7 +402,7 @@ async function _sendBuiltRequest(projectId, userId, req, options) {
     }
   }
 
-  const { response, clsiServerId } = await _postToClsi(
+  const { response, clsiServerId, alreadyRetried } = await _postToClsi(
     projectId,
     userId,
     req,
@@ -323,12 +414,15 @@ async function _sendBuiltRequest(projectId, userId, req, options) {
     projectId,
     response && response.compile && response.compile.outputFiles
   )
-  collectMetricsOnBlgFiles(outputFiles)
   const compile = response?.compile || {}
+  if (compile.status !== 'pending' && compile.first !== false) {
+    collectMetricsOnBlgFiles(outputFiles)
+  }
   if (compile.baseHistoryVersion) {
     await setBaseHistoryVersion(projectId, userId, compile.baseHistoryVersion)
   }
   return {
+    alreadyRetried,
     status: compile.status,
     outputFiles,
     clsiServerId,
@@ -339,6 +433,9 @@ async function _sendBuiltRequest(projectId, userId, req, options) {
     clsiCacheShard: compile.clsiCacheShard,
     baseHistoryVersion: compile.baseHistoryVersion,
     instanceType: compile.instanceType,
+    first: compile.first,
+    asyncContext: compile.asyncContext,
+    stateVersion: compile.stateVersion,
   }
 }
 
@@ -397,6 +494,108 @@ async function _makeRequestWithClsiServerId(
   }
 }
 
+/**
+ * @return {Promise<{body: string, response: import('node-fetch').Response, clsiServerId: string|undefined}>}
+ */
+async function requestWithCookiePersistence(
+  cookieManager,
+  projectId,
+  userId,
+  compileGroup,
+  compileBackendClass,
+  url,
+  opts
+) {
+  const clsiServerId = await cookieManager.promises.getServerId(
+    projectId,
+    userId,
+    compileGroup,
+    compileBackendClass
+  )
+  const updatePersistence = (newClsiServerId, previous) =>
+    cookieManager.promises.setServerId(
+      projectId,
+      userId,
+      compileGroup,
+      compileBackendClass,
+      newClsiServerId,
+      previous
+    )
+  try {
+    return await requestWithCookiePersistenceOnce(
+      url,
+      opts,
+      clsiServerId,
+      updatePersistence
+    )
+  } catch (err) {
+    if (err instanceof RequestFailedError && err.response.status === 421) {
+      // Retry on the server from the cookie of the 421, or let haproxy pick one when there is none. Do not build the request again.
+      // With compile from history, the new server restores the bulk of the content from clsi-cache (snapshot) and GCS (blobs), so incremental compiles survive switching servers.
+      // When it cannot restore the previous state, it answers 409 and sendRequest builds the request again.
+      const newClsiServerId = getClsiServerIdFromResponse(err.response)
+      try {
+        return await requestWithCookiePersistenceOnce(
+          url,
+          opts,
+          newClsiServerId,
+          updatePersistence
+        )
+      } catch (err) {
+        throw OError.tag(err, 'failed again on retry')
+      }
+    }
+    throw err
+  }
+}
+
+/**
+ * @return {Promise<{body: string, response: import('node-fetch').Response, clsiServerId: string|undefined}>}
+ */
+async function requestWithCookiePersistenceOnce(
+  url,
+  opts,
+  clsiServerId,
+  updatePersistence
+) {
+  opts = {
+    ...opts,
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+  }
+
+  if (clsiServerId) {
+    const cookie = new Cookie({
+      key: Settings.clsiCookie.key,
+      value: clsiServerId,
+    })
+    opts.headers.Cookie = cookie.cookieString()
+    opts.headers['X-Persisted-CLSI-Server-Id'] = clsiServerId
+  }
+  try {
+    const { body, response } = await fetchStringWithResponse(url, opts)
+    const newClsiServerId =
+      getClsiServerIdFromResponse(response) ?? clsiServerId
+    await updatePersistence(newClsiServerId, clsiServerId)
+    return { body, response, clsiServerId: newClsiServerId }
+  } catch (err) {
+    if (err instanceof RequestFailedError) {
+      const newClsiServerId =
+        getClsiServerIdFromResponse(err.response) ?? clsiServerId
+      // Do not let a redis error hide the response from clsi.
+      await updatePersistence(newClsiServerId, clsiServerId).catch(error => {
+        logger.warn(
+          { err: error, newClsiServerId },
+          'failed to update clsi persistence after error response'
+        )
+      })
+    }
+    throw err
+  }
+}
+
 async function _makeRequest(
   projectId,
   userId,
@@ -406,30 +605,22 @@ async function _makeRequest(
   opts
 ) {
   const currentBackendStartTime = new Date()
-  const clsiServerId = await ClsiCookieManager.promises.getServerId(
-    projectId,
-    userId,
-    compileGroup,
-    compileBackendClass
-  )
-  opts.headers = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-  }
 
-  if (CLSI_COOKIES_ENABLED) {
-    const cookie = new Cookie({
-      key: Settings.clsiCookie.key,
-      value: clsiServerId,
-    })
-    opts.headers.Cookie = cookie.cookieString()
-  }
+  const timer = new Metrics.Timer('compile.currentBackend', 1, {
+    async: opts.json?.compile?.options?.async ? 'true' : 'false',
+  })
 
-  const timer = new Metrics.Timer('compile.currentBackend')
-
-  let response, body
+  let response, body, clsiServerId
   try {
-    ;({ body, response } = await fetchStringWithResponse(url, opts))
+    ;({ body, response, clsiServerId } = await requestWithCookiePersistence(
+      ClsiCookieManager,
+      projectId,
+      userId,
+      compileGroup,
+      compileBackendClass,
+      url,
+      opts
+    ))
   } catch (err) {
     throw OError.tag(err, 'error making request to CLSI', {
       projectId,
@@ -447,18 +638,6 @@ async function _makeRequest(
   }
 
   timer.done()
-  let newClsiServerId
-  if (CLSI_COOKIES_ENABLED) {
-    newClsiServerId = getClsiServerIdFromResponse(response)
-    await ClsiCookieManager.promises.setServerId(
-      projectId,
-      userId,
-      compileGroup,
-      compileBackendClass,
-      newClsiServerId,
-      clsiServerId
-    )
-  }
   const currentCompileTime = new Date() - currentBackendStartTime
 
   // Start new backend request in the background
@@ -479,6 +658,7 @@ async function _makeRequest(
       const {
         body: { compile: next },
         newCompileBackendClass,
+        newClsiServerId,
       } = result
       const newBackendCompileTime = new Date() - newBackendStartTime
       const statusCodeSame = next.status === current.status
@@ -521,8 +701,8 @@ async function _makeRequest(
             status: current.status,
             compileTime: current.timings.compileE2E,
             newCompileTime: next.timings.compileE2E,
-            clsiServerId: newClsiServerId || clsiServerId,
-            newClsiServerId: result.newClsiServerId,
+            clsiServerId,
+            newClsiServerId,
             // Successful compiles are guaranteed to have an output.pdf file.
             pdfSize: current.outputFiles.find(f => f.path === 'output.pdf')
               .size,
@@ -538,7 +718,7 @@ async function _makeRequest(
 
   return {
     body: json,
-    clsiServerId: newClsiServerId || clsiServerId,
+    clsiServerId,
   }
 }
 
@@ -553,6 +733,10 @@ async function _makeNewBackendRequest(
   if (Settings.apis.clsi_new?.url == null) {
     return null
   }
+  if (opts.json?.compile?.options?.async) {
+    // both backends would answer pending: nothing to compare
+    return null
+  }
   const newCompileBackendClass = getNewCompileBackendClass(
     projectId,
     currentCompileBackendClass
@@ -564,34 +748,19 @@ async function _makeNewBackendRequest(
   )
   url.searchParams.set('compileBackendClass', newCompileBackendClass)
 
-  const clsiServerId =
-    await NewBackendCloudClsiCookieManager.promises.getServerId(
+  const timer = new Metrics.Timer('compile.newBackend')
+
+  let response, body, clsiServerId
+  try {
+    ;({ response, body, clsiServerId } = await requestWithCookiePersistence(
+      NewBackendCloudClsiCookieManager,
       projectId,
       userId,
       compileGroup,
-      newCompileBackendClass
-    )
-  opts = {
-    ...opts,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
-  }
-
-  if (CLSI_COOKIES_ENABLED) {
-    const cookie = new Cookie({
-      key: Settings.clsiCookie.key,
-      value: clsiServerId,
-    })
-    opts.headers.Cookie = cookie.cookieString()
-  }
-
-  const timer = new Metrics.Timer('compile.newBackend')
-
-  let response, body
-  try {
-    ;({ body, response } = await fetchStringWithResponse(url, opts))
+      newCompileBackendClass,
+      url,
+      opts
+    ))
   } catch (err) {
     throw OError.tag(err, 'error making request to new CLSI', {
       userId,
@@ -606,23 +775,11 @@ async function _makeNewBackendRequest(
     // Some responses are empty. Ignore JSON parsing errors
   }
   timer.done()
-  let newClsiServerId
-  if (CLSI_COOKIES_ENABLED) {
-    newClsiServerId = getClsiServerIdFromResponse(response)
-    await NewBackendCloudClsiCookieManager.promises.setServerId(
-      projectId,
-      userId,
-      compileGroup,
-      newCompileBackendClass,
-      newClsiServerId,
-      clsiServerId
-    )
-  }
   return {
     response,
     body: json,
     newCompileBackendClass,
-    newClsiServerId: newClsiServerId || clsiServerId,
+    newClsiServerId: clsiServerId,
   }
 }
 
@@ -719,6 +876,12 @@ async function _postToClsi(
           }
         } catch { /* empty */}
         return { response: { compile: { status: 'conflict' } } }
+      } else if (err.response.status === 421) {
+        // requestWithCookiePersistence retried on the new server already.
+        return {
+          alreadyRetried: true,
+          response: { compile: { status: 'unavailable' } },
+        }
       } else if (err.response.status === 423) {
         return { response: { compile: { status: 'compile-in-progress' } } }
       } else if (err.response.status === 502 || err.response.status === 503) {
@@ -1148,6 +1311,15 @@ async function _getContentFromMongo(projectId) {
   return { docs, files }
 }
 
+function _rootDocAtTopLevel(rootResourcePath) {
+  try {
+    return !rootResourcePath.includes('/')
+  } catch (err) {
+    logger.warn({ err, rootResourcePath }, 'error checking rootResourcePath')
+  }
+  return true
+}
+
 function _finaliseRequest(projectId, options, project, docs, files) {
   const resources = []
   let flags
@@ -1226,12 +1398,46 @@ function _finaliseRequest(projectId, options, project, docs, files) {
   // deployment default (TEX_LIVE_DOCKER_IMAGE) instead of letting the clsi
   // reject the compile with `invalid image`.
   const imageName = resolveCompileImageName(project.imageName)
+
+  // 6.4.1 premium compile gating + editor-position hinting (restored from
+  // upstream 6.4.1 during the BOTH-area merge; the auto-merge dropped these).
+  const enableCompileOptimizations =
+    Boolean(options.optimizedCompiles) && hasPremiumCompiles
+
+  const enableCheckpoint =
+    hasPremiumCompiles &&
+    Settings.enableCheckpointCompiles &&
+    Boolean(options.checkpointing) &&
+    _imageHasCheckpointing(project.imageName) &&
+    _rootDocAtTopLevel(rootResourcePath) // only enable checkpointing for main documents at top-level
+
+  const editorParams =
+    enableCheckpoint && Settings.enableEditorPositionForClsi
+      ? {
+          editorFile: options.topVisiblePosition?.file,
+          editorOffset: options.topVisiblePosition?.offset,
+        }
+      : {}
   return {
     compile: {
       options: {
         historyId: options.historyId?.toString(), // send as string, if set
         buildId: options.buildId,
         editorId: options.editorId,
+        // only when asked for: a clsi that predates async compiles turns
+        // the field away
+        async: options.async || undefined,
+        waitOverrideMs: options.waitOverrideMs,
+        asyncContext:
+          options.async && options.asyncContext
+            ? {
+                ...options.asyncContext,
+                limits: {
+                  ownerAnalyticsId: options.ownerAnalyticsId,
+                  timeout: options.timeout,
+                },
+              }
+            : undefined,
         compiler: project.compiler,
         timeout: options.timeout,
         // typst projects keep their own (typst) image name; TeX projects get
@@ -1242,17 +1448,6 @@ function _finaliseRequest(projectId, options, project, docs, files) {
             : resolveCompileImageName(project.imageName)
         ),
         draft: Boolean(options.draft),
-        // CE: premium-compile (alpha/priority) gate removed
-        png2pdf: Boolean(options.png2pdf),
-        // enable for premium compiles on an image that has a checkpointing build
-        enableCheckpoint:
-          Boolean(options.checkpointing) &&
-          hasPremiumCompiles &&
-          _imageHasCheckpointing(
-            project.compiler === 'typst'
-              ? _normalizeImageName(project.imageName)
-              : _normalizeImageName(imageName)
-          ),
         stopOnFirstError: Boolean(options.stopOnFirstError),
         check: options.check,
         syncType: options.syncType,
@@ -1272,6 +1467,7 @@ function _finaliseRequest(projectId, options, project, docs, files) {
         flags,
         metricsMethod: options.compileGroup,
         metricsPath: options.metricsPath,
+        ...editorParams,
       },
       baseHistoryVersion: options.baseHistoryVersion,
       rawSnapshot: options.rawSnapshot,
@@ -1417,6 +1613,7 @@ async function syncTeX(
   }
   const opts = {
     method: 'GET',
+    signal: AbortSignal.timeout(COMPILE_REQUEST_TIMEOUT_MS),
   }
   try {
     const { body } = await _makeRequestWithClsiServerId(
@@ -1435,17 +1632,6 @@ async function syncTeX(
     }
     throw err
   }
-}
-
-function getClsiServerIdFromResponse(response) {
-  const setCookieHeaders = response.headers.raw()['set-cookie'] ?? []
-  for (const header of setCookieHeaders) {
-    const cookie = Cookie.parse(header)
-    if (cookie.key === Settings.clsiCookie.key) {
-      return cookie.value
-    }
-  }
-  return null
 }
 
 export default {
@@ -1480,8 +1666,6 @@ export default {
   getOutputFileStream: callbackify(getOutputFileStream),
   wordCount: callbackify(wordCount),
   syncTeX: callbackify(syncTeX),
-  getClsiServerIdFromResponse,
-  CLSI_COOKIES_ENABLED,
   promises: {
     sendRequest,
     sendExternalRequest,
@@ -1491,5 +1675,6 @@ export default {
     wordCount,
     syncTeX,
     buildDocumentConversionRequest,
+    waitForCompile,
   },
 }

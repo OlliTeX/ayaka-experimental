@@ -14,6 +14,7 @@ import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
 import { isProfessionalGroupPlan } from './PlansHelper.mjs'
 import {
   MissingBillingInfoError,
+  NoDefaultPaymentMethodError,
   ManuallyCollectedError,
   InactiveError,
   SubtotalLimitExceededError,
@@ -21,10 +22,26 @@ import {
   HasNoAdditionalLicenseWhenManuallyCollectedError,
   PaymentActionRequiredError,
   MultiplePendingChangesError,
+  AddressPendingChangeError,
+  PaymentMethodPendingChangeError,
+  NotGroupSubscriptionError,
 } from './Errors.mjs'
+import { SubscriptionNotFoundError } from '../Errors/Errors.js'
 
 const MAX_NUMBER_OF_USERS = 20
 const MAX_NUMBER_OF_PO_NUMBER_CHARACTERS = 50
+
+const ADDRESS_PENDING_CHANGE_RESPONSE = {
+  code: 'address_pending',
+  message:
+    'Please add a valid billing address to your account before changing your plan.',
+}
+
+const PAYMENT_METHOD_PENDING_CHANGE_RESPONSE = {
+  code: 'payment_method_pending',
+  message:
+    'Please add a payment method to your account before changing your plan.',
+}
 
 /**
  * @import { Subscription } from "../../../../types/subscription/dashboard/subscription.js"
@@ -208,7 +225,10 @@ async function addSeatsToGroupSubscription(req, res) {
       redirectedPaymentErrorCode: query.errorCode,
     })
   } catch (error) {
-    if (error instanceof MissingBillingInfoError) {
+    if (
+      error instanceof MissingBillingInfoError ||
+      error instanceof NoDefaultPaymentMethodError
+    ) {
       return res.redirect(
         '/user/subscription/group/missing-billing-information'
       )
@@ -222,7 +242,9 @@ async function addSeatsToGroupSubscription(req, res) {
 
     if (
       error instanceof InactiveError ||
-      error instanceof HasPastDueInvoiceError
+      error instanceof HasPastDueInvoiceError ||
+      error instanceof SubscriptionNotFoundError ||
+      error instanceof NotGroupSubscriptionError
     ) {
       return res.redirect('/user/subscription')
     }
@@ -274,8 +296,10 @@ async function previewAddSeatsSubscriptionChange(req, res) {
   } catch (error) {
     if (
       error instanceof MissingBillingInfoError ||
+      error instanceof NoDefaultPaymentMethodError ||
       error instanceof InactiveError ||
       error instanceof HasPastDueInvoiceError ||
+      error instanceof NotGroupSubscriptionError ||
       error instanceof HasNoAdditionalLicenseWhenManuallyCollectedError
     ) {
       return res.status(422).end()
@@ -286,6 +310,10 @@ async function previewAddSeatsSubscriptionChange(req, res) {
         code: 'subtotal_limit_exceeded',
         adding: body.adding,
       })
+    }
+
+    if (error instanceof SubscriptionNotFoundError) {
+      return res.status(404).end()
     }
 
     logger.err(
@@ -323,12 +351,22 @@ async function createAddSeatsSubscriptionChange(req, res) {
   } catch (error) {
     if (
       error instanceof MissingBillingInfoError ||
+      error instanceof NoDefaultPaymentMethodError ||
       error instanceof MultiplePendingChangesError ||
       error instanceof InactiveError ||
       error instanceof HasPastDueInvoiceError ||
+      error instanceof NotGroupSubscriptionError ||
       error instanceof HasNoAdditionalLicenseWhenManuallyCollectedError
     ) {
       return res.status(422).end()
+    }
+
+    if (error instanceof AddressPendingChangeError) {
+      return res.status(422).json(ADDRESS_PENDING_CHANGE_RESPONSE)
+    }
+
+    if (error instanceof PaymentMethodPendingChangeError) {
+      return res.status(422).json(PAYMENT_METHOD_PENDING_CHANGE_RESPONSE)
     }
 
     if (error instanceof SubtotalLimitExceededError) {
@@ -344,6 +382,10 @@ async function createAddSeatsSubscriptionChange(req, res) {
         clientSecret: error.info.clientSecret,
         publicKey: error.info.publicKey,
       })
+    }
+
+    if (error instanceof SubscriptionNotFoundError) {
+      return res.status(404).end()
     }
 
     logger.err(
@@ -379,10 +421,22 @@ async function submitForm(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
   const userEmail = await UserGetter.promises.getUserEmail(userId)
 
-  const { paymentProviderSubscription, subscription } =
-    await SubscriptionGroupHandler.promises.getUsersGroupSubscriptionDetails(
-      userId
-    )
+  let details
+  try {
+    details =
+      await SubscriptionGroupHandler.promises.getUsersGroupSubscriptionDetails(
+        userId
+      )
+  } catch (error) {
+    if (error instanceof SubscriptionNotFoundError) {
+      return res.sendStatus(404)
+    }
+    if (error instanceof NotGroupSubscriptionError) {
+      return res.sendStatus(422)
+    }
+    throw error
+  }
+  const { paymentProviderSubscription, subscription } = details
 
   if (paymentProviderSubscription.isCollectionMethodManual) {
     await SubscriptionGroupHandler.promises.updateSubscriptionPaymentTerms(
@@ -450,7 +504,10 @@ async function subscriptionUpgradePage(req, res) {
       redirectedPaymentErrorCode: query.errorCode,
     })
   } catch (error) {
-    if (error instanceof MissingBillingInfoError) {
+    if (
+      error instanceof MissingBillingInfoError ||
+      error instanceof NoDefaultPaymentMethodError
+    ) {
       return res.redirect(
         '/user/subscription/group/missing-billing-information'
       )
@@ -495,6 +552,20 @@ async function upgradeSubscription(req, res) {
         message:
           'Cannot upgrade subscription while there are multiple pending subscription changes. Please contact support.',
       })
+    }
+    if (error instanceof AddressPendingChangeError) {
+      return res.status(422).json(ADDRESS_PENDING_CHANGE_RESPONSE)
+    }
+    if (error instanceof PaymentMethodPendingChangeError) {
+      return res.status(422).json(PAYMENT_METHOD_PENDING_CHANGE_RESPONSE)
+    }
+    // Duck-typed rather than an instanceof, because the error comes from the
+    // SaaS-only subscriptions module, which core cannot import
+    if (
+      error instanceof Error &&
+      error.constructor.name === 'PaymentServiceResourceNotFoundError'
+    ) {
+      return res.sendStatus(404)
     }
     logger.err({ error }, 'error trying to upgrade subscription')
     return res.sendStatus(500)

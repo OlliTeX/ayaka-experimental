@@ -30,6 +30,10 @@ export type MongoProject = {
   archived: ObjectId[]
   trashed: ObjectId[]
   owner_ref: string
+  workspace_ref?: string | null
+  workspaceMember_refs?: string[]
+  workspaceTrashed?: Date | null
+  workspacePrivilegeLevel?: string
   tokens: {
     readOnly: string[]
     readAndWrite: string[]
@@ -51,6 +55,19 @@ export type AllUsersProjects = {
   tokenReadAndWrite: MongoProject[]
   tokenReadOnly: MongoProject[]
   review: MongoProject[]
+  linkSharing: MongoProject[]
+}
+
+/**
+ * The workspace projects that only the dashboard sees: those the user has
+ * opened, by the level their workspace grants, and, apart from them, every
+ * project trashed for its whole workspace.
+ */
+export type WorkspaceProjects = {
+  workspaceReadOnly: MongoProject[]
+  workspaceReview: MongoProject[]
+  workspaceReadAndWrite: MongoProject[]
+  workspaceTrashed?: MongoProject[]
 }
 
 export type FormattedProject = {
@@ -65,6 +82,8 @@ export type FormattedProject = {
   trashed: boolean
   accessLevel: ProjectAccessLevel
   source: Source
+  workspaceId?: string | null
+  joined: boolean
 }
 
 export type ProjectDoc = {
@@ -81,4 +100,29 @@ export type ProjectFile = {
   hash: string
   rev: number
   folder: Folder
+}
+
+export type ProjectStructureDocChange = {
+  doc: { _id: ObjectId | string }
+  path: string
+  docLines?: string
+  ranges?: object
+}
+
+export type ProjectStructureFileChange = {
+  file: { _id: ObjectId | string; hash?: string }
+  path: string
+}
+
+/**
+ * A change to a project's file tree, as the entities it touched before and
+ * after it. An entity present in both under different paths was renamed or
+ * moved; one present in only one of them was added or deleted.
+ */
+export type ProjectStructureChanges = {
+  oldDocs?: ProjectStructureDocChange[]
+  newDocs?: ProjectStructureDocChange[]
+  oldFiles?: ProjectStructureFileChange[]
+  newFiles?: ProjectStructureFileChange[]
+  newProject?: { version?: number }
 }

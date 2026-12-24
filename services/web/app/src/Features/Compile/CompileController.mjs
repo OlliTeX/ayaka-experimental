@@ -49,9 +49,6 @@ function getOutputFilesArchiveSpecification(projectId, userId, buildId) {
 // handlers that call this (compile, ClsiCacheController.getLatestBuildFromCache)
 // separately validate their own full query/params/body with their own schema.
 const splitTestOptionsQuerySchema = z.object({
-  body: z.object({
-    png2pdf: z.boolean().optional(),
-  }),
   query: z.object({
     // presence-based flag: the frontend only ever sets this to "true" or
     // omits it (see compiler.ts buildCompileParams), so a bare optional
@@ -61,7 +58,7 @@ const splitTestOptionsQuerySchema = z.object({
 })
 
 async function _getSplitTestOptions(req, res) {
-  const { body, query } = parseReq(req, splitTestOptionsQuerySchema, {
+  const { query } = parseReq(req, splitTestOptionsQuerySchema, {
     logOnly: true,
   })
   const compileFromHistory = await SplitTestHandler.promises.featureFlagEnabled(
@@ -81,36 +78,27 @@ async function _getSplitTestOptions(req, res) {
         { enablePdfCaching: false }
       : { enablePdfCaching, pdfCachingMinChunkSize }
 
-  const enablePng2Pdf = await SplitTestHandler.promises.featureFlagEnabled(
-    req,
-    res,
-    'png2pdf',
-    { includeReferer: true }
-  )
+  // gates the optimizedCompiles setting, which today only turns on png2pdf
+  const enableOptimizedCompiles =
+    await SplitTestHandler.promises.featureFlagEnabled(req, res, 'png2pdf', {
+      includeReferer: true,
+    })
 
-  const png2PdfOptions =
-    !enablePng2Pdf || !body.png2pdf
-      ? { enablePng2Pdf: false }
-      : { enablePng2Pdf }
-
-  const checkpointingEnabled =
+  // visible region compiles restart from checkpoints
+  const enableCheckpointCompiles =
     await SplitTestHandler.promises.featureFlagEnabled(
       req,
       res,
-      'compile-with-checkpoint',
+      'compile-visible-region',
       { includeReferer: true }
     )
-
-  const checkpointCompilesOptions = {
-    enableCheckpointCompiles: checkpointingEnabled,
-  }
 
   return {
     compileFromHistory,
     pdfDownloadDomain,
     ...pdfCachingOptions,
-    ...png2PdfOptions,
-    ...checkpointCompilesOptions,
+    enableOptimizedCompiles,
+    enableCheckpointCompiles,
   }
 }
 
@@ -161,6 +149,22 @@ const compileSchema = z.object({
     auto_compile: z.string().optional(),
     file_line_errors: z.string().optional(),
     enable_pdf_caching: z.string().optional(),
+    compile_mode_setting: z
+      .enum(['page', 'document', 'unavailable'])
+      .optional(),
+    compile_trigger: z
+      .enum([
+        'button',
+        'shortcut',
+        'whole-document-button',
+        'auto-compile',
+        'scroll',
+        'reference-update',
+        'clear-cache-recompile',
+        'initial',
+        'download',
+      ])
+      .optional(),
   }),
   body: z.strictObject({
     stopOnFirstError: z.boolean().optional(),
@@ -169,11 +173,40 @@ const compileSchema = z.object({
     rootDoc_id: zz.objectId().nullish(),
     compiler: z.string().optional(),
     draft: z.boolean().optional(),
+    optimizedCompiles: z.boolean().optional(),
+    // TODO: remove once editors serving the pre-optimizedCompiles assets have
+    // drained. Editors loaded before this deploy still send the old field name,
+    // and rejecting it would 400 their compiles under enforced validation.
     png2pdf: z.boolean().optional(),
     // silently ignored (not rejected) when not one of these three, to
     // match the existing .includes() check below
     check: z.string().optional(),
     incrementalCompilesEnabled: z.boolean().optional(),
+    // the (file, offset) of the start of the topmost visible line in the
+    // editor at compile time, sent as a lower bound for seeking into the
+    // file -- see frontend/js/shared/hooks/use-editor-scroll-position.ts
+    topVisiblePosition: z
+      .strictObject({
+        file: zz.filepath(),
+        offset: z.number().int().nonnegative(),
+      })
+      .optional(),
+    // VOR compiles (need checkpointing compiles): a VOR-enabled client
+    // marks all its compiles, and asks to only produce the document up to
+    // a page
+    vor: z.boolean().optional(),
+    vorEndPage: z.number().int().positive().optional(),
+    // the first page shown in the PDF viewer, for a checkpoint just before it
+    vorViewPage: z.number().int().positive().optional(),
+    // false to compile without checkpointing, which a client in the
+    // visible region compiles experiment asks for in whole document mode
+    checkpointing: z.boolean().optional(),
+    // answer with the pending build instead of waiting for it; the editor
+    // waits for it via real-time, other callers need the finished build
+    async: z.boolean().optional(),
+    // for tests: the build waits to run for this long, as under high load;
+    // only where Settings.allowCompileWaitOverride
+    waitOverrideMs: z.number().int().min(0).max(60_000).optional(),
   }),
 })
 
@@ -410,6 +443,137 @@ const proxySyncCodeSchema = z.object({
   }),
 })
 
+function _compileAsUser(userId) {
+  return Settings.disablePerUserCompiles ? null : userId
+}
+
+function _getCompileContext(req, options) {
+  const { analyticsId, userId } = AnalyticsManager.getIdsFromSession(
+    req.session
+  )
+  return {
+    analyticsId,
+    userId,
+    isLabsUser: AnalyticsManager.getIsLabsUserFromSession(req.session),
+    isAutoCompile: options.isAutoCompile,
+    stopOnFirstError: options.stopOnFirstError,
+    isDraftMode: !!options.draft,
+    isOptimizedCompiles: !!options.optimizedCompiles,
+    ...(options.compileModeSetting && {
+      compileModeSetting: options.compileModeSetting,
+    }),
+    ...(options.compileTrigger && { compileTrigger: options.compileTrigger }),
+  }
+}
+
+function _getCompileModeActual(stats) {
+  if (stats?.['checkpoint-vor-restored-scroll'] > 0) {
+    return 'vor-scroll'
+  }
+  if (stats?.['checkpoint-vor-restored-compile'] > 0) {
+    return 'vor-compile'
+  }
+  if (stats?.['checkpoint-restored'] > 0) {
+    return 'restored'
+  }
+  return 'full'
+}
+
+function _recordCompileResult(
+  projectId,
+  context,
+  limits,
+  { status, stats, timings, clsiServerId, instanceType }
+) {
+  const { analyticsId, userId, isLabsUser } = context
+  if (
+    limits &&
+    SplitTestHandler.getPercentile(
+      analyticsId,
+      'compile-result-backend',
+      'release'
+    ) === 1
+  ) {
+    // For a compile request to be sent to clsi we need limits.
+    // If we get here without having the limits object populated, it is
+    //  a reasonable assumption to make that nothing was compiled.
+    // We need to know the limits in order to make use of the events.
+    AnalyticsManager.recordEventForSessionIds(
+      { analyticsId, userId, isLabsUser },
+      'compile-result-backend',
+      {
+        projectId,
+        ownerAnalyticsId: limits.ownerAnalyticsId,
+        status,
+        compileTime: timings?.compileE2E,
+        timeout: limits.timeout,
+        server: instanceType
+          ? instanceType === 'c4d'
+            ? 'faster'
+            : 'normal'
+          : clsiServerId?.includes('-c4d-')
+            ? 'faster'
+            : 'normal',
+        clsiServerId,
+        instanceType,
+        isAutoCompile: context.isAutoCompile,
+        isInitialCompile: stats?.isInitialCompile === 1,
+        restoredClsiCache: stats?.restoredClsiCache === 1,
+        stopOnFirstError: context.stopOnFirstError,
+        isDraftMode: context.isDraftMode,
+        isOptimizedCompiles: context.isOptimizedCompiles,
+        compileModeActual: _getCompileModeActual(stats),
+        ...(context.compiler && { compiler: context.compiler }),
+        ...(context.texliveVersion && {
+          texliveVersion: context.texliveVersion,
+        }),
+        ...(context.compileModeSetting && {
+          compileModeSetting: context.compileModeSetting,
+        }),
+        ...(context.compileTrigger && {
+          compileTrigger: context.compileTrigger,
+        }),
+      }
+    )
+  }
+
+  // Report image-inclusion timings for compiles that either used optimised
+  // PNGs or contained PNGs the optimisation would have targeted.
+  // Projects the optimisation would never have touched are excluded,
+  // so they cannot dilute the comparison.
+  const latexRuns = stats?.['latex-runs']
+  const optimisedPngCount = stats?.['include-image-optimised'] || 0
+  const optimisablePngCount = stats?.['optimisable-png-count']
+  const projectHasUnconvertedPngs = Boolean(stats?.projectHasUnconvertedPngs)
+  if (latexRuns > 0 && (optimisedPngCount > 0 || projectHasUnconvertedPngs)) {
+    // included images are counted on every run, normalise them to get the number
+    // of images in the project - this is then comparable to optimisablePngCount which
+    // is computed from the project itself and does not vary with the number of runs
+    const normalisedOptPngCount = Math.round(optimisedPngCount / latexRuns)
+    const normalisedTotalImageCount = Math.round(
+      (stats?.['include-image-all'] || 0) / latexRuns
+    )
+    AnalyticsManager.recordEventForUserInBackground(
+      userId,
+      'compile-with-optimizable-pngs',
+      {
+        projectId,
+        optimizablePngCount: optimisablePngCount || normalisedOptPngCount,
+        optimizedPngCount: normalisedOptPngCount,
+        optimizedImageInclusionTime: timings?.['include-image-optimised'] || 0,
+        totalImages: normalisedTotalImageCount,
+        totalImageInclusionTime: timings?.['include-image-all'] || 0,
+        isOptimizedCompiles: context.isOptimizedCompiles,
+        compiler: context.compiler,
+        compileTime: timings?.compileE2E,
+        isDraftMode: context.isDraftMode,
+        status,
+        latexRuns,
+      }
+    )
+  }
+}
+
 const _CompileController = {
   async compile(req, res) {
     res.setTimeout(COMPILE_TIMEOUT_MS)
@@ -427,6 +591,10 @@ const _CompileController = {
       stopOnFirstError,
       editorId: body.editorId,
       rootResourcePath: body.rootResourcePath,
+      ...(query.compile_mode_setting && {
+        compileModeSetting: query.compile_mode_setting,
+      }),
+      ...(query.compile_trigger && { compileTrigger: query.compile_trigger }),
     }
 
     if (body.rootDoc_id) {
@@ -444,13 +612,16 @@ const _CompileController = {
     if (body.incrementalCompilesEnabled) {
       options.incrementalCompilesEnabled = true
     }
+    if (body.topVisiblePosition) {
+      options.topVisiblePosition = body.topVisiblePosition
+    }
 
     let {
       enablePdfCaching,
       pdfCachingMinChunkSize,
       pdfDownloadDomain,
       compileFromHistory,
-      enablePng2Pdf,
+      enableOptimizedCompiles,
       enableCheckpointCompiles,
     } = await _getSplitTestOptions(req, res)
     // CE: saas feature gate removed so png2pdf / compile-from-history options are sent
@@ -458,16 +629,48 @@ const _CompileController = {
       options.compileFromClsiCache = true
       options.populateClsiCache = true
       options.compileFromHistory = compileFromHistory
-      if (enablePng2Pdf) {
-        options.png2pdf = enablePng2Pdf
+      if (enableOptimizedCompiles) {
+        // TODO: drop the body.png2pdf fallback once editors serving the
+        // pre-optimizedCompiles assets have drained. Without it those editors
+        // send only the old field and silently lose the optimization.
+        options.optimizedCompiles = Boolean(
+          body.optimizedCompiles ?? body.png2pdf
+        )
       }
-      if (enableCheckpointCompiles) {
+      if (
+        enableCheckpointCompiles &&
+        body.vor === true &&
+        body.checkpointing !== false
+      ) {
         options.checkpointing = true
       }
+    }
+    if (
+      body.async &&
+      // only a compile from history compiles asynchronously, see clsi
+      options.compileFromHistory
+    ) {
+      options.async = true
+      if (body.waitOverrideMs != null && Settings.allowCompileWaitOverride) {
+        options.waitOverrideMs = body.waitOverrideMs
+      }
+    }
+    if (body.vor && options.checkpointing) {
+      options.vor = true
+    }
+    if (body.vorEndPage && options.checkpointing) {
+      options.vorEndPage = body.vorEndPage
+    }
+    if (body.vorViewPage && options.checkpointing) {
+      options.vorViewPage = body.vorViewPage
     }
     options.enablePdfCaching = enablePdfCaching
     if (enablePdfCaching) {
       options.pdfCachingMinChunkSize = pdfCachingMinChunkSize
+    }
+    const context = _getCompileContext(req, options)
+    if (options.compileFromHistory) {
+      options.asyncContext = context
     }
 
     const {
@@ -482,6 +685,11 @@ const _CompileController = {
       buildId,
       clsiCacheShard,
       instanceType,
+      first,
+      asyncContext,
+      stateVersion,
+      compiler,
+      texliveVersion,
     } = await CompileManager.promises
       .compile(projectId, userId, options)
       .catch(error => {
@@ -494,81 +702,29 @@ const _CompileController = {
       pdfDownloadDomain += outputUrlPrefix
     }
 
-    if (
-      limits &&
-      SplitTestHandler.getPercentile(
-        AnalyticsManager.getIdsFromSession(req.session).analyticsId,
-        'compile-result-backend',
-        'release'
-      ) === 1
-    ) {
-      // For a compile request to be sent to clsi we need limits.
-      // If we get here without having the limits object populated, it is
-      //  a reasonable assumption to make that nothing was compiled.
-      // We need to know the limits in order to make use of the events.
-      AnalyticsManager.recordEventForSession(
-        req.session,
-        'compile-result-backend',
-        {
+    if (status !== 'pending' && first !== false) {
+      if (first) {
+        Metrics.inc('compile-async-first-answer', 1, { status })
+      }
+      const joinedBuildWithoutContext =
+        first && !asyncContext && options.buildId && buildId !== options.buildId
+      if (!joinedBuildWithoutContext) {
+        const analyticsContext = asyncContext
+          ? { compiler, texliveVersion, ...asyncContext }
+          : { ...context, compiler, texliveVersion }
+        _recordCompileResult(
           projectId,
-          ownerAnalyticsId: limits.ownerAnalyticsId,
-          status,
-          compileTime: timings?.compileE2E,
-          timeout: limits.timeout,
-          server: instanceType
-            ? instanceType === 'c4d'
-              ? 'faster'
-              : 'normal'
-            : clsiServerId?.includes('-c4d-')
-              ? 'faster'
-              : 'normal',
-          clsiServerId,
-          instanceType,
-          isAutoCompile,
-          isInitialCompile: stats?.isInitialCompile === 1,
-          restoredClsiCache: stats?.restoredClsiCache === 1,
-          stopOnFirstError,
-          isDraftMode: !!options.draft,
-          isPng2pdf: !!options.png2pdf,
-        }
-      )
-    }
-
-    // Report image-inclusion timings for compiles that either used optimised
-    // PNGs or contained PNGs the optimisation would have targeted.
-    // Projects the optimisation would never have touched are excluded,
-    // so they cannot dilute the comparison.
-    const latexRuns = stats?.['latex-runs']
-    const optimisedPngCount = stats?.['include-image-optimised'] || 0
-    const optimisablePngCount = stats?.['optimisable-png-count']
-    const projectHasUnconvertedPngs = Boolean(stats?.projectHasUnconvertedPngs)
-    if (latexRuns > 0 && (optimisedPngCount > 0 || projectHasUnconvertedPngs)) {
-      // included images are counted on every run, normalise them to get the number
-      // of images in the project - this is then comparable to optimisablePngCount which
-      // is computed from the project itself and does not vary with the number of runs
-      const normalisedOptPngCount = Math.round(optimisedPngCount / latexRuns)
-      const normalisedTotalImageCount = Math.round(
-        (stats?.['include-image-all'] || 0) / latexRuns
-      )
-      AnalyticsManager.recordEventForUserInBackground(
-        userId,
-        'compile-with-optimizable-pngs',
-        {
-          projectId,
-          optimizablePngCount: optimisablePngCount || normalisedOptPngCount,
-          optimizedPngCount: normalisedOptPngCount,
-          optimizedImageInclusionTime:
-            timings?.['include-image-optimised'] || 0,
-          totalImages: normalisedTotalImageCount,
-          totalImageInclusionTime: timings?.['include-image-all'] || 0,
-          isPng2pdf: !!options.png2pdf,
-          compiler: options.compiler,
-          compileTime: timings?.compileE2E,
-          isDraftMode: !!options.draft,
-          status,
-          latexRuns,
-        }
-      )
+          analyticsContext,
+          asyncContext?.limits ?? limits,
+          {
+            status,
+            stats,
+            timings,
+            clsiServerId,
+            instanceType,
+          }
+        )
+      }
     }
 
     const outputFilesArchive = buildId
@@ -577,9 +733,11 @@ const _CompileController = {
 
     res.json({
       status,
+      buildId,
       outputFiles,
       outputFilesArchive,
       compileGroup: limits?.compileGroup,
+      compileBackendClass: limits?.compileBackendClass,
       clsiServerId,
       clsiCacheShard,
       validationProblems,
@@ -588,6 +746,7 @@ const _CompileController = {
       outputUrlPrefix,
       pdfDownloadDomain,
       pdfCachingMinChunkSize,
+      stateVersion,
     })
   },
 
@@ -639,10 +798,7 @@ const _CompileController = {
   },
 
   _getUserIdForCompile(req) {
-    if (!Settings.disablePerUserCompiles) {
-      return SessionManager.getLoggedInUserId(req.session)
-    }
-    return null
+    return _compileAsUser(SessionManager.getLoggedInUserId(req.session))
   },
 
   async downloadPdf(req, res) {
@@ -1128,8 +1284,155 @@ function canTryClsiCacheFallback(req, res, editorId, file, action, err) {
   )
 }
 
+// How long web waits on clsi for a build before answering "pending"; the
+// editor (compiler.ts) and real-time (WebApiManager.js) give up on web a
+// little later, then ask again.
+const EDITOR_WAIT_FOR_COMPILE_TIMEOUT_MS = 30_000
+const REAL_TIME_WAIT_FOR_COMPILE_TIMEOUT_MS = 15_000
+
+const waitForCompileParamsSchema = z.strictObject({
+  Project_id: zz.objectId(),
+  buildId: zz.buildId(),
+})
+
+const waitForCompileBodyShape = {
+  compileGroup: zz.compileGroup(),
+  compileBackendClass: zz.compileBackendClass().nullish(),
+  clsiServerId: zz.clsiServerId().nullish(),
+  // the state of the build that the editor saw last
+  stateVersion: z.number().int().nonnegative().optional(),
+}
+
+const waitForCompileSchema = z.object({
+  params: waitForCompileParamsSchema,
+  body: z.strictObject(waitForCompileBodyShape),
+})
+
+const waitForCompileFromRealTimeSchema = z.object({
+  params: waitForCompileParamsSchema,
+  body: z.strictObject({
+    // real-time sends the sentinel 'anonymous-user' for link-sharing
+    // visitors with no account, as for joinProject
+    userId: zz.objectId().or(z.literal('anonymous-user')),
+    remoteIp: z.string(),
+    ...waitForCompileBodyShape,
+  }),
+})
+
+async function _waitForCompile(
+  res,
+  {
+    projectId,
+    userId,
+    buildId,
+    compileGroup,
+    compileBackendClass,
+    clsiServerId,
+    stateVersion,
+    timeoutMs,
+    path,
+  }
+) {
+  // stop waiting on clsi once the caller left
+  const ac = new AbortController()
+  res.once('close', () => ac.abort())
+  let answer
+  try {
+    answer = await ClsiManager.promises.waitForCompile(
+      projectId,
+      userId,
+      buildId,
+      clsiServerId,
+      { compileGroup, compileBackendClass },
+      timeoutMs,
+      stateVersion,
+      ac.signal
+    )
+  } catch (err) {
+    if (ac.signal.aborted) return
+    throw err
+  }
+  // a joined build that misses updates: the editor compiles again, as on an
+  // unavailable build
+  if (answer.status === 'missing-updates') answer.status = 'unavailable'
+  const {
+    status,
+    outputFiles,
+    stats,
+    timings,
+    clsiCacheShard,
+    outputUrlPrefix,
+    first,
+    asyncContext,
+    instanceType,
+  } = answer
+  Metrics.inc('compile-wait', 1, { status, path })
+
+  let pdfDownloadDomain = Settings.pdfDownloadDomain
+  if (pdfDownloadDomain && outputUrlPrefix) {
+    pdfDownloadDomain += outputUrlPrefix
+  }
+
+  res.json({
+    status,
+    outputFiles,
+    outputFilesArchive: getOutputFilesArchiveSpecification(
+      projectId,
+      userId,
+      buildId
+    ),
+    clsiCacheShard,
+    stats,
+    timings,
+    outputUrlPrefix,
+    pdfDownloadDomain,
+    stateVersion: answer.stateVersion,
+  })
+
+  if (first) {
+    Metrics.inc('compile-async-first-answer', 1, { status })
+    if (asyncContext) {
+      _recordCompileResult(projectId, asyncContext, asyncContext.limits, {
+        status,
+        stats,
+        timings,
+        clsiServerId,
+        instanceType,
+      })
+    }
+  }
+}
+
+async function waitForCompile(req, res) {
+  const { params, body } = parseReq(req, waitForCompileSchema)
+  await _waitForCompile(res, {
+    ...body,
+    projectId: params.Project_id,
+    userId: _CompileController._getUserIdForCompile(req),
+    buildId: params.buildId,
+    timeoutMs: EDITOR_WAIT_FOR_COMPILE_TIMEOUT_MS,
+    path: 'editor',
+  })
+}
+
+async function waitForCompileFromRealTime(req, res) {
+  const { params, body } = parseReq(req, waitForCompileFromRealTimeSchema)
+  await _waitForCompile(res, {
+    ...body,
+    projectId: params.Project_id,
+    userId: _compileAsUser(
+      body.userId === 'anonymous-user' ? null : body.userId
+    ),
+    buildId: params.buildId,
+    timeoutMs: REAL_TIME_WAIT_FOR_COMPILE_TIMEOUT_MS,
+    path: 'real-time',
+  })
+}
+
 const CompileController = {
   COMPILE_TIMEOUT_MS,
+  waitForCompile: expressify(waitForCompile),
+  waitForCompileFromRealTime: expressify(waitForCompileFromRealTime),
   compile: expressify(_CompileController.compile),
   stopCompile: expressify(_CompileController.stopCompile),
   compileSubmission: expressify(_CompileController.compileSubmission),

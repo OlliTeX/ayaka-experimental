@@ -142,6 +142,9 @@ async function settingsPage(req, res) {
   }
 
   await SplitTestHandler.promises.getAssignment(req, res, 'email-notifications')
+  // TODO(mcp-connector): remove after initial testing, with the check
+  // in the Overleaf MCP settings widget
+  await SplitTestHandler.promises.getAssignment(req, res, 'mcp-connector')
 
   res.render('user/settings', {
     title: 'account_settings',

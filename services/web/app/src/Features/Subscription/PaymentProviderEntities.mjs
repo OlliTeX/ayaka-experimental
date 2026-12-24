@@ -65,7 +65,8 @@ export class PaymentProviderSubscription {
     this.subtotal = props.subtotal
     this.taxRate = props.taxRate ?? 0
     this.taxAmount = props.taxAmount ?? 0
-    this.currency = props.currency.toUpperCase() // ensure that currency codes are always uppercase
+    // ensure that currency codes are always uppercase
+    this.currency = /** @type {CurrencyCode} */ (props.currency.toUpperCase())
     this.total = props.total
     this.periodStart = props.periodStart
     this.periodEnd = props.periodEnd
@@ -548,6 +549,9 @@ export class PaymentProviderSubscriptionChangeRequest {
    * @param {StripeLookupKeyVersion} [props.lookupKeyVersion] - price version to
    * use for the resulting subscription items. When omitted, the version of the
    * subscription's current plan price is preserved.
+   * @param {string} [props.couponCode] - coupon for the change's invoice. With
+   * an immediate change, the term restarts now, so the coupon discounts a full
+   * new term and the rest of the current one is credited.
    */
   constructor(props) {
     if (props.planCode == null && props.addOnUpdates == null) {
@@ -560,6 +564,7 @@ export class PaymentProviderSubscriptionChangeRequest {
     this.planCode = props.planCode ?? null
     this.addOnUpdates = props.addOnUpdates ?? null
     this.lookupKeyVersion = props.lookupKeyVersion ?? null
+    this.couponCode = props.couponCode ?? null
   }
 }
 
@@ -723,6 +728,7 @@ export class PaymentProviderAccount {
    * @param {object} [props.metadata]
    * @param {string} [props.metadata.userId]
    * @param {string} [props.metadata.segment]
+   * @param {string} [props.metadata.retentionOfferAcceptedAt]
    */
   constructor(props) {
     this.code = props.code

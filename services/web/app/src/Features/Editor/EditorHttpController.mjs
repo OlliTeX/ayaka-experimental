@@ -1,6 +1,8 @@
 import ProjectDeleter from '../Project/ProjectDeleter.mjs'
 import EditorController from './EditorController.mjs'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
+import ProjectEntityHandler from '../Project/ProjectEntityHandler.mjs'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
 import AuthorizationManager from '../Authorization/AuthorizationManager.mjs'
 import ProjectEditorHandler from '../Project/ProjectEditorHandler.mjs'
 import Metrics from '@overleaf/metrics'
@@ -68,6 +70,10 @@ async function joinProject(req, res, next) {
     isRestrictedUser,
     isTokenMember,
     isInvitedMember,
+    isLinkSharingMember,
+    historyId,
+    otMigrationStage,
+    shouldRecordWorkspaceMember,
   } = await _buildJoinProjectView(projectId, userId, body.anonymousAccessToken)
   if (!project) {
     return res.sendStatus(403)
@@ -75,6 +81,10 @@ async function joinProject(req, res, next) {
   // Only show the 'renamed or deleted' message once
   if (project.deletedByExternalDataSource) {
     await ProjectDeleter.promises.unmarkAsDeletedByExternalSource(projectId)
+  }
+
+  if (shouldRecordWorkspaceMember) {
+    await CollaboratorsGetter.promises.recordWorkspaceMember(projectId, userId)
   }
 
   if (project.spellCheckLanguage) {
@@ -89,7 +99,10 @@ async function joinProject(req, res, next) {
     isRestrictedUser,
     isTokenMember,
     isInvitedMember,
-    ...(Settings.nextcloudSync && { notifyNextcloudOnJoin: true }),
+    isLinkSharingMember,
+    // Beside `project`, not on it: real-time forwards `project` to the browser.
+    historyId,
+    otMigrationStage,
   })
 }
 
@@ -98,7 +111,7 @@ async function _buildJoinProjectView(projectId, userId, token) {
   if (project == null) {
     throw new Errors.NotFoundError('project not found')
   }
-  const projectAccess = new ProjectAccess(project)
+  const projectAccess = await ProjectAccess.fromProject(project)
   const privilegeLevel =
     await AuthorizationManager.promises.getPrivilegeLevelForProjectWithProjectAccess(
       userId,
@@ -107,10 +120,20 @@ async function _buildJoinProjectView(projectId, userId, token) {
       projectAccess
     )
   if (privilegeLevel == null || privilegeLevel === PrivilegeLevels.NONE) {
-    return { project: null, privilegeLevel: null, isRestrictedUser: false }
+    return {
+      project: null,
+      privilegeLevel: null,
+      isRestrictedUser: false,
+      shouldRecordWorkspaceMember: false,
+    }
   }
+  const shouldRecordWorkspaceMember =
+    projectAccess.shouldRecordWorkspaceMember(userId)
   const isTokenMember = projectAccess.isUserTokenMember(userId)
   const isInvitedMember = projectAccess.isUserInvitedMember(userId)
+  const isLinkSharingMember = Boolean(
+    projectAccess.getLinkSharingMembership(userId)
+  )
   const isRestrictedUser = AuthorizationManager.isRestrictedUser(
     userId,
     privilegeLevel,
@@ -123,19 +146,34 @@ async function _buildJoinProjectView(projectId, userId, token) {
   if (isRestrictedUser) {
     ownerMember = await projectAccess.loadOwner()
   } else {
-    ;({ ownerMember, members } =
-      await projectAccess.loadOwnerAndInvitedMembers())
+    ;({ ownerMember, members } = await projectAccess.loadOwnerAndMembers())
     invites = await CollaboratorsInviteGetter.promises.getAllInvites(projectId)
   }
   const accessRequestData = {}
-  if (privilegeLevel === PrivilegeLevels.OWNER) {
+  if (
+    privilegeLevel === PrivilegeLevels.OWNER ||
+    projectAccess.canManageAccess(userId)
+  ) {
     accessRequestData.editAccessRequests =
-      await projectAccess.loadAccessRequestsView()
-  } else if (userId) {
+      await projectAccess.loadAccessRequestsView(userId)
+  }
+  // A group admin or manager gets both: they can request a higher role too.
+  if (userId && privilegeLevel !== PrivilegeLevels.OWNER) {
     // Caller's own request only, so safe for restricted (link-share) viewers.
     accessRequestData.myAccessRequest =
       projectAccess.getAccessRequestForUser(userId)
   }
+  const fileTreeInHistory = fileTreeIsInHistory(project)
+  const [rootDocPath, mainBibliographyDocPath] = fileTreeInHistory
+    ? await Promise.all([
+        _resolveDocPath(project, project.rootDoc_id),
+        _resolveDocPath(project, project.mainBibliographyDoc_id),
+      ])
+    : []
+  const canSeeWorkspace =
+    privilegeLevel === PrivilegeLevels.OWNER ||
+    projectAccess.hasWorkspaceAccess(userId)
+  const workspace = canSeeWorkspace ? projectAccess.getWorkspace() : null
   return {
     project: ProjectEditorHandler.buildProjectModelView(
       project,
@@ -143,13 +181,45 @@ async function _buildJoinProjectView(projectId, userId, token) {
       members,
       invites,
       isRestrictedUser,
-      accessRequestData
+      accessRequestData,
+      {
+        fileTreeIsInHistory: fileTreeInHistory,
+        rootDocPath,
+        mainBibliographyDocPath,
+        workspace: workspace && {
+          ...workspace,
+          isAdminOrManager: projectAccess.isWorkspaceManager(userId),
+          isAdmin: projectAccess.isWorkspaceAdmin(userId),
+          hasLicense: projectAccess.hasWorkspaceLicense(userId),
+        },
+      }
     ),
     privilegeLevel,
     isTokenMember,
     isInvitedMember,
+    isLinkSharingMember,
     isRestrictedUser,
+    historyId: project.overleaf?.history?.id,
+    otMigrationStage: project.overleaf?.history?.otMigrationStage ?? 0,
+    shouldRecordWorkspaceMember,
   }
+}
+
+/**
+ * The history pathname of the doc the project records by mongo id, resolved
+ * from mongo's file tree, which is still the record of the root doc and main
+ * bibliography. Undefined when there is no such doc, and the editor then
+ * treats it as unset.
+ */
+async function _resolveDocPath(project, docId) {
+  if (!docId) return undefined
+  const docPath =
+    await ProjectEntityHandler.promises.getDocPathFromProjectByDocId(
+      project,
+      docId
+    )
+  // Mongo paths are absolute; a history pathname is relative to the project root.
+  return docPath ? docPath.replace(/^\//, '') : undefined
 }
 
 function _nameIsAcceptableLength(name) {

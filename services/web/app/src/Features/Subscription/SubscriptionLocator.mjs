@@ -8,6 +8,10 @@ import { AI_ADD_ON_CODE, isStandaloneAiAddOnPlanCode } from './AiHelper.mjs'
 import './GroupPlansData.mjs' // make sure dynamic group plans are loaded
 import Features from '../../infrastructure/Features.mjs'
 import { isProfessionalGroupPlan } from './PlansHelper.mjs'
+import {
+  GROUP_ENTITLEMENT_FIELDS,
+  isEntitledToGroupFeatures,
+} from './SubscriptionHelper.mjs'
 
 const SubscriptionLocator = {
   async getUsersSubscription(userOrId) {
@@ -36,7 +40,7 @@ const SubscriptionLocator = {
 
   async getManagedGroupSubscriptions(userOrId, populate = []) {
     if (!Features.hasFeature('saas')) return []
-     
+    // eslint-disable-next-line no-restricted-syntax
     return await Subscription.find({
       manager_ids: userOrId,
       groupPlan: true,
@@ -49,7 +53,7 @@ const SubscriptionLocator = {
   async getMemberSubscriptions(userOrId, populate = []) {
     if (!Features.hasFeature('saas')) return []
     const userId = SubscriptionLocator._getUserId(userOrId)
-     
+    // eslint-disable-next-line no-restricted-syntax
     return await Subscription.find({ member_ids: userId })
       .populate('admin_id', 'email')
       .populate(populate)
@@ -190,28 +194,42 @@ const SubscriptionLocator = {
 
     if (!userId) return []
 
-    const activeGroupSubscriptions = await Subscription.find(
+    const groupSubscriptions = await Subscription.find(
       {
         groupPlan: true,
-        $and: [
-          { $or: [{ admin_id: userId }, { member_ids: userId }] },
-          {
-            $or: [
-              { 'recurlyStatus.state': 'active' },
-              { 'paymentProvider.state': 'active' },
-            ],
-          },
-        ],
+        $or: [{ admin_id: userId }, { member_ids: userId }],
       },
       {
         ...projection,
         groupPlan: 1,
         planCode: 1,
+        ...GROUP_ENTITLEMENT_FIELDS,
       }
     ).exec()
 
-    return activeGroupSubscriptions.filter(subscription =>
-      isProfessionalGroupPlan(subscription)
+    return groupSubscriptions.filter(
+      subscription =>
+        isProfessionalGroupPlan(subscription) &&
+        isEntitledToGroupFeatures(subscription)
+    )
+  },
+
+  /**
+   * Delegates to the plural so every caller applies the same eligibility rule.
+   *
+   * @param {any} userOrId
+   * @param {any} subscriptionId
+   * @return {Promise<boolean>}
+   */
+  async hasActiveProfessionalGroupSubscription(userOrId, subscriptionId) {
+    if (!subscriptionId) return false
+    const subscriptions =
+      await SubscriptionLocator.getUserActiveProfessionalGroupSubscriptions(
+        userOrId,
+        { _id: 1 }
+      )
+    return subscriptions.some(
+      subscription => subscription._id.toString() === subscriptionId.toString()
     )
   },
 

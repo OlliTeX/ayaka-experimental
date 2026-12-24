@@ -88,6 +88,15 @@ async function createInvite(req, res, next) {
         },
       })
     }
+    if (err.subscriptionLapsed) {
+      return res.status(403).json({
+        error: {
+          code: 'subscription_lapsed',
+          message: req.i18n.translate('subscription_lapsed_cannot_invite'),
+        },
+      })
+    }
+    return next(err)
   }
 }
 
@@ -126,7 +135,7 @@ async function viewInvite(req, res, next) {
     await Modules.promises.hooks.fire('hasGroupSSOEnabled', subscription)
   )?.[0]
 
-  let validationStatus
+  let validationStatus = new Map()
   if (userId) {
     const personalSubscription =
       await SubscriptionLocator.promises.getUsersSubscription(userId)
@@ -138,7 +147,7 @@ async function viewInvite(req, res, next) {
 
     if (subscription?.managedUsersEnabled) {
       if (!subscription.populated('groupPolicy')) {
-         
+        // eslint-disable-next-line no-restricted-syntax
         await subscription.populate('groupPolicy')
       }
 

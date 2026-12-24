@@ -2,7 +2,7 @@
 import Settings from '@overleaf/settings'
 
 import PlansLocator from './PlansLocator.mjs'
-import { getLocalizedPlanPricing, getRoundedTwelfth } from './PriceVersions.mjs'
+import { getLocalizedPlanPricing, roundedTwelfth } from './PriceVersions.mjs'
 import { isStandaloneAiAddOnPlanCode } from './AiHelper.mjs'
 import PaymentProviderEntities from './PaymentProviderEntities.mjs'
 import SubscriptionLocator from './SubscriptionLocator.mjs'
@@ -10,7 +10,6 @@ import InstitutionsGetter from '../Institutions/InstitutionsGetter.mjs'
 import InstitutionsManager from '../Institutions/InstitutionsManager.mjs'
 import PublishersGetter from '../Publishers/PublishersGetter.mjs'
 import sanitizeHtml from 'sanitize-html'
-import _ from 'lodash'
 import async from 'async'
 import SubscriptionHelper from './SubscriptionHelper.mjs'
 import { callbackify } from '@overleaf/promise-utils'
@@ -159,6 +158,7 @@ async function buildUsersSubscriptionViewModel(user, locale = 'en') {
         admin_id: { _id: group.admin_id._id, email: group.admin_id.email },
         features: group.features,
         managedUsersEnabled: !!group.managedUsersEnabled,
+        domainCaptureEnabled: !!group.domainCaptureEnabled,
         groupPolicy,
         userIsGroupMember,
       }
@@ -317,17 +317,6 @@ async function buildUsersSubscriptionViewModel(user, locale = 'en') {
         paymentRecord.subscription.isMigratedFromRecurly ?? false,
     }
 
-    const isMonthlyCollaboratorPlan =
-      personalSubscription.planCode.includes('collaborator') &&
-      !personalSubscription.planCode.includes('ann') &&
-      !personalSubscription.plan.groupPlan
-    personalSubscription.payment.isEligibleForDowngradeUpsell =
-      !personalSubscription.payment.pausedAt &&
-      !personalSubscription.payment.remainingPauseCycles &&
-      isMonthlyCollaboratorPlan &&
-      !isInTrial &&
-      paymentRecord.subscription.service === 'recurly'
-
     if (paymentRecord.subscription.pendingChange) {
       const pendingPlanCode =
         paymentRecord.subscription.pendingChange.nextPlanCode
@@ -398,7 +387,7 @@ async function buildUsersSubscriptionViewModel(user, locale = 'en') {
 
 /**
  * @param {{_id: string}} user
- * @returns {Promise<{bestSubscription:Subscription,individualSubscription:DBSubscription|null,memberGroupSubscriptions:DBSubscription[],managedGroupSubscriptions:DBSubscription[],currentInstitutionsWithLicence:Institution[]}>}
+ * @returns {Promise<{bestSubscription:Subscription,bestPaidSubscription:Subscription,individualSubscription:DBSubscription|null,memberGroupSubscriptions:DBSubscription[],managedGroupSubscriptions:DBSubscription[],currentInstitutionsWithLicence:Institution[]}>}
  */
 async function getUsersSubscriptionDetails(user) {
   let [
@@ -432,71 +421,96 @@ async function getUsersSubscriptionDetails(user) {
     individualSubscription =
       await SubscriptionLocator.promises.getUsersSubscription(user)
   }
-  let bestSubscription = { type: 'free' }
-  if (currentInstitutionsWithLicence?.length) {
-    for (const institutionMembership of currentInstitutionsWithLicence) {
-      const plan = PlansLocator.findLocalPlanInSettings(
-        Settings.institutionPlanCode
-      )
-      if (_isPlanEqualOrBetter(plan, bestSubscription.plan)) {
-        bestSubscription = {
-          type: 'commons',
-          subscription: institutionMembership,
-          plan,
-        }
-      }
-    }
-  }
-  if (memberGroupSubscriptions?.length) {
-    for (const groupSubscription of memberGroupSubscriptions) {
-      const plan = PlansLocator.findLocalPlanInSettings(
-        groupSubscription.planCode
-      )
-      if (_isPlanEqualOrBetter(plan, bestSubscription.plan)) {
-        const groupDataForView = {}
-        if (groupSubscription.teamName) {
-          groupDataForView.teamName = groupSubscription.teamName
-        }
-        const remainingTrialDays = _getRemainingTrialDays(groupSubscription)
-        bestSubscription = {
-          type: 'group',
-          subscription: groupDataForView,
-          plan,
-          remainingTrialDays,
-        }
-      }
-    }
-  }
-  if (individualSubscription && !individualSubscription.groupPlan) {
-    if (
-      isStandaloneAiAddOnPlanCode(individualSubscription.planCode) &&
-      bestSubscription.type === 'free'
-    ) {
-      bestSubscription = { type: 'standalone-ai-add-on' }
-    } else {
-      const plan = PlansLocator.findLocalPlanInSettings(
-        individualSubscription.planCode
-      )
-      if (_isPlanEqualOrBetter(plan, bestSubscription.plan)) {
-        const remainingTrialDays = _getRemainingTrialDays(
-          individualSubscription
-        )
-        bestSubscription = {
-          type: 'individual',
-          subscription: individualSubscription,
-          plan,
-          remainingTrialDays,
-        }
-      }
-    }
-  }
+  const commonsCandidates = _buildCommonsCandidates(
+    currentInstitutionsWithLicence
+  )
+  const groupCandidates = _buildGroupCandidates(memberGroupSubscriptions)
+  const individualCandidates = _buildIndividualCandidates(
+    individualSubscription
+  )
+
+  // Candidates are ranked in this order
+  const paidCandidates = groupCandidates.concat(individualCandidates)
+  const allCandidates = commonsCandidates.concat(paidCandidates)
+
+  const bestSubscription = _pickBestSubscription(allCandidates)
+
+  // The best subscription the user is paying for (individually or through a
+  // group), ignoring Commons.
+  const bestPaidSubscription = _pickBestSubscription(paidCandidates)
   return {
     bestSubscription,
+    bestPaidSubscription,
     individualSubscription,
     memberGroupSubscriptions,
     managedGroupSubscriptions,
     currentInstitutionsWithLicence: currentInstitutionsWithLicence ?? [],
   }
+}
+
+function _buildCommonsCandidates(currentInstitutionsWithLicence) {
+  const plan = PlansLocator.findLocalPlanInSettings(
+    Settings.institutionPlanCode
+  )
+  return (currentInstitutionsWithLicence ?? []).map(institutionMembership => ({
+    type: 'commons',
+    subscription: institutionMembership,
+    plan,
+  }))
+}
+
+function _buildGroupCandidates(memberGroupSubscriptions) {
+  return (memberGroupSubscriptions ?? []).map(groupSubscription => {
+    const groupDataForView = {}
+    if (groupSubscription.teamName) {
+      groupDataForView.teamName = groupSubscription.teamName
+    }
+    return {
+      type: 'group',
+      subscription: groupDataForView,
+      plan: PlansLocator.findLocalPlanInSettings(groupSubscription.planCode),
+      remainingTrialDays: _getRemainingTrialDays(groupSubscription),
+    }
+  })
+}
+
+function _buildIndividualCandidates(individualSubscription) {
+  if (!individualSubscription || individualSubscription.groupPlan) {
+    return []
+  }
+  if (isStandaloneAiAddOnPlanCode(individualSubscription.planCode)) {
+    return [{ type: 'standalone-ai-add-on' }]
+  }
+  return [
+    {
+      type: 'individual',
+      subscription: individualSubscription,
+      plan: PlansLocator.findLocalPlanInSettings(
+        individualSubscription.planCode
+      ),
+      remainingTrialDays: _getRemainingTrialDays(individualSubscription),
+    },
+  ]
+}
+
+/**
+ * Pick the candidate with the best feature set.
+ * Candidates are ranked in order.
+ *
+ * @returns {Subscription}
+ */
+function _pickBestSubscription(candidates) {
+  let bestSubscription = { type: 'free' }
+  for (const candidate of candidates) {
+    if (candidate.type === 'standalone-ai-add-on') {
+      if (bestSubscription.type === 'free') {
+        bestSubscription = candidate
+      }
+    } else if (_isPlanEqualOrBetter(candidate.plan, bestSubscription.plan)) {
+      bestSubscription = candidate
+    }
+  }
+  return bestSubscription
 }
 
 function buildPlansList(currentPlan, isInTrial) {
@@ -510,18 +524,17 @@ function buildPlansList(currentPlan, isInTrial) {
   const result = { allPlans }
 
   if (currentPlan) {
-    result.planCodesChangingAtTermEnd = _.map(
-      _.filter(plans, plan => {
-        if (!plan.hideFromUsers) {
-          return SubscriptionHelper.shouldPlanChangeAtTermEnd(
+    result.planCodesChangingAtTermEnd = plans
+      .filter(
+        plan =>
+          !plan.hideFromUsers &&
+          SubscriptionHelper.shouldPlanChangeAtTermEnd(
             currentPlan,
             plan,
             isInTrial
           )
-        }
-      }),
-      'planCode'
-    )
+      )
+      .map(plan => plan.planCode)
   }
 
   return result
@@ -538,18 +551,17 @@ const CHANGE_PLAN_MODAL_PLAN_CODES = [
 ]
 
 /**
- * The list price of a "Change plan" modal plan, in the given currency and at the
- * given price version.
+ * The list price of a "Change plan" modal plan, in the given currency, from an
+ * already-resolved pricing table for the relevant price version.
  *
  * @param {string} planCode
  * @param {string} currency
- * @param {import('../../../../types/subscription/plan').StripeLookupKeyVersion} priceVersion
+ * @param {import('../../../../types/subscription/plan').LocalizedPlanPricing} pricing
  * @returns {number|undefined} the price excluding tax
  */
-function _getListPriceForPlanChange(planCode, currency, priceVersion) {
+function _getListPriceForPlanChange(planCode, currency, pricing) {
   const isAnnual = planCode.endsWith('-annual')
   const pricingKey = isAnnual ? planCode.replace(/-annual$/, '') : planCode
-  const pricing = getLocalizedPlanPricing(priceVersion)
   return pricing[currency]?.[pricingKey]?.[isAnnual ? 'annual' : 'monthly']
 }
 
@@ -608,9 +620,9 @@ function buildGroupSubscriptionForView(groupSubscription) {
  * current subscription
  * @param {number} [options.subscriptionPlanPrice] - the plan price the user's
  * subscription is actually charged at, which may differ from the price at
- * `priceVersion` (e.g. a subscription predating the version's split test)
+ * `priceVersion` (e.g. a subscription still on an earlier price version)
  */
-function buildPlansListForSubscriptionDash(
+async function buildPlansListForSubscriptionDash(
   currentPlan,
   isInTrial,
   { currency, priceVersion, subscriptionPlanCode, subscriptionPlanPrice }
@@ -620,7 +632,10 @@ function buildPlansListForSubscriptionDash(
     isInTrial
   )
   const currentPlanCode = subscriptionPlanCode?.split('_')[0]
-  const roundedTwelfth = getRoundedTwelfth(priceVersion)
+  const pricing =
+    currency && priceVersion
+      ? await getLocalizedPlanPricing(priceVersion)
+      : undefined
   const plans = CHANGE_PLAN_MODAL_PLAN_CODES.map(code => allPlans[code])
     .filter(Boolean)
     // shallow copy: these are the shared Settings.plans objects
@@ -628,8 +643,8 @@ function buildPlansListForSubscriptionDash(
       const listPrice =
         plan.planCode === currentPlanCode && subscriptionPlanPrice != null
           ? subscriptionPlanPrice
-          : currency && priceVersion
-            ? _getListPriceForPlanChange(plan.planCode, currency, priceVersion)
+          : pricing
+            ? _getListPriceForPlanChange(plan.planCode, currency, pricing)
             : undefined
       const monthlyEquivalentListPrice =
         plan.annual && listPrice ? roundedTwelfth(listPrice) : undefined

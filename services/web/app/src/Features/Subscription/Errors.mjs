@@ -22,11 +22,18 @@ export class AddOnNotPresentError extends OError {}
 
 export class MissingBillingInfoError extends OError {}
 
+// MissingBillingInfoError only really makes sense in Recurly; this error more
+// directly maps to Stripe. When Recurly is removed, the two classes could
+// be consolidated.
+export class NoDefaultPaymentMethodError extends OError {}
+
 export class ManuallyCollectedError extends OError {}
 
 export class MultiplePendingChangesError extends OError {}
 
 export class InactiveError extends OError {}
+
+export class NotGroupSubscriptionError extends OError {}
 
 export class SubtotalLimitExceededError extends OError {}
 
@@ -37,6 +44,12 @@ export class HasNoAdditionalLicenseWhenManuallyCollectedError extends OError {}
 export class InvalidTaxIdError extends OError {}
 
 export class AddressPendingReactivationError extends OError {}
+
+export class AddressPendingChangeError extends OError {}
+
+export class PaymentMethodPendingReactivationError extends OError {}
+
+export class PaymentMethodPendingChangeError extends OError {}
 
 export class StripeClientIdempotencyKeyInUseError extends OError {
   constructor() {
@@ -80,6 +93,7 @@ export default {
   PaymentActionRequiredError,
   PaymentFailedError,
   MissingBillingInfoError,
+  NoDefaultPaymentMethodError,
   ManuallyCollectedError,
   MultiplePendingChangesError,
   InactiveError,
@@ -88,5 +102,8 @@ export default {
   HasNoAdditionalLicenseWhenManuallyCollectedError,
   InvalidTaxIdError,
   AddressPendingReactivationError,
+  AddressPendingChangeError,
+  PaymentMethodPendingReactivationError,
+  PaymentMethodPendingChangeError,
   StripeClientIdempotencyKeyInUseError,
 }

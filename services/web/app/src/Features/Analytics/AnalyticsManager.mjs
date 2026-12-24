@@ -123,15 +123,32 @@ function recordEventForMongoUserInBackground(user, event, segmentation) {
 }
 
 function recordEventForSession(session, event, segmentation) {
-  const { analyticsId, userId } = getIdsFromSession(session)
+  recordEventForSessionIds(
+    {
+      ...getIdsFromSession(session),
+      isLabsUser: getIsLabsUserFromSession(session),
+    },
+    event,
+    segmentation
+  )
+}
+
+/**
+ * @param {{analyticsId?: string, userId?: string, isLabsUser: boolean}} ids
+ * @param {string} event
+ * @param {Object} [segmentation]
+ */
+function recordEventForSessionIds(
+  { analyticsId, userId, isLabsUser },
+  event,
+  segmentation
+) {
   if (!analyticsId) {
     return
   }
   if (_isAnalyticsDisabled() || _isSmokeTestUser(userId)) {
     return
   }
-
-  const isLabsUser = getIsLabsUserFromSession(session)
 
   _recordEvent({
     analyticsId,
@@ -601,6 +618,7 @@ async function analyticsIdMiddleware(req, res, next) {
 export default {
   identifyUser,
   recordEventForSession,
+  recordEventForSessionIds,
   recordEventForUser,
   recordEventForUserInBackground,
   recordEventForMongoUser,
@@ -615,6 +633,7 @@ export default {
   setUserPropertyForAnalyticsId,
   updateEditingSession,
   getIdsFromSession,
+  getIsLabsUserFromSession,
   registerAccountMapping,
   registerEmailChange,
   analyticsIdMiddleware: expressify(analyticsIdMiddleware),

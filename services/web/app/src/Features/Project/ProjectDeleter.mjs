@@ -5,6 +5,7 @@ import {
   READ_PREFERENCE_SECONDARY,
 } from '../../infrastructure/mongodb.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
+import mongoose from '../../infrastructure/Mongoose.mjs'
 import { callbackify } from 'node:util'
 import { Project } from '../../models/Project.mjs'
 import { DeletedProject } from '../../models/DeletedProject.mjs'
@@ -38,6 +39,8 @@ export default {
   unarchiveProject: callbackify(unarchiveProject),
   trashProject: callbackify(trashProject),
   untrashProject: callbackify(untrashProject),
+  trashProjectForWorkspace: callbackify(trashProjectForWorkspace),
+  untrashProjectForWorkspace: callbackify(untrashProjectForWorkspace),
   deleteProject: callbackify(deleteProject),
   undeleteProject: callbackify(undeleteProject),
   expireDeletedProject: callbackify(expireDeletedProject),
@@ -46,6 +49,8 @@ export default {
     unarchiveProject,
     trashProject,
     untrashProject,
+    trashProjectForWorkspace,
+    untrashProjectForWorkspace,
     deleteProject,
     undeleteProject,
     expireDeletedProject,
@@ -53,6 +58,8 @@ export default {
     unmarkAsDeletedByExternalSource,
     deleteUsersProjects,
     expireDeletedProjectsAfterDuration,
+    expireVerifyDeletedProjects,
+    expireDeletedProjects,
     restoreProject,
   },
 }
@@ -88,6 +95,7 @@ async function deleteUsersProjects(userId) {
   await promiseMapWithLimit(5, projects, project =>
     deleteProject(project._id, {
       deletedReason: DeletedProjectReasons.ACCOUNT_DELETION,
+      ...options,
     })
   )
   logger.info({ userId }, 'deleted all user projects')
@@ -100,6 +108,7 @@ async function expireDeletedProjectsAfterDuration() {
       'deleterData.deletedAt': {
         $lt: new Date(Date.now() - Settings.projectHardDeletionDelay),
       },
+      'deleterData.verify_delete': { $ne: true },
       project: { $type: 'object' },
     },
     { 'deleterData.deletedProjectId': 1 }
@@ -186,6 +195,33 @@ async function untrashProject(projectId, userId) {
   )
 }
 
+/**
+ * Trashes the project for everyone in the workspace it belongs to. Projects
+ * outside a workspace are left alone: there is no one to trash them for.
+ *
+ * @param {string | ObjectId} projectId
+ * @return {Promise<boolean>} whether the project was trashed
+ */
+async function trashProjectForWorkspace(projectId) {
+  const result = await Project.updateOne(
+    { _id: projectId, workspace_ref: { $exists: true } },
+    { $set: { workspaceTrashed: new Date() } }
+  )
+  return result.matchedCount > 0
+}
+
+/**
+ * @param {string | ObjectId} projectId
+ * @return {Promise<boolean>} whether the project was untrashed
+ */
+async function untrashProjectForWorkspace(projectId) {
+  const result = await Project.updateOne(
+    { _id: projectId, workspace_ref: { $exists: true } },
+    { $unset: { workspaceTrashed: 1 } }
+  )
+  return result.matchedCount > 0
+}
+
 async function deleteProject(projectId, options = {}) {
   try {
     const project = await Project.findOne({ _id: projectId }).exec()
@@ -268,6 +304,13 @@ async function deleteProject(projectId, options = {}) {
       deletedProjectReadWriteToken: project.tokens.readAndWrite,
       deletedProjectReadOnlyToken: project.tokens.readOnly,
       deletedProjectLastUpdatedAt: project.lastUpdated,
+      // Only set when deleting on behalf of a managed subscription teardown:
+      // the record is kept until expiresAt so the deletion can be verified.
+      ...(options.verify_delete && {
+        verify_delete: options.verify_delete,
+        subscriptionId: options.subscriptionId,
+        expiresAt: new Date(Date.now() + Settings.projectHardDeletionDelay),
+      }),
     }
 
     Object.keys(deleterData).forEach(key =>
@@ -280,7 +323,40 @@ async function deleteProject(projectId, options = {}) {
       { upsert: true }
     )
 
-    await Project.deleteOne({ _id: projectId }).exec()
+    const managed = deleterData.verify_delete && deleterData.subscriptionId
+    if (managed) {
+      const session = await mongoose.startSession()
+      try {
+        await session.withTransaction(async () => {
+          const result = await Project.deleteOne(
+            { _id: projectId },
+            { session }
+          ).exec()
+          if (result.deletedCount === 0) return
+          await Modules.promises.hooks.fire(
+            'addGroupAuditLogEntry',
+            {
+              groupId: deleterData.subscriptionId,
+              operation: 'managed-project-soft-deleted',
+              timestamp: new Date(),
+              info: {
+                entityId: project._id,
+                ...(options.deletionBatchId && {
+                  deletionBatchId: options.deletionBatchId,
+                }),
+              },
+            },
+            session
+          )
+        })
+      } finally {
+        await session.endSession()
+      }
+    } else {
+      await Project.deleteOne({ _id: projectId }).exec()
+    }
+
+    await Modules.promises.hooks.fire('projectDeleted', project._id.toString())
 
     logger.info(
       { projectId, userId: project.owner_ref },
@@ -356,7 +432,7 @@ async function expireDeletedProject(projectId) {
       await DeletedProject.deleteOne({
         'deleterData.deletedProjectId': projectId,
       })
-      return
+      return false
     }
 
     const deletedProject = await DeletedProject.findOne({
@@ -372,8 +448,11 @@ async function expireDeletedProject(projectId) {
         { projectId },
         `Attempted to expire already-expired deletedProject`
       )
-      return
+      return false
     }
+    const managed =
+      deletedProject.deleterData?.verify_delete &&
+      deletedProject.deleterData.subscriptionId
     const userId = deletedProject.deleterData?.deletedProjectOwnerId?.toString()
     const historyId =
       deletedProject.project.overleaf &&
@@ -426,20 +505,184 @@ async function expireDeletedProject(projectId) {
       { projectId, userId },
       'redacting PII from the deleted project record'
     )
-    await DeletedProject.updateOne(
-      {
-        _id: deletedProject._id,
-      },
-      {
-        $set: {
-          'deleterData.deleterIpAddress': null,
-          project: null,
-        },
+    if (managed) {
+      const session = await mongoose.startSession()
+      try {
+        return await session.withTransaction(async () => {
+          const timestamp = new Date()
+          const result = await DeletedProject.updateOne(
+            {
+              _id: deletedProject._id,
+              'deleterData.expiredAt': null,
+              project: { $type: 'object' },
+            },
+            {
+              $set: {
+                'deleterData.deleterIpAddress': null,
+                'deleterData.expiredAt': timestamp,
+                project: null,
+              },
+            },
+            { session }
+          ).exec()
+          if (result.matchedCount === 0) return false
+          await Modules.promises.hooks.fire(
+            'addGroupAuditLogEntry',
+            {
+              groupId: deletedProject.deleterData.subscriptionId,
+              operation: 'managed-project-hard-deleted',
+              timestamp,
+              info: { entityId: projectId },
+            },
+            session
+          )
+          return true
+        })
+      } finally {
+        await session.endSession()
       }
-    ).exec()
+    } else {
+      await DeletedProject.updateOne(
+        {
+          _id: deletedProject._id,
+        },
+        {
+          $set: {
+            'deleterData.deleterIpAddress': null,
+            'deleterData.expiredAt': new Date(),
+            project: null,
+          },
+        }
+      ).exec()
+    }
     logger.info({ projectId, userId }, 'expired deleted project successfully')
+    return true
   } catch (error) {
     logger.warn({ projectId, error }, 'error expiring deleted project')
     throw error
   }
 }
+async function expireDeletedProjects(now = new Date()) {
+  logger.info({}, 'starting deleted projects expiration process')
+
+  // First expire projects after normal duration (without verify_delete flag)
+  await expireDeletedProjectsAfterDuration()
+
+  // Then expire and verify projects marked for managed subscription deletion
+  const { hadErrors } = await expireVerifyDeletedProjects(now)
+
+  logger.info({}, 'completed deleted projects expiration process')
+  return { hadErrors }
+}
+
+async function expireVerifyDeletedProjects(now = new Date()) {
+  const deletedProjects = await DeletedProject.find(
+    {
+      'deleterData.verify_delete': true,
+      'deleterData.expiresAt': { $lte: now },
+      'deleterData.expiredAt': null,
+      project: { $type: 'object' },
+    },
+    {
+      'deleterData.deletedProjectId': 1,
+      'deleterData.subscriptionId': 1,
+      project: 1,
+    }
+  )
+    .sort({ 'deleterData.subscriptionId': 1 })
+    .read(READ_PREFERENCE_SECONDARY)
+
+  if (deletedProjects.length === 0) {
+    logger.info({}, 'no verified deleted projects found for hard deletion')
+    return { hadErrors: false }
+  }
+
+  logger.info(
+    { projectCount: deletedProjects.length },
+    'processing verified deleted projects for hard deletion'
+  )
+
+  let hadErrors = false
+  let currentSubscriptionId = null
+  let projectsForCurrentSub = []
+
+  // Process sorted results, creating batch when subscriptionId changes
+  for (const deletedProject of deletedProjects) {
+    const subscriptionId = deletedProject.deleterData?.subscriptionId
+    if (!subscriptionId) {
+      logger.warn(
+        { projectId: deletedProject.deleterData.deletedProjectId },
+        'verified deleted project missing subscriptionId, skipping'
+      )
+      hadErrors = true
+      continue
+    }
+
+    // Flush previous batch when subscriptionId changes
+    if (
+      currentSubscriptionId !== null &&
+      subscriptionId.toString() !== currentSubscriptionId.toString()
+    ) {
+      const result = await _expireVerifyProjectBatch(
+        currentSubscriptionId,
+        projectsForCurrentSub
+      )
+      if (result.hadErrors) hadErrors = true
+      projectsForCurrentSub = []
+    }
+
+    currentSubscriptionId = subscriptionId
+    projectsForCurrentSub.push(deletedProject)
+  }
+
+  // Process final batch
+  if (currentSubscriptionId !== null && projectsForCurrentSub.length > 0) {
+    const result = await _expireVerifyProjectBatch(
+      currentSubscriptionId,
+      projectsForCurrentSub
+    )
+    if (result.hadErrors) hadErrors = true
+  }
+
+  return { hadErrors }
+}
+
+async function _expireVerifyProjectBatch(subscriptionId, projectsForSub) {
+  const initialCount = projectsForSub.length
+  let deletedCount = 0
+  let failureCount = 0
+
+  logger.info(
+    { subscriptionId, initialCount },
+    'expiring and verifying deleted projects for subscription'
+  )
+
+  for (const deletedProject of projectsForSub) {
+    const projectId = deletedProject.deleterData.deletedProjectId
+    try {
+      const completed = await expireDeletedProject(projectId)
+      if (completed) deletedCount++
+    } catch (err) {
+      logger.warn(
+        { projectId, subscriptionId, err },
+        'failed to expire project during managed deletion'
+      )
+      failureCount++
+    }
+  }
+
+  const remaining = initialCount - deletedCount
+  logger.info(
+    {
+      subscriptionId,
+      initialCount,
+      deleted: deletedCount,
+      remaining,
+      failures: failureCount,
+    },
+    'completed expiration and verification batch for subscription'
+  )
+
+  return { hadErrors: failureCount > 0 }
+}
+

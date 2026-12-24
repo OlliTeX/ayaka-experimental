@@ -1,4 +1,3 @@
-import Crypto from 'node:crypto'
 import Settings from '@overleaf/settings'
 import RedisWrapper from '../../infrastructure/RedisWrapper.mjs'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
@@ -10,22 +9,14 @@ import Metrics from '@overleaf/metrics'
 import { RateLimiter } from '../../infrastructure/RateLimiter.mjs'
 import { callbackify, callbackifyMultiResult } from '@overleaf/promise-utils'
 import Errors from '../Errors/Errors.js'
+import { generateBuildId } from './ClsiURLHelpers.mjs'
+import Path from 'node:path'
 let CompileManager
 const rclient = RedisWrapper.client('clsi_recently_compiled')
 
-function instrumentWithTimer(fn, key) {
-  return async (...args) => {
-    const timer = new Metrics.Timer(key)
-    try {
-      return await fn(...args)
-    } finally {
-      timer.done()
-    }
-  }
-}
-
-function generateBuildId() {
-  return `${Date.now().toString(16)}-${Crypto.randomBytes(8).toString('hex')}`
+function getTexliveVersion(imageName) {
+  if (!imageName) return undefined
+  return Path.basename(imageName).split(':').at(-1)
 }
 
 async function compile(projectId, userId, options = {}) {
@@ -80,6 +71,14 @@ async function compile(projectId, userId, options = {}) {
   if (project == null) {
     throw new Errors.NotFoundError(`project does not exist: ${projectId}`)
   }
+  const compiler =
+    !Settings.safeCompilers || Settings.safeCompilers.includes(project.compiler)
+      ? project.compiler
+      : Settings.defaultLatexCompiler
+  const texliveVersion = getTexliveVersion(project.imageName)
+  if (options.asyncContext) {
+    Object.assign(options.asyncContext, { compiler, texliveVersion })
+  }
   const limits = await _getProjectCompileLimits(project)
   for (const key in limits) {
     const value = limits[key]
@@ -112,6 +111,9 @@ async function compile(projectId, userId, options = {}) {
     clsiCacheShard,
     baseHistoryVersion,
     instanceType,
+    first,
+    asyncContext,
+    stateVersion,
   } = await ClsiManager.promises.sendRequest(
     project,
     projectId,
@@ -132,10 +134,24 @@ async function compile(projectId, userId, options = {}) {
     clsiCacheShard,
     baseHistoryVersion,
     instanceType,
+    first,
+    asyncContext,
+    stateVersion,
+    compiler,
+    texliveVersion,
   }
 }
 
-const instrumentedCompile = instrumentWithTimer(compile, 'editor.compile')
+async function instrumentedCompile(projectId, userId, options = {}) {
+  const timer = new Metrics.Timer('editor.compile', 1, {
+    async: options.async ? 'true' : 'false',
+  })
+  try {
+    return await compile(projectId, userId, options)
+  } finally {
+    timer.done()
+  }
+}
 
 async function getProjectCompileLimits(projectId) {
   const project = await ProjectGetter.promises.getProject(projectId, {
@@ -199,6 +215,15 @@ async function wordCount(
   clsiserverid,
   rootResourcePath
 ) {
+  if (!rootResourcePath) {
+    // Same as compile: resolve the root doc when the client did not send it.
+    const result =
+      await ProjectRootDocManager.promises.ensureRootDocumentIsValid(projectId)
+    if (!result) {
+      throw new Errors.InvalidError('no main file specified')
+    }
+    rootResourcePath = result.rootResourcePath.replace(/^\//, '')
+  }
   const limits =
     await CompileManager.promises.getProjectCompileLimits(projectId)
   return await ClsiManager.promises.wordCount(

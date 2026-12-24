@@ -10,6 +10,7 @@ import _ from 'lodash'
 import logger from '@overleaf/logger'
 import { callbackifyAll } from '@overleaf/promise-utils'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
+import Errors from '../Errors/Errors.js'
 import Modules from '../../infrastructure/Modules.mjs'
 
 const REQUEST_TIMEOUT_MS = 30 * 1000
@@ -128,9 +129,33 @@ async function setDocument(
   try {
     const { rev, modified } = JSON.parse(maybeJson)
     return { rev, modified }
-  } catch (_err) {
+  } catch (err) {
     return undefined
   }
+}
+
+/**
+ * Turns document-updater's "this write would take the doc past its size limit"
+ * response into an error callers can tell apart from a failed request, so that
+ * they can report it to the user rather than as a server error.
+ */
+function handleDocTooLargeError(err, projectId, docId) {
+  if (err instanceof RequestFailedError && err.response.status === 422) {
+    let code, limit
+    try {
+      ;({ code, limit } = JSON.parse(err.body))
+    } catch {
+      // Not the payload this understands, so it is not a size rejection.
+    }
+    if (code === 'file_too_large') {
+      throw new Errors.FileTooLargeError('doc would become too large', {
+        projectId,
+        docId,
+        limit,
+      }).withCause(err)
+    }
+  }
+  throw err
 }
 
 async function appendToDocument(
@@ -141,12 +166,134 @@ async function appendToDocument(
   source,
   trackChanges = false
 ) {
-  const maybeJson = await fetchString(
-    `${BASE_URL}/project/${projectId}/doc/${docId}/append`,
+  let maybeJson
+  try {
+    maybeJson = await fetchString(
+      `${BASE_URL}/project/${projectId}/doc/${docId}/append`,
+      {
+        method: 'POST',
+        json: {
+          lines,
+          source,
+          user_id: userId,
+          trackChanges,
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }
+    )
+  } catch (err) {
+    handleDocTooLargeError(err, projectId, docId)
+  }
+
+  // The append to document endpoint sometimes returns json and sometimes just an
+  // empty response
+  try {
+    const { rev, modified } = JSON.parse(maybeJson)
+    return { rev, modified }
+  } catch (err) {
+    return undefined
+  }
+}
+
+/**
+ * Adds the entries `bibtex` declares to the end of a .bib doc, renaming any
+ * whose citation key the doc already uses.
+ *
+ * @returns {Promise<{ keys: string[] }>} the key each added entry ended up with
+ */
+async function addBibtexEntries(
+  projectId,
+  docId,
+  userId,
+  bibtex,
+  source,
+  trackChanges = false
+) {
+  try {
+    return await fetchJson(
+      `${BASE_URL}/project/${projectId}/doc/${docId}/add-bibtex-entries`,
+      {
+        method: 'POST',
+        json: {
+          bibtex,
+          source,
+          user_id: userId,
+          trackChanges,
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }
+    )
+  } catch (err) {
+    handleDocTooLargeError(err, projectId, docId)
+  }
+}
+
+function handleEditBibtexEntryError(err, projectId, docId) {
+  if (err instanceof RequestFailedError && err.response.status === 422) {
+    let code
+    try {
+      ;({ code } = JSON.parse(err.body))
+    } catch {
+      // Not the payload this understands, so it is not a size rejection.
+    }
+    if (code === 'duplicate_citation_key') {
+      throw new Errors.DuplicateCitationKeyError(
+        'new key already exists in doc',
+        {
+          projectId,
+          docId,
+        }
+      ).withCause(err)
+    }
+    handleDocTooLargeError(err, projectId, docId)
+  }
+  throw err
+}
+
+async function editBibtexEntry(
+  projectId,
+  docId,
+  userId,
+  oldKey,
+  bibtex,
+  source,
+  trackChanges = false
+) {
+  try {
+    return await fetchJson(
+      `${BASE_URL}/project/${projectId}/doc/${docId}/edit-bibtex-entry`,
+      {
+        method: 'POST',
+        json: {
+          oldKey,
+          bibtex,
+          source,
+          user_id: userId,
+          trackChanges,
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }
+    )
+  } catch (err) {
+    logger.info({ err, projectId, docId }, 'error editing bibtex entry')
+    handleEditBibtexEntryError(err, projectId, docId)
+  }
+}
+
+async function deleteBibtexEntries(
+  projectId,
+  docId,
+  userId,
+  keys,
+  source,
+  trackChanges = false
+) {
+  return await fetchJson(
+    `${BASE_URL}/project/${projectId}/doc/${docId}/delete-bibtex-entries`,
     {
       method: 'POST',
       json: {
-        lines,
+        keys,
         source,
         user_id: userId,
         trackChanges,
@@ -154,14 +301,115 @@ async function appendToDocument(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     }
   )
+}
 
-  // The append to document endpoint sometimes returns json and sometimes just an
-  // empty response
+/**
+ * Applies `edits` to a doc in order, each replacing `oldText` with `newText`:
+ * the only match, or every match when `replaceAll` is set. Nothing is written
+ * if any edit fails. Document-updater reads and writes the doc under its
+ * lock, so a concurrent edit is never overwritten.
+ *
+ * @param {Array<{oldText: string, newText: string, replaceAll?: boolean}>} edits
+ * @returns {Promise<{ replacements: number }>} the total number of matches
+ *   replaced
+ */
+async function replaceInDocument(
+  projectId,
+  docId,
+  userId,
+  edits,
+  source,
+  trackChanges = false
+) {
   try {
-    const { rev, modified } = JSON.parse(maybeJson)
-    return { rev, modified }
-  } catch (_err) {
-    return undefined
+    return await fetchJson(
+      `${BASE_URL}/project/${projectId}/doc/${docId}/replace`,
+      {
+        method: 'POST',
+        json: {
+          edits,
+          source,
+          user_id: userId,
+          trackChanges,
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }
+    )
+  } catch (err) {
+    handleTextMatchError(err, projectId, docId)
+    handleDocTooLargeError(err, projectId, docId)
+  }
+}
+
+function handleTextMatchError(err, projectId, docId) {
+  if (err instanceof RequestFailedError && err.response.status === 422) {
+    let code, matches, edit
+    try {
+      ;({ code, matches, edit } = JSON.parse(err.body))
+    } catch {
+      return
+    }
+    if (code === 'text_match') {
+      throw new Errors.DocTextMatchError('text does not match exactly once', {
+        projectId,
+        docId,
+        matches,
+        edit,
+      }).withCause(err)
+    }
+  }
+}
+
+/**
+ * Replaces a doc's content with `lines` if the doc is still at `version`.
+ * Document-updater compares the version under its lock, so a change made
+ * since the caller read the doc is never overwritten.
+ *
+ * @returns {Promise<{ version: number }>} the doc's version after the change
+ */
+async function setDocumentIfVersion(
+  projectId,
+  docId,
+  userId,
+  { lines, version },
+  source,
+  trackChanges = false
+) {
+  try {
+    return await fetchJson(
+      `${BASE_URL}/project/${projectId}/doc/${docId}/set-if-version`,
+      {
+        method: 'POST',
+        json: {
+          lines,
+          version,
+          source,
+          user_id: userId,
+          trackChanges,
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }
+    )
+  } catch (err) {
+    handleVersionMismatchError(err, projectId, docId)
+    handleDocTooLargeError(err, projectId, docId)
+  }
+}
+
+function handleVersionMismatchError(err, projectId, docId) {
+  if (err instanceof RequestFailedError && err.response.status === 409) {
+    let code, version
+    try {
+      ;({ code, version } = JSON.parse(err.body))
+    } catch {
+      return
+    }
+    if (code === 'version_mismatch') {
+      throw new Errors.DocVersionMismatchError(
+        'doc is not at the expected version',
+        { projectId, docId, version }
+      ).withCause(err)
+    }
   }
 }
 
@@ -292,7 +540,6 @@ async function resyncProjectHistory(
     file: file.file._id,
     path: file.path,
     _hash: file.file.hash,
-    createdBlob: true,
     metadata: buildFileMetadataForHistory(file.file),
   }))
 
@@ -336,7 +583,10 @@ async function unblockProject(projectId) {
   return body.wasBlocked
 }
 
-async function updateProjectStructure(
+/**
+ * Sends a change to a project's file tree to document-updater.
+ */
+export async function updateProjectStructure(
   projectId,
   projectHistoryId,
   userId,
@@ -466,17 +716,24 @@ function _getUpdates(
 
     if (oldEntity == null) {
       // entity added
-      adds.push({
-        type: `add-${entityType}`,
-        id,
-        pathname: newEntity.path,
-        docLines: newEntity.docLines,
-        ranges: newEntity.ranges,
-        historyRangesSupport,
-        hash: newEntity.file?.hash,
-        metadata: buildFileMetadataForHistory(newEntity.file),
-        createdBlob: true,
-      })
+      if (entityType === 'doc') {
+        adds.push({
+          type: 'add-doc',
+          id,
+          pathname: newEntity.path,
+          docLines: newEntity.docLines,
+          ranges: newEntity.ranges,
+          historyRangesSupport,
+        })
+      } else {
+        adds.push({
+          type: 'add-file',
+          id,
+          pathname: newEntity.path,
+          hash: newEntity.file.hash,
+          metadata: buildFileMetadataForHistory(newEntity.file),
+        })
+      }
     } else if (newEntity.path !== oldEntity.path) {
       // entity renamed
       renames.push({
@@ -507,17 +764,6 @@ function buildFileMetadataForHistory(file) {
     delete metadata.build_id
     delete metadata.clsiServerId
   }
-  // Display/refresh-state keys the web agents keep on the file model but
-  // that the history metadata schema does not accept (@overleaf/editor-core
-  // rawLinkedFileData, which is strict per provider): importer_name
-  // (display, resolvable from UserGetter) and collection_key (zotero
-  // refresh state). Strip from history only — the file model keeps them.
-  if (metadata.importer_name !== undefined) {
-    delete metadata.importer_name
-  }
-  if (metadata.collection_key !== undefined) {
-    delete metadata.collection_key
-  }
   return metadata
 }
 
@@ -533,6 +779,11 @@ const DocumentUpdaterHandler = {
   getProjectRanges,
   setDocument,
   appendToDocument,
+  addBibtexEntries,
+  editBibtexEntry,
+  deleteBibtexEntries,
+  replaceInDocument,
+  setDocumentIfVersion,
   getProjectDocsIfMatch,
   clearProjectState,
   acceptChanges,
@@ -542,7 +793,6 @@ const DocumentUpdaterHandler = {
   resyncProjectHistory,
   blockProject,
   unblockProject,
-  updateProjectStructure,
 }
 
 export default {
