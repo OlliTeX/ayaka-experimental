@@ -247,7 +247,7 @@ if (SANDBOXED_COMPILES_ENABLED) {
     process.env.COMPILES_HOST_DIR
   if (!module.exports.path.sandboxedCompilesHostDirCompiles) {
     throw new Error(
-      'SANDBOXED_COMPILES enabled, but SANDBOXED_COMPILES_HOST_DIR_COMPILES not set'
+      'SANDBOXED_COMPILES enabled, but none of SANDBOXED_COMPILES_HOST_DIR, SANDBOXED_COMPILES_HOST_DIR_COMPILES or COMPILES_HOST_DIR is set (set SANDBOXED_COMPILES_HOST_DIR for split-topology deployments)'
     )
   }
 
