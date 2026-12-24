@@ -37,7 +37,7 @@ function RemoveSharingLinksModal({
   }
 
   return (
-    <OLModal show onHide={onCancel} size="sm" backdrop={false}>
+    <OLModal show onHide={onCancel} size="sm" backdrop={false} themed>
       <OLModalHeader>
         <OLModalTitle>{t('remove_original_sharing_links')}</OLModalTitle>
       </OLModalHeader>

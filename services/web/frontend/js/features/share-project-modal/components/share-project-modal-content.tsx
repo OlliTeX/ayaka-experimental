@@ -30,6 +30,7 @@ export default function ShareProjectModalContent({
     <OLModal
       show={show}
       onHide={cancel}
+      themed
       className="modal-link-share"
       animation={animation}
     >

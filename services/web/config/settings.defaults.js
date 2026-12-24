@@ -1789,7 +1789,10 @@ module.exports.splitTestOverrides = {
         'compile-from-history': 'enabled',
       }
     : {}),
-  'intermittent-connection-improvements': 'enabled'
+  'intermittent-connection-improvements': 'enabled',
+  // 6.4.1 Focus mode: on by default per owner decision 2026-12-24; per-instance
+  // config can still override (Settings.splitTestOverrides merge).
+  'focus-mode': 'enabled'
 }
 
 module.exports.oauthProviders = {

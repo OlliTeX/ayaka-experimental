@@ -65,6 +65,7 @@ const EditorOverLimitModal = () => {
     <OLModal
       animation
       show={show}
+      themed
       onHide={() => {
         sendMB('notification-dismiss', {
           name: 'link-sharing-collaborator-limit',
