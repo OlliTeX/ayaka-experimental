@@ -196,9 +196,10 @@ func (s *Server) handleOauth2(w http.ResponseWriter, r *http.Request, path strin
 	// split("/")[1] throws AIOOBE → the ProductionErrorHandler 500 grid.
 	segs := util.SplitURIPath(path)
 	if len(segs) < 2 {
-		// ProductionErrorHandler 500 grid (28B, NO Content-Type — Java/Jetty
-		// writes no CT; grid() keeps Go from defaulting to text/plain).
-		grid(w, http.StatusInternalServerError)
+		// Java live grid 6.4.1: GET / → 404 40B text/plain
+		// "Invalid Project ID (missing project ID)\n" (live-captured against
+		// quay.io/sharelatex/git-bridge:6.4.1 on 2026-12-24), NOT the 500 grid.
+		sendOauthText(w, http.StatusNotFound, "Invalid Project ID (missing project ID)")
 		return false, "", ""
 	}
 	project := util.RemoveAllSuffixes(segs[1], ".git")

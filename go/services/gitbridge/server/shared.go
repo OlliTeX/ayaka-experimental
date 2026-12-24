@@ -106,14 +106,20 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Bare /api redirect (all methods, 301 Location /api/ CL 0).
-	if r.URL.Path == "/api" {
-		w.Header().Set("Location", "/api/")
-		w.WriteHeader(http.StatusMovedPermanently)
-		return
-	}
-	// /api context.
+	// Bare "/api": the Java oauth2 filter gates it like every other context
+	// path (anon 401, credentialed falls through to the 404 grid) — no 301.
+	// Falling through here lets handleGitCtx → handleOauth2 apply that gate.
+	// /api context: the Java filter protects the WHOLE context (anon 401),
+	// not just the handlers we port; gate before routing so unknown /api/*
+	// paths match the live grid's 401-anon shape.
 	if len(r.URL.Path) > 4 && r.URL.Path[:5] == "/api/" {
+		if _, _, res := parseBasicAuth(r); res == credNone {
+			sendNoAuth(w)
+			return
+		} else if res == cred500 {
+			grid(w, http.StatusInternalServerError)
+			return
+		}
 		if s.handleApiCtx(w, r) {
 			return
 		}
