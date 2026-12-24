@@ -102,9 +102,41 @@ of truth) after the merge, never hand-merge.
    (`/tmp/navtest` harnesses), layout-dump contrast audit, boot test, push, notify
    peer over IMAP.
 
-## 6. Open questions for the owner
+## 6. Owner decisions (2026-12-24) — resolved
 
-- Adopt the share-project modal redesign as-is (re-skinned) or keep ours?
-- Focus mode / file-tree sorting: adopt now or after the merge stabilises?
-- Confirm companions (pandoc, pdftocairo, png2pdf) stay on their current bases
-  while the main base moves to Ubuntu 26.04, or move them too.
+- Companions (pandoc / pdftocairo / png2pdf) stay on their current bases; only
+  base + main move to Ubuntu 26.04.
+- Share-project modal redesign: adopt as-is, then re-skin in our grammar.
+- Focus mode and file-tree sorting: adopt now.
+- Plan is on the todo board (TODO-ebfbccc5 git-bridge forensics, TODO-398eaef2
+  env-friction cleanup, TODO-63750f05 Ubuntu 26.04, TODO-51ee099b feature
+  adoption, TODO-e05868ad 346-file merge, TODO-525c51d1 verification/release).
+
+## 7. git-bridge 6.4.1 forensics (container diff, jar-level)
+
+- Still Java: same architecture as ours (`exec java $GIT_BRIDGE_JVM_ARGS -jar
+  /git-bridge.jar /conf/runtime.json`). Not a language/stack attack.
+- Fat jar 47.4 MB / 20 566 classes (ours, 6.3.4) → 50.6 MB / 22 596 (6.4.1);
+  the +2 030 classes are the mongodb java driver (`com/mongodb/**`), matching the
+  new runtime-config block `dbStore: {type: sqlite|mongo, mongoConnectionString}`
+  plus `GIT_BRIDGE_SHARD` and `start.sh [mongo-import|mongo-rollback]`.
+  → optional Mongo-backed store is a new upstream capability, not a threat.
+- Breaking part is the port contract only: `internalPort` (default 8001) in the
+  runtime template; README: postback base URL targets 8001, `/git/` proxy stays 8000.
+- Upstream git-bridge source is NOT public (github.com/overleaf/git-bridge prompts
+  for auth), so jar/config diffing is the only visibility; our fork has 208 Java
+  sources under `services/git-bridge/src` if we must implement the 8001 listener
+  ourselves.
+- Texpreview peer's env-friction list (14 items + compose wiring) is captured in
+  TODO-398eaef2 for source-side removal before 6.4.1 lands.
+
+## 8. Build-pipeline fixes found en route
+
+- `server-ce/genScript.js` ran `yarn run precompile-pug &` in background BEFORE
+  `yarn install` → ERR_MODULE_NOT_FOUND race; now foreground after install
+  (`2fa87c789c`).
+- The precompile duplicate-meta gate then caught a real regression from the r14
+  central user-settings hydration: `layout-base.pug` gained `ol-userSettings`
+  while `project/editor/_meta.pug` and `project/list-react.pug` already emitted it
+  → removed the two per-view duplicates, layout-base is the single source
+  (`5daae5df3d`).
