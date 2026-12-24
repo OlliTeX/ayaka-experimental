@@ -25,6 +25,11 @@ gen_b64() { openssl rand -base64 32; }
   echo "OVERLEAF_SESSION_SECRET=$(gen_hex)"
   echo "LLM_KEY_SECRET=$(gen_hex)"
   echo "OVERLEAF_INVITE_TOKEN_SECRET=$(openssl rand -base64 32)"
+  # compose enables DROPBOX_ENABLED=true and the production-layout image's
+  # init secret-check demands the trio; test-only placeholders are fine here.
+  echo "DROPBOX_APP_KEY=e2e-test-key"
+  echo "DROPBOX_APP_SECRET=e2e-test-secret"
+  echo "DROPBOX_TOKEN_CIPHER_PASSWORD=$(openssl rand -hex 16)"
 } > .env.test
 echo "[stack] generated fresh bootstrap secrets (.env.test, gitignored)"
 
