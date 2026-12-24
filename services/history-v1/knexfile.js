@@ -1,18 +1,18 @@
-const config = require('config')
+import Settings from '@overleaf/settings'
 
 const baseConfig = {
   client: 'postgresql',
-  connection: config.herokuDatabaseUrl || config.databaseUrl,
+  connection: Settings.herokuDatabaseUrl || Settings.databaseUrl,
   pool: {
-    min: parseInt(config.databasePoolMin, 10),
-    max: parseInt(config.databasePoolMax, 10),
+    min: Settings.databasePoolMin,
+    max: Settings.databasePoolMax,
   },
   migrations: {
     tableName: 'knex_migrations',
   },
 }
 
-module.exports = {
+export default {
   development: baseConfig,
   production: baseConfig,
   test: baseConfig,
