@@ -6,6 +6,7 @@ import ClickableElementEnhancer from '@/shared/components/clickable-element-enha
 import OLButton from '@/shared/components/ol/ol-button'
 import { PermissionsLevel } from '@/features/ide-react/types/permissions'
 import { useProjectContext } from '@/shared/context/project-context'
+import { canOfferReviewerRole } from '@/features/share-project-modal/utils/reviewer-role'
 import {
   resendInvite,
   sendInviteParams,
@@ -14,12 +15,12 @@ import {
 import { ContactItem } from '@/features/share-project-modal/components/select-collaborators'
 import { useShareProjectContext } from '@/features/share-project-modal/components/share-project-modal'
 import useIsMounted from '@/shared/hooks/use-is-mounted'
-import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { sendMB } from '@/infrastructure/event-tracking'
 import MaterialIcon, {
   AvailableUnfilledIcon,
 } from '@/shared/components/material-icon'
 import { isValidEmail } from '@/shared/utils/email'
+import { isSharingPolicyEnabled } from '@/features/share-project-modal/utils/sharing-policy'
 
 type AddCollaboratorsSelectProps = {
   readOnly?: boolean
@@ -28,6 +29,8 @@ type AddCollaboratorsSelectProps = {
   inputValue?: string
   onInviteSuccess?: () => void
   hasErrors?: boolean
+  // resolves to false when the group sharing policy refuses any of the emails
+  waitForInviteeChecks?: (emails: string[]) => Promise<boolean>
 }
 
 function AddCollaboratorsSelect({
@@ -37,15 +40,15 @@ function AddCollaboratorsSelect({
   inputValue,
   onInviteSuccess,
   hasErrors,
+  waitForInviteeChecks,
 }: AddCollaboratorsSelectProps) {
-  const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
   const { t } = useTranslation()
   const { features } = useProjectContext()
   const [privileges, setPrivileges] = useState<PermissionsLevel>('readAndWrite')
 
   const isMounted = useIsMounted()
 
-  const { setInFlight, setError } = useShareProjectContext()
+  const { setError } = useShareProjectContext()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { projectId, project, updateProject } = useProjectContext()
   const sendInviteHook = useSendInvite()
@@ -65,7 +68,7 @@ function AddCollaboratorsSelect({
       },
     ]
 
-    if (features.trackChangesVisible) {
+    if (features.trackChangesVisible && canOfferReviewerRole()) {
       options.push({
         key: 'review',
         label: t('reviewer'),
@@ -98,15 +101,25 @@ function AddCollaboratorsSelect({
       return
     }
 
+    setError(undefined)
+    setIsSubmitting(true)
+
+    // An email typed just before clicking is only committed on blur, so its
+    // check can still be in flight. Refused emails keep their chips and errors.
+    if (waitForInviteeChecks) {
+      const allowed = await waitForInviteeChecks(
+        selectedItems.map(contact =>
+          contact.type === 'user' ? contact.email : contact.display
+        )
+      )
+      if (!allowed || !isMounted.current) {
+        setIsSubmitting(false)
+        return
+      }
+    }
+
     // reset the selected items
     reset()
-
-    setError(undefined)
-    if (isSharingUpdatesEnabled) {
-      setIsSubmitting(true)
-    } else {
-      setInFlight(true)
-    }
 
     let hasError = false
     let hasInvited = false
@@ -151,6 +164,8 @@ function AddCollaboratorsSelect({
 
         sendMB('collaborator-invited', {
           project_id: projectId,
+          // NOTE: always true since the sharing-updates split test was removed; kept so analytics stays backwards compatible
+          sharingUpdates: true,
           // invitation is only populated on successful invite, meaning that for paywall and other cases this will be null
           successful_invite: !!data.invite,
           users_updated: !!(data.users || data.user),
@@ -175,11 +190,7 @@ function AddCollaboratorsSelect({
         })
       } catch (error: any) {
         hasError = true
-        if (isSharingUpdatesEnabled) {
-          setIsSubmitting(false)
-        } else {
-          setInFlight(false)
-        }
+        setIsSubmitting(false)
         setError(
           error.data?.errorReason ||
             (error.response?.status === 429
@@ -192,11 +203,7 @@ function AddCollaboratorsSelect({
       if (data.error) {
         hasError = true
         setError(data.error)
-        if (isSharingUpdatesEnabled) {
-          setIsSubmitting(false)
-        } else {
-          setInFlight(false)
-        }
+        setIsSubmitting(false)
       } else if (data.invite) {
         hasInvited = true
         updateProject({
@@ -218,22 +225,14 @@ function AddCollaboratorsSelect({
       } else {
         hasError = true
         setError('generic_something_went_wrong')
-        if (isSharingUpdatesEnabled) {
-          setIsSubmitting(false)
-        } else {
-          setInFlight(false)
-        }
+        setIsSubmitting(false)
       }
 
       // wait for a short time, so canAddCollaborators has time to update with new collaborator information
       await new Promise(resolve => setTimeout(resolve, 100))
     }
 
-    if (isSharingUpdatesEnabled) {
-      setIsSubmitting(false)
-    } else {
-      setInFlight(false)
-    }
+    setIsSubmitting(false)
 
     if (!hasError && hasInvited) {
       onInviteSuccess?.()
@@ -242,7 +241,6 @@ function AddCollaboratorsSelect({
     currentMemberEmails,
     invites,
     isMounted,
-    isSharingUpdatesEnabled,
     members,
     onInviteSuccess,
     privileges,
@@ -251,8 +249,8 @@ function AddCollaboratorsSelect({
     selectedItems,
     sendInviteHook,
     setError,
-    setInFlight,
     updateProject,
+    waitForInviteeChecks,
   ])
 
   const canInvite =
@@ -262,7 +260,13 @@ function AddCollaboratorsSelect({
       !currentMemberEmails.includes(inputValue.toLowerCase())) ||
       selectedItems.length > 0)
 
-  const showPermissionsSelect = Boolean(inputValue) || selectedItems.length > 0
+  // With sharing policies, only once the input looks like the start of an
+  // email address: an '@' followed by at least one letter or digit
+  const showPermissionsSelect = isSharingPolicyEnabled()
+    ? /@[\p{L}\p{N}]/u.test(inputValue ?? '') ||
+      canInvite ||
+      selectedItems.length > 0
+    : Boolean(inputValue) || selectedItems.length > 0
 
   const permissionComponent = (
     <Select
@@ -273,7 +277,6 @@ function AddCollaboratorsSelect({
       itemToSubtitle={item => item?.description || ''}
       itemToDisabled={item => !!(readOnly && item?.key !== 'readOnly')}
       itemToLeadingIcon={item =>
-        isSharingUpdatesEnabled &&
         item && <MaterialIcon type={item.icon} unfilled />
       }
       selected={privilegeOptions.find(option => option.key === privileges)}
@@ -282,25 +285,21 @@ function AddCollaboratorsSelect({
           setPrivileges(item.key)
         }
       }}
-      selectedIcon={isSharingUpdatesEnabled}
-      size={isSharingUpdatesEnabled ? 'lg' : undefined}
+      selectedIcon
+      size="lg"
     />
   )
 
   return (
     <>
-      {isSharingUpdatesEnabled
-        ? showPermissionsSelect
-          ? permissionComponent
-          : null
-        : permissionComponent}
+      {showPermissionsSelect && permissionComponent}
       <ClickableElementEnhancer
         as={OLButton}
         onClick={handleSubmit}
         variant="primary"
-        size={isSharingUpdatesEnabled ? 'lg' : undefined}
-        disabled={isSharingUpdatesEnabled && !canInvite}
-        isLoading={isSharingUpdatesEnabled && isSubmitting}
+        size="lg"
+        disabled={!canInvite}
+        isLoading={isSubmitting}
       >
         {t('invite')}
       </ClickableElementEnhancer>

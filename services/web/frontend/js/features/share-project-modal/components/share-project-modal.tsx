@@ -3,22 +3,24 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react'
 import ShareProjectModalContent from './share-project-modal-content'
 import { useProjectContext } from '@/shared/context/project-context'
-import {
-  useFeatureFlag,
-  useSplitTestContext,
-} from '@/shared/context/split-test-context'
+import { useSplitTestContext } from '@/shared/context/split-test-context'
 import { sendMB } from '@/infrastructure/event-tracking'
 import { useEditorContext } from '@/shared/context/editor-context'
+import { useCanManageAccess } from '@/features/share-project-modal/hooks/use-can-manage-access'
 import customLocalStorage from '@/infrastructure/local-storage'
 import { FetchError } from '@/infrastructure/fetch-json'
 import {
   getSharingLink,
   SharingLinkData,
 } from '@/features/share-project-modal/utils/api'
+import { useConnectionContext } from '@/features/ide-react/context/connection-context'
+import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
+import useCollaboratorSlots from '@/features/share-project-modal/hooks/use-collaborator-slots'
 
 export type ProjectAccessType =
   | 'legacyLinkSharing'
@@ -29,9 +31,6 @@ export type ProjectAccessType =
 export type ShareProjectContextValue = {
   monitorRequest: <T extends Promise<unknown>>(request: () => T) => T
   inFlight: boolean
-  setInFlight: React.Dispatch<
-    React.SetStateAction<ShareProjectContextValue['inFlight']>
-  >
   error: string | undefined
   setError: React.Dispatch<
     React.SetStateAction<ShareProjectContextValue['error']>
@@ -46,6 +45,7 @@ export type ShareProjectContextValue = {
   >
   sharingLinkData: SharingLinkData | null
   setSharingLinkData: (data: SharingLinkData | null) => void
+  copySharingLinkButtonRef: React.RefObject<HTMLButtonElement>
 }
 
 const SHOW_MODAL_COOLDOWN_PERIOD = 24 * 60 * 60 * 1000 // 24 hours
@@ -84,6 +84,7 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
   const [error, setError] = useState<ShareProjectContextValue['error']>()
   const [sharingLinkData, setSharingLinkData] =
     useState<SharingLinkData | null>(null)
+  const copySharingLinkButtonRef = useRef<HTMLButtonElement>(null)
   const [projectAccess, setProjectAccess] = useState<
     ProjectAccessType | undefined
   >()
@@ -93,34 +94,20 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
 
   const { project, projectId } = useProjectContext()
   const { isProjectOwner } = useEditorContext()
+  const canManageAccess = useCanManageAccess()
   const { publicAccessLevel } = project || {}
+  const { hasExceededCollaboratorLimit, haveAnyEditorsBeenDowngraded } =
+    useCollaboratorSlots()
 
   const { splitTestVariants } = useSplitTestContext()
-  const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
-  const isNewLinkEnabled = useFeatureFlag('sharing-updates-new-link')
 
   // show the new share modal if project owner
   // is over collaborator limit or has pending editors (once every 24 hours)
   useEffect(() => {
-    const hasExceededCollaboratorLimit = () => {
-      if (!isProjectOwner || !project || !project.features) {
-        return false
-      }
-
-      if (project.features.collaborators === -1) {
-        return false
-      }
-      return (
-        project.members.filter(member =>
-          ['readAndWrite', 'review'].includes(member.privileges)
-        ).length > (project.features.collaborators ?? 1) ||
-        project.members.some(
-          member => member.pendingEditor || member.pendingReviewer
-        )
-      )
-    }
-
-    if (hasExceededCollaboratorLimit()) {
+    if (
+      isProjectOwner &&
+      (hasExceededCollaboratorLimit || haveAnyEditorsBeenDowngraded)
+    ) {
       const localStorageKey = `last-shown-share-modal.${projectId}`
       const lastShownShareModalTime =
         customLocalStorage.getItem(localStorageKey)
@@ -132,7 +119,13 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
         customLocalStorage.setItem(localStorageKey, Date.now())
       }
     }
-  }, [project, isProjectOwner, handleOpen, projectId])
+  }, [
+    isProjectOwner,
+    hasExceededCollaboratorLimit,
+    haveAnyEditorsBeenDowngraded,
+    handleOpen,
+    projectId,
+  ])
 
   // send tracking event when the modal is opened
   useEffect(() => {
@@ -140,9 +133,12 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
       sendMB('share-modal-opened', {
         splitTestVariant: splitTestVariants['null-test-share-modal'],
         project_id: projectId,
+        // NOTE: always true since the sharing-updates split test was removed; kept so analytics stays backwards compatible
+        sharingUpdates: true,
+        isProjectOwner,
       })
     }
-  }, [splitTestVariants, projectId, show])
+  }, [splitTestVariants, projectId, show, isProjectOwner])
 
   // reset error when the modal is opened
   useEffect(() => {
@@ -151,21 +147,12 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
     }
   }, [show])
 
+  const latestSharingLinkRequest = useRef(0)
   const handleShow = useCallback(async () => {
-    if (!isSharingUpdatesEnabled || !isProjectOwner) {
-      return
-    }
-
-    // When the new reusable-link feature is off, derive access purely from the
-    // project's publicAccessLevel (legacy token-based sharing) and avoid the
-    // reusable sharing-link endpoint, which is gated behind the same flag.
-    if (!isNewLinkEnabled) {
+    const request = ++latestSharingLinkRequest.current
+    if (!canManageAccess) {
       setSharingLinkData(null)
-      setProjectAccess(
-        publicAccessLevel === 'tokenBased'
-          ? 'legacyLinkSharing'
-          : 'onlyInvitedPeople'
-      )
+      setProjectAccess(undefined)
       return
     }
 
@@ -177,6 +164,9 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
 
     try {
       const data = await getSharingLink(projectId)
+      if (request !== latestSharingLinkRequest.current) {
+        return
+      }
 
       setSharingLinkData(data)
 
@@ -188,6 +178,9 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
         setProjectAccess('anyoneWithTheLink')
       }
     } catch (error) {
+      if (request !== latestSharingLinkRequest.current) {
+        return
+      }
       if (error instanceof FetchError && error.response?.status === 404) {
         setSharingLinkData(null)
         setProjectAccess('onlyInvitedPeople')
@@ -201,13 +194,27 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
           'generic_something_went_wrong'
       )
     }
-  }, [
-    publicAccessLevel,
-    projectId,
-    isSharingUpdatesEnabled,
-    isNewLinkEnabled,
-    isProjectOwner,
-  ])
+  }, [publicAccessLevel, projectId, canManageAccess])
+
+  useEffect(() => {
+    if (show) {
+      handleShow()
+    }
+  }, [show, handleShow])
+
+  const { socket } = useConnectionContext()
+  useSocketListener(
+    socket,
+    'project:membership:changed',
+    useCallback(
+      (data: { linkSharing?: boolean }) => {
+        if (show && data?.linkSharing) {
+          handleShow()
+        }
+      },
+      [show, handleShow]
+    )
+  )
 
   // close the modal if not in flight
   const cancel = useCallback(() => {
@@ -246,7 +253,6 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
       value={{
         monitorRequest,
         inFlight,
-        setInFlight,
         error,
         setError,
         successActionMessage,
@@ -255,14 +261,12 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
         setProjectAccess,
         sharingLinkData,
         setSharingLinkData,
+        copySharingLinkButtonRef,
       }}
     >
       <ShareProjectModalContent
         animation={animation}
-        onShow={handleShow}
         cancel={cancel}
-        error={error}
-        inFlight={inFlight}
         show={show}
         projectName={project.name}
       />

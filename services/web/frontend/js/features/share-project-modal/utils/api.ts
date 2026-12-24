@@ -1,4 +1,5 @@
 import {
+  GrantedPrivilegeLevel,
   ProjectMember,
   RequestedPrivilegeLevel,
 } from '@/shared/context/types/project-metadata'
@@ -18,10 +19,12 @@ export type SharingLinkPrivileges =
   | false
 
 export type SharingLinkData = {
-  _id: string
   token: string
   privileges: SharingLinkPrivileges
   subscriptionId?: string
+  // true when link-sharing editors are currently limited to viewing because the
+  // project is over its collaborator limit
+  downgraded?: boolean
 }
 
 export function getSharingLink(projectId: string) {
@@ -53,6 +56,12 @@ export function sendInviteParams(
   ] as const
 }
 
+export function checkInvitee(projectId: string, email: string) {
+  return postJSON<{ allowed: boolean }>(`/project/${projectId}/invite/check`, {
+    body: { email },
+  })
+}
+
 export function useSendInvite() {
   return useFetchWithRecaptcha(postJSON, { action: 'invite' })
 }
@@ -68,7 +77,7 @@ export function revokeInvite(projectId: string, invite: ProjectMember) {
 export function updateMember(
   projectId: string,
   member: ProjectMember,
-  data: { privilegeLevel: PermissionsLevel }
+  data: { privilegeLevel: PermissionsLevel; managingEditor?: boolean }
 ) {
   return putJSON(`/project/${projectId}/users/${member._id}`, {
     body: data,
@@ -91,24 +100,59 @@ export function requestAccess(
   })
 }
 
+// Where the owner acted on the request, recorded with the analytics event.
+export type AccessRequestSource = 'share-modal' | 'project-list'
+
 export function declineAccessRequest(
   projectId: string,
   userId: string,
-  notify: boolean
+  notify: boolean,
+  source: AccessRequestSource
 ) {
   return deleteJSON(`/project/${projectId}/access-requests/${userId}`, {
-    body: { notify },
+    body: { notify, source },
   })
 }
 
 export function grantAccessRequest(
   projectId: string,
   userId: string,
-  privilegeLevel: RequestedPrivilegeLevel,
-  notify: boolean
+  privilegeLevel: GrantedPrivilegeLevel,
+  notify: boolean,
+  source: AccessRequestSource
 ) {
   return postJSON(`/project/${projectId}/access-requests/${userId}/grant`, {
-    body: { privilegeLevel, notify },
+    body: { privilegeLevel, notify, source },
+  })
+}
+
+// Matches the bulk routes' validation
+export const MAX_BULK_ACCESS_REQUESTS = 50
+
+export type AccessRequestGrant = {
+  userId: string
+  privilegeLevel: GrantedPrivilegeLevel
+}
+
+export function grantAccessRequests(
+  projectId: string,
+  requests: AccessRequestGrant[],
+  notify: boolean,
+  source: AccessRequestSource
+) {
+  return postJSON(`/project/${projectId}/access-requests/grant`, {
+    body: { requests, notify, source },
+  })
+}
+
+export function declineAccessRequests(
+  projectId: string,
+  userIds: string[],
+  notify: boolean,
+  source: AccessRequestSource
+) {
+  return postJSON(`/project/${projectId}/access-requests/decline`, {
+    body: { userIds, notify, source },
   })
 }
 

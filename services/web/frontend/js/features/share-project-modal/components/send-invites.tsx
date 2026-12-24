@@ -3,28 +3,23 @@ import AddCollaboratorsUpgrade from './add-collaborators-upgrade'
 import CollaboratorsLimitUpgrade from './collaborators-limit-upgrade'
 import AccessLevelsChanged from './access-levels-changed'
 import OLRow from '@/shared/components/ol/ol-row'
-import classnames from 'classnames'
-import { useFeatureFlag } from '@/shared/context/split-test-context'
+import { useShareProjectContext } from '@/features/share-project-modal/components/share-project-modal'
+import useCollaboratorSlots from '@/features/share-project-modal/hooks/use-collaborator-slots'
 
-export default function SendInvites({
-  canAddCollaborators,
-  hasExceededCollaboratorLimit,
-  haveAnyEditorsBeenDowngraded,
-  somePendingEditorsResolved,
-}: {
-  canAddCollaborators: boolean
-  hasExceededCollaboratorLimit: boolean
-  haveAnyEditorsBeenDowngraded: boolean
-  somePendingEditorsResolved: boolean
-}) {
-  const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
+export default function SendInvites() {
+  const {
+    canAddCollaborators,
+    hasExceededCollaboratorLimit,
+    haveAnyEditorsBeenDowngraded,
+    somePendingEditorsResolved,
+  } = useCollaboratorSlots()
+  const { sharingLinkData } = useShareProjectContext()
+  // True when link-sharing editors are being limited to view-only because the
+  // project is over its collaborator limit (some or all of them).
+  const linkSharingDowngraded = Boolean(sharingLinkData?.downgraded)
 
   return (
-    <OLRow
-      className={classnames('invite-controls', {
-        'pb-3': isSharingUpdatesEnabled,
-      })}
-    >
+    <OLRow className="invite-controls pb-3">
       {hasExceededCollaboratorLimit && !haveAnyEditorsBeenDowngraded && (
         <AddCollaboratorsUpgrade />
       )}
@@ -35,9 +30,11 @@ export default function SendInvites({
         />
       )}
 
-      {!canAddCollaborators &&
-        !hasExceededCollaboratorLimit &&
-        !haveAnyEditorsBeenDowngraded && <CollaboratorsLimitUpgrade />}
+      {!hasExceededCollaboratorLimit &&
+        !haveAnyEditorsBeenDowngraded &&
+        (!canAddCollaborators || linkSharingDowngraded) && (
+          <CollaboratorsLimitUpgrade />
+        )}
       <AddCollaborators readOnly={!canAddCollaborators} />
     </OLRow>
   )

@@ -6,11 +6,16 @@ import { useUserContext } from '@/shared/context/user-context'
 import { debugConsole } from '@/utils/debugging'
 import getMeta from '@/utils/meta'
 import { sendMB } from '@/infrastructure/event-tracking'
+import { isLinkAccessAllowed } from '@/features/share-project-modal/utils/sharing-policy'
 
 export default function CopySharingLinkButton() {
   const { t } = useTranslation()
-  const { sharingLinkData, projectAccess, setSuccessActionMessage } =
-    useShareProjectContext()
+  const {
+    sharingLinkData,
+    projectAccess,
+    setSuccessActionMessage,
+    copySharingLinkButtonRef,
+  } = useShareProjectContext()
   const { projectId } = useProjectContext()
   const { isAdmin } = useUserContext()
 
@@ -18,7 +23,9 @@ export default function CopySharingLinkButton() {
     Boolean(navigator.clipboard?.writeText) &&
     Boolean(sharingLinkData?.token) &&
     (projectAccess?.startsWith('anyoneInXyzWithTheLink') ||
-      projectAccess === 'anyoneWithTheLink')
+      projectAccess === 'anyoneWithTheLink') &&
+    // Nobody new can join through a link the group sharing policy disallows
+    isLinkAccessAllowed(projectAccess)
 
   const handleCopyClick = () => {
     if (!sharingLinkData?.token) {
@@ -43,6 +50,7 @@ export default function CopySharingLinkButton() {
 
   return (
     <OLButton
+      ref={copySharingLinkButtonRef}
       variant="secondary"
       leadingIcon={isCopyBtnEnabled ? 'link' : 'link_off'}
       disabled={!isCopyBtnEnabled}

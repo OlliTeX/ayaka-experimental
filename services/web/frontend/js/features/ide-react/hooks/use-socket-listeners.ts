@@ -1,26 +1,48 @@
 import { useTranslation } from 'react-i18next'
 import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
-import {
-  listProjectAccessRequests,
-  listProjectInvites,
-  listProjectMembers,
-} from '@/features/share-project-modal/utils/api'
+import useRefreshProjectAccess from '@/features/share-project-modal/hooks/use-refresh-project-access'
 import { useProjectContext } from '@/shared/context/project-context'
+import { useCanManageAccess } from '@/features/share-project-modal/hooks/use-can-manage-access'
 import { useConnectionContext } from '@/features/ide-react/context/connection-context'
-import { useIdeReactContext } from '@/features/ide-react/context/ide-react-context'
 import { useModalsContext } from '@/features/ide-react/context/modals-context'
-import { debugConsole } from '@/utils/debugging'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { debounce } from 'lodash'
 import { PublicAccessLevel } from '../../../../../types/public-access-level'
 import { useLocation } from '@/shared/hooks/use-location'
+import { fileTreeIsInHistory } from '@/features/ide-react/editor/ot-migration-stages'
+import type { WorkspacePrivilegeLevel } from '@ol-types/workspaces'
 
 function useSocketListeners() {
   const { t } = useTranslation()
   const { socket } = useConnectionContext()
   const { showGenericMessageModal } = useModalsContext()
-  const { permissionsLevel } = useIdeReactContext()
-  const { projectId, updateProject } = useProjectContext()
+  const canManageAccess = useCanManageAccess()
+  const { project, updateProject } = useProjectContext()
   const location = useLocation()
+
+  const { refreshMembers, refreshAccessRequests, refreshInvites } =
+    useRefreshProjectAccess()
+
+  // batch grants trigger refreshes for each member, so prevent sending one for every person
+  // when one would suffice (we handle the whole batch at once, so no possibility of partials)
+  const debouncedRefreshMembers = useMemo(
+    () => debounce(refreshMembers, 250),
+    [refreshMembers]
+  )
+  useEffect(() => {
+    return function cancelPendingRefresh() {
+      debouncedRefreshMembers.cancel()
+    }
+  }, [debouncedRefreshMembers])
+
+  const couldManageAccess = useRef(canManageAccess)
+  useEffect(() => {
+    if (canManageAccess && !couldManageAccess.current) {
+      refreshAccessRequests()
+      refreshInvites()
+    }
+    couldManageAccess.current = canManageAccess
+  }, [canManageAccess, refreshAccessRequests, refreshInvites])
 
   useSocketListener(
     socket,
@@ -60,17 +82,31 @@ function useSocketListeners() {
   useSocketListener(
     socket,
     'project:collaboratorAccessLevel:changed',
-    useCallback(() => {
-      listProjectMembers(projectId)
-        .then(({ members }) => {
-          if (members) {
-            updateProject({ members })
-          }
-        })
-        .catch(err => {
-          debugConsole.error('Error fetching members for project', err)
-        })
-    }, [projectId, updateProject])
+    debouncedRefreshMembers
+  )
+
+  const workspace = project?.workspace
+  useSocketListener(
+    socket,
+    'project:workspaceAccessLevel:changed',
+    useCallback(
+      (data: {
+        privilegeLevel?: WorkspacePrivilegeLevel
+        defaultPrivilegeLevel?: WorkspacePrivilegeLevel
+      }) => {
+        if (workspace && data.privilegeLevel) {
+          updateProject({
+            workspace: {
+              ...workspace,
+              privilegeLevel: data.privilegeLevel,
+              defaultPrivilegeLevel:
+                data.defaultPrivilegeLevel ?? workspace.defaultPrivilegeLevel,
+            },
+          })
+        }
+      },
+      [workspace, updateProject]
+    )
   )
 
   useSocketListener(
@@ -83,45 +119,37 @@ function useSocketListeners() {
         accessRequests?: boolean
       }) => {
         if (data.members) {
-          listProjectMembers(projectId)
-            .then(({ members }) => {
-              if (members) {
-                updateProject({ members })
-              }
-            })
-            .catch(err => {
-              debugConsole.error('Error fetching members for project', err)
-            })
+          debouncedRefreshMembers()
         }
 
-        // Access requests are admin-only, so only the owner refetches them;
-        // a requester's own `myAccessRequest` comes from the editor bootstrap.
-        if (data.accessRequests && permissionsLevel === 'owner') {
-          listProjectAccessRequests(projectId)
-            .then(({ editAccessRequests }) => {
-              updateProject({ editAccessRequests })
-            })
-            .catch(err => {
-              debugConsole.error(
-                'Error fetching access requests for project',
-                err
-              )
-            })
+        // Only those who can manage access may list access requests; a
+        // requester's own `myAccessRequest` comes from the editor bootstrap.
+        if (data.accessRequests && canManageAccess) {
+          refreshAccessRequests()
         }
 
-        if (data.invites && permissionsLevel === 'owner') {
-          listProjectInvites(projectId)
-            .then(({ invites }) => {
-              if (invites) {
-                updateProject({ invites })
-              }
-            })
-            .catch(err => {
-              debugConsole.error('Error fetching invites for project', err)
-            })
+        if (data.invites && canManageAccess) {
+          refreshInvites()
         }
       },
-      [projectId, updateProject, permissionsLevel]
+      [
+        canManageAccess,
+        debouncedRefreshMembers,
+        refreshAccessRequests,
+        refreshInvites,
+      ]
+    )
+  )
+
+  useSocketListener(
+    socket,
+    'rootDocUpdated',
+    useCallback(
+      (payload: string) => {
+        if (fileTreeIsInHistory()) return
+        updateProject({ rootDocId: payload })
+      },
+      [updateProject]
     )
   )
 

@@ -5,20 +5,20 @@ import MaterialIcon from '@/shared/components/material-icon'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
-import { useEditorContext } from '@/shared/context/editor-context'
+import { useCanManageAccess } from '@/features/share-project-modal/hooks/use-can-manage-access'
 import { useProjectContext } from '@/shared/context/project-context'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
 
 export default function ShareProjectButton() {
   const { t } = useTranslation()
   const { sendEventOnce } = useEditorAnalytics()
-  const { isProjectOwner } = useEditorContext()
+  const canManageAccess = useCanManageAccess()
   const { project } = useProjectContext()
   const isDisabledDueToNetworkStall = useIsNetworkStalled()
 
   const [showShareModal, setShowShareModal] = useState(false)
 
-  const accessRequestCount = isProjectOwner
+  const accessRequestCount = canManageAccess
     ? (project?.editAccessRequests?.length ?? 0)
     : 0
 

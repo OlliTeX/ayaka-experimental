@@ -3,10 +3,16 @@ import { useTranslation } from 'react-i18next'
 
 export default function MemberPrivileges({
   privileges,
+  managingEditor = false,
 }: {
   privileges: ProjectMember['privileges']
+  managingEditor?: boolean
 }) {
   const { t } = useTranslation()
+
+  if (managingEditor && privileges === 'readAndWrite') {
+    return t('managing_editor')
+  }
 
   switch (privileges) {
     case 'readAndWrite':

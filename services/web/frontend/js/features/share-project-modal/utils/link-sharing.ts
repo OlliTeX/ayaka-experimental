@@ -1,4 +1,4 @@
-import { formatDate } from '@/utils/dates'
+import { formatDate } from '@/shared/utils/format-date'
 
 export const linkSharingEnforcementDate = formatDate(
   new Date(2024, 7, 26),

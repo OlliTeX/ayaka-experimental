@@ -5,10 +5,6 @@ import MemberPrivileges from './member-privileges'
 import { resendInvite, revokeInvite } from '../utils/api'
 import { useProjectContext } from '@/shared/context/project-context'
 import { sendMB } from '@/infrastructure/event-tracking'
-import OLRow from '@/shared/components/ol/ol-row'
-import OLCol from '@/shared/components/ol/ol-col'
-import OLTooltip from '@/shared/components/ol/ol-tooltip'
-import OLButton from '@/shared/components/ol/ol-button'
 import OLBadge from '@/shared/components/ol/ol-badge'
 import DropdownMenuItem from '@/shared/components/dropdown/dropdown-menu-item'
 import {
@@ -18,29 +14,28 @@ import {
 } from '@/shared/components/ol/ol-dropdown-menu'
 import ShareProjectModalRow from '@/features/share-project-modal/components/share-project-modal-row'
 import MaterialIcon from '@/shared/components/material-icon'
+import MemberAvatar from '@/features/share-project-modal/components/member-avatar'
 import { ProjectMember } from '@/shared/context/types/project-metadata'
-import { useFeatureFlag } from '@/shared/context/split-test-context'
 
 export default function Invite({
   invite,
-  isProjectOwner,
+  canManageAccess,
 }: {
   invite: ProjectMember
-  isProjectOwner: boolean
+  canManageAccess: boolean
 }) {
-  const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
   const { t } = useTranslation()
 
-  return isSharingUpdatesEnabled ? (
+  return (
     <ShareProjectModalRow>
       <div className="d-inline-flex align-items-center h5 m-0 gap-2">
-        <MaterialIcon type="person" unfilled />
+        <MemberAvatar />
         <div className="px-2">{invite.email}</div>
-        <OLBadge bg="light" text="dark">
+        <OLBadge bg="light" className="pending-invite-badge">
           {t('pending_invite')}
         </OLBadge>
       </div>
-      {isProjectOwner ? (
+      {canManageAccess ? (
         <OLDropdown align="end" onSelect={() => {}}>
           <OLDropdownToggle
             variant="ghost"
@@ -49,7 +44,7 @@ export default function Invite({
             <MemberPrivileges privileges={invite.privileges} />
             <MaterialIcon type="keyboard_arrow_down" />
           </OLDropdownToggle>
-          <OLDropdownMenu>
+          <OLDropdownMenu popperConfig={{ strategy: 'fixed' }} renderOnMount>
             <ResendInvite invite={invite} />
             <RevokeInvite invite={invite} />
           </OLDropdownMenu>
@@ -62,32 +57,10 @@ export default function Invite({
         </div>
       )}
     </ShareProjectModalRow>
-  ) : (
-    <OLRow className="project-invite">
-      <OLCol xs={8}>
-        <div>{invite.email}</div>
-        <div className="small">
-          {t('invite_not_accepted')}
-          .&nbsp;
-          {isProjectOwner && <ResendInvite invite={invite} />}
-        </div>
-      </OLCol>
-
-      <OLCol xs={3} className="text-end">
-        <MemberPrivileges privileges={invite.privileges} />
-      </OLCol>
-
-      {isProjectOwner && (
-        <OLCol xs={1} className="text-center">
-          <RevokeInvite invite={invite} />
-        </OLCol>
-      )}
-    </OLRow>
   )
 }
 
 function ResendInvite({ invite }: { invite: ProjectMember }) {
-  const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
   const { t } = useTranslation()
   const { monitorRequest, setError, inFlight, setSuccessActionMessage } =
     useShareProjectContext()
@@ -119,7 +92,7 @@ function ResendInvite({ invite }: { invite: ProjectMember }) {
     [invite, monitorRequest, projectId, setError, setSuccessActionMessage, t]
   )
 
-  return isSharingUpdatesEnabled ? (
+  return (
     <DropdownMenuItem
       as="button"
       leadingIcon={<MaterialIcon type="mail" unfilled />}
@@ -128,21 +101,10 @@ function ResendInvite({ invite }: { invite: ProjectMember }) {
     >
       {t('resend_invite')}
     </DropdownMenuItem>
-  ) : (
-    <OLButton
-      variant="link"
-      className="btn-inline-link"
-      onClick={handleClick}
-      disabled={inFlight}
-      // ref={buttonRef}
-    >
-      {t('resend')}
-    </OLButton>
   )
 }
 
 function RevokeInvite({ invite }: { invite: ProjectMember }) {
-  const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
   const { t } = useTranslation()
   const { monitorRequest, setSuccessActionMessage } = useShareProjectContext()
   const { projectId, project, updateProject } = useProjectContext()
@@ -161,12 +123,14 @@ function RevokeInvite({ invite }: { invite: ProjectMember }) {
         project_id: projectId,
         current_invites_amount: updatedInvites.length,
         current_collaborators_amount: members?.length || 0,
+        // NOTE: always true since the sharing-updates split test was removed; kept so analytics stays backwards compatible
+        sharingUpdates: true,
       })
       setSuccessActionMessage(t('invite_revoked'))
     })
   }
 
-  return isSharingUpdatesEnabled ? (
+  return (
     <DropdownMenuItem
       as="button"
       leadingIcon={<MaterialIcon type="block" unfilled />}
@@ -175,20 +139,5 @@ function RevokeInvite({ invite }: { invite: ProjectMember }) {
     >
       {t('revoke_invite')}
     </DropdownMenuItem>
-  ) : (
-    <OLTooltip
-      id="revoke-invite"
-      description={t('revoke_invite')}
-      overlayProps={{ placement: 'bottom' }}
-    >
-      <OLButton
-        variant="link"
-        onClick={handleClick}
-        aria-label={t('revoke')}
-        className="btn-inline-link text-decoration-none"
-      >
-        <MaterialIcon type="clear" />
-      </OLButton>
-    </OLTooltip>
   )
 }
