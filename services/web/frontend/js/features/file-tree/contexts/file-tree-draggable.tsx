@@ -105,10 +105,12 @@ export function useDroppable(targetEntityId: string) {
         return false
       }
 
-      return !(
-        item.type === DRAGGABLE_TYPE &&
-        item.forbiddenFolderIds.has(targetEntityId)
-      )
+      if (item.type !== DRAGGABLE_TYPE) {
+        // files dragged in from outside have to be uploaded
+        return true
+      }
+
+      return !item.forbiddenFolderIds.has(targetEntityId)
     },
     drop(item, monitor) {
       // monitor.didDrop() returns true if the drop was already handled by a nested child

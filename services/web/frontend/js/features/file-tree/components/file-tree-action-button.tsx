@@ -20,6 +20,7 @@ export default function FileTreeActionButton({
   return (
     <OLTooltip
       id={id}
+      type="label"
       description={description}
       overlayProps={{ placement: 'bottom' }}
     >
@@ -28,11 +29,7 @@ export default function FileTreeActionButton({
         onClick={onClick}
         disabled={disabled}
       >
-        <MaterialIcon
-          unfilled
-          type={iconType}
-          accessibilityLabel={description}
-        />
+        <MaterialIcon unfilled type={iconType} />
       </button>
     </OLTooltip>
   )

@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef } from 'react'
+import { ReactNode, useContext, useEffect, useRef } from 'react'
 import classNames from 'classnames'
 import scrollIntoViewIfNeeded from 'scroll-into-view-if-needed'
 
@@ -8,11 +8,10 @@ import { useDraggable } from '../../contexts/file-tree-draggable'
 
 import FileTreeItemName from './file-tree-item-name'
 import FileTreeItemMenu from './file-tree-item-menu'
-import SplitTestBadge from '@/shared/components/split-test-badge'
-import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { useFileTreeSelectable } from '../../contexts/file-tree-selectable'
 import { useFileTreeActionable } from '../../contexts/file-tree-actionable'
 import { useDragDropManager } from 'react-dnd'
+import { UnsavedDocsContext } from '@/features/ide-react/context/unsaved-docs-context'
 
 function FileTreeItemInner({
   id,
@@ -20,14 +19,12 @@ function FileTreeItemInner({
   type,
   isSelected,
   icons,
-  onClick,
 }: {
   id: string
   name: string
   type: string
   isSelected: boolean
   icons?: ReactNode
-  onClick?: () => void
 }) {
   const { fileTreeReadOnly } = useFileTreeData()
   const { setContextMenuCoords } = useFileTreeMainContext()
@@ -36,15 +33,15 @@ function FileTreeItemInner({
 
   const hasMenu =
     !fileTreeReadOnly && isSelected && selectedEntityIds.size === 1
-  const showMarkdownBadge =
-    useFeatureFlag('markdown-visual') &&
-    type !== 'folder' &&
-    (name.toLowerCase().endsWith('.md') ||
-      name.toLowerCase().endsWith('.markdown'))
 
   const { dragRef, setIsDraggable } = useDraggable(id)
 
   const dragDropItem = useDragDropManager().getMonitor().getItem()
+
+  // Read straight from the context rather than through its hook, which throws
+  // without a provider: the tree is also rendered outside the editor, and an entity
+  // there simply has no work on its way to history.
+  const unsavedDocs = useContext(UnsavedDocsContext)?.unsavedDocs
 
   const itemRef = useRef<HTMLDivElement | null>(null)
 
@@ -84,6 +81,7 @@ function FileTreeItemInner({
     <div
       className={classNames('entity', {
         'file-tree-entity-dragging': dragDropItem?.draggedEntityIds?.has(id),
+        'file-tree-entity-unsaved': unsavedDocs?.has(id),
       })}
       role="presentation"
       ref={dragRef}
@@ -93,63 +91,20 @@ function FileTreeItemInner({
       data-file-type={type}
     >
       <div
-        className={classNames('entity-name', 'entity-name-react', {
-          'file-tree-has-beta-badge': showMarkdownBadge,
-        })}
+        className="entity-name entity-name-react"
         role="presentation"
         ref={itemRef}
       >
-        <FileTreeItemIconsAndName
-          name={name}
-          isSelected={isSelected}
-          icons={icons}
-          onClick={onClick}
-          setIsDraggable={setIsDraggable}
-        />
-        {showMarkdownBadge && (
-          <div className="file-tree-beta-badge text-white">
-            <SplitTestBadge
-              splitTestName="markdown-visual"
-              displayOnVariants={['enabled']}
-            />
-          </div>
-        )}
+        <div className="file-tree-entity-details">
+          {icons}
+          <FileTreeItemName
+            name={name}
+            isSelected={isSelected}
+            setIsDraggable={setIsDraggable}
+          />
+        </div>
         {hasMenu ? <FileTreeItemMenu id={id} name={name} /> : null}
       </div>
-    </div>
-  )
-}
-
-const FileTreeItemIconsAndName = ({
-  name,
-  isSelected,
-  icons,
-  onClick,
-  setIsDraggable,
-}: {
-  name: string
-  isSelected: boolean
-  icons?: ReactNode
-  onClick?: () => void
-  setIsDraggable: (isDraggable: boolean) => void
-}) => {
-  return onClick ? (
-    <button className="file-tree-entity-button" onClick={onClick}>
-      {icons}
-      <FileTreeItemName
-        name={name}
-        isSelected={isSelected}
-        setIsDraggable={setIsDraggable}
-      />
-    </button>
-  ) : (
-    <div className="file-tree-entity-details">
-      {icons}
-      <FileTreeItemName
-        name={name}
-        isSelected={isSelected}
-        setIsDraggable={setIsDraggable}
-      />
     </div>
   )
 }

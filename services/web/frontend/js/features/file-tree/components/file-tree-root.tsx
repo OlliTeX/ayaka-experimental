@@ -20,6 +20,7 @@ import classnames from 'classnames'
 import { pathInFolder } from '@/features/file-tree/util/path'
 import { FileTreeFindResult } from '@/features/ide-react/types/file-tree'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import { useSnapshotContext } from '@/features/ide-react/context/snapshot-context'
 
 const FileTreeRoot = React.memo<{
   onSelect: () => void
@@ -46,6 +47,7 @@ const FileTreeRoot = React.memo<{
   const improvedFlakyConnections = useFeatureFlag(
     'intermittent-connection-improvements'
   )
+  const { historyOt } = useSnapshotContext()
 
   useEffect(() => {
     if (fileTreeContainer) {
@@ -87,7 +89,10 @@ const FileTreeRoot = React.memo<{
   }, [isReady, onInit])
   if (!isReady) return null
 
-  const disconnectedOverlay = !improvedFlakyConnections && !isConnected
+  // A file tree in history holds its changes until real-time takes them, so it
+  // stays usable while disconnected.
+  const disconnectedOverlay =
+    !improvedFlakyConnections && !isConnected && !historyOt
 
   return (
     <div

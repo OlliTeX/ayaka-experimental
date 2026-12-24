@@ -8,12 +8,14 @@ import {
   useReducer,
   useEffect,
   useMemo,
+  useRef,
   useState,
   FC,
 } from 'react'
 import classNames from 'classnames'
 import _ from 'lodash'
-import { findInTree, findInTreeOrThrow } from '../util/find-in-tree'
+import { findInTree } from '../util/find-in-tree'
+import { findEntityInTree } from '../util/doc-in-tree'
 import { useFileTreeData } from '../../../shared/context/file-tree-data-context'
 import { useProjectContext } from '../../../shared/context/project-context'
 import { useLayoutContext } from '../../../shared/context/layout-context'
@@ -21,12 +23,15 @@ import usePersistedState from '../../../shared/hooks/use-persisted-state'
 import usePreviousValue from '../../../shared/hooks/use-previous-value'
 import { useFileTreeMainContext } from '@/features/file-tree/contexts/file-tree-main'
 import { FindResult } from '@/features/file-tree/util/path'
-import { fileCollator } from '@/features/file-tree/util/file-collator'
+import { compareByName } from '@/features/file-tree/util/file-sort'
+import { useFileTreeSort } from '@/features/file-tree/contexts/file-tree-sort'
 import { Folder } from '../../../../../types/folder'
 import { FileTreeEntity } from '../../../../../types/file-tree-entity'
 import { isMac } from '@/shared/utils/os'
 import useEventListener from '@/shared/hooks/use-event-listener'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
+import useOpensFromTheSnapshot from '@/features/ide-react/hooks/use-opens-from-the-snapshot'
+import { useSnapshotContext } from '@/features/ide-react/context/snapshot-context'
 
 const FileTreeSelectableContext = createContext<
   | {
@@ -44,13 +49,13 @@ const FileTreeSelectableContext = createContext<
   | undefined
 >(undefined)
 
- 
+/* eslint-disable no-unused-vars */
 enum ACTION_TYPES {
   SELECT = 'SELECT',
   MULTI_SELECT = 'MULTI_SELECT',
   UNSELECT = 'UNSELECT',
 }
- 
+/* eslint-enable no-unused-vars */
 
 type Action =
   | {
@@ -139,6 +144,7 @@ export const FileTreeSelectableProvider: FC<
 
   const { fileTreeData, setSelectedEntities, fileTreeReadOnly } =
     useFileTreeData()
+  const { fileTreeFromHistory } = useSnapshotContext()
 
   const [isRootFolderSelected, setIsRootFolderSelected] = useState(false)
 
@@ -160,6 +166,30 @@ export const FileTreeSelectableProvider: FC<
       return new Set<string>()
     }
   )
+
+  // A tree from history is still empty on mount, so the initial selection is
+  // looked up again once the tree arrives, until something has been selected.
+  const initialSelectionDone = useRef(selectedEntityIds.size > 0)
+  useEffect(() => {
+    if (initialSelectionDone.current || !initialSelectedEntityId) return
+    if (selectedEntityIds.size > 0) {
+      initialSelectionDone.current = true
+      return
+    }
+    const found = findEntityInTree(
+      fileTreeData,
+      project?.rootFolder?.[0],
+      initialSelectedEntityId
+    )
+    if (!found) return
+    initialSelectionDone.current = true
+    dispatch({ type: ACTION_TYPES.SELECT, id: found.entity._id })
+  }, [
+    fileTreeData,
+    initialSelectedEntityId,
+    project?.rootFolder,
+    selectedEntityIds,
+  ])
 
   const [selectedEntityParentIds, setSelectedEntityParentIds] = useState<
     Set<string>
@@ -213,6 +243,30 @@ export const FileTreeSelectableProvider: FC<
     )
   )
 
+  // A doc created in a tree from history opens by its pathname before the tree
+  // rebuilt from the snapshot shows it, so it is selected once the tree does.
+  const openedBeforeInTree = useRef<string | null>(null)
+  useEventListener(
+    'entity:opened',
+    useCallback(
+      (event: CustomEvent<string>) => {
+        if (!fileTreeFromHistory) return
+        setIsRootFolderSelected(false)
+        openedBeforeInTree.current = findInTree(fileTreeData, event.detail)
+          ? null
+          : event.detail
+      },
+      [fileTreeData, fileTreeFromHistory]
+    )
+  )
+  useEffect(() => {
+    if (!openedBeforeInTree.current) return
+    const found = findInTree(fileTreeData, openedBeforeInTree.current)
+    if (!found) return
+    openedBeforeInTree.current = null
+    dispatch({ type: ACTION_TYPES.SELECT, id: found.entity._id })
+  }, [fileTreeData])
+
   const select = useCallback((id: any) => {
     dispatch({ type: ACTION_TYPES.SELECT, id })
   }, [])
@@ -254,6 +308,7 @@ export function useSelectableEntity(id: string, type: string) {
   const { view, setView } = useLayoutContext()
   const { setContextMenuCoords } = useFileTreeMainContext()
   const { fileTreeData } = useFileTreeData()
+  const { compareFiles } = useFileTreeSort()
   const isDisabledDueToNetworkStall = useIsNetworkStalled()
   const {
     selectedEntityIds,
@@ -264,10 +319,14 @@ export function useSelectableEntity(id: string, type: string) {
 
   const isSelected = selectedEntityIds.has(id)
 
+  const opensFromTheSnapshot = useOpensFromTheSnapshot(id)
+
   // block opening a different doc/file while saving is stalled. Folders only
   // expand or keep the current view, so they stay interactive.
   const isDisabled =
-    isDisabledDueToNetworkStall && (type === 'doc' || type === 'file')
+    isDisabledDueToNetworkStall &&
+    !opensFromTheSnapshot &&
+    (type === 'doc' || type === 'file')
 
   const buildSelectedRange = useCallback(
     (id: string) => {
@@ -275,7 +334,7 @@ export function useSelectableEntity(id: string, type: string) {
 
       let started = false
 
-      for (const itemId of sortedItems(fileTreeData)) {
+      for (const itemId of sortedItems(fileTreeData, compareFiles)) {
         if (itemId === id) {
           selected.push(itemId)
           if (started) {
@@ -298,12 +357,18 @@ export function useSelectableEntity(id: string, type: string) {
 
       return selected
     },
-    [fileTreeData, selectedEntityIds]
+    [fileTreeData, selectedEntityIds, compareFiles]
   )
 
   const chooseView = useCallback(() => {
     for (const id of selectedEntityIds) {
-      const selectedEntity = findInTreeOrThrow(fileTreeData, id)
+      // A selected id can name an entity the tree no longer has: where the tree
+      // comes from the history snapshot, ids are pathnames, so a rename or a move
+      // retires the id of everything it touches.
+      const selectedEntity = findInTree(fileTreeData, id)
+      if (!selectedEntity) {
+        continue
+      }
 
       if (selectedEntity.type === 'doc') {
         return 'editor'
@@ -433,20 +498,20 @@ export function useFileTreeSelectable() {
   return context
 }
 
-const alphabetical = (a: FileTreeEntity, b: FileTreeEntity) =>
-  fileCollator.compare(a.name, b.name)
-
-function* sortedItems(folder: Folder): Generator<string> {
+function* sortedItems(
+  folder: Folder,
+  compareFiles: (a: FileTreeEntity, b: FileTreeEntity) => number
+): Generator<string> {
   yield folder._id
 
-  const folders = [...folder.folders].sort(alphabetical)
+  const folders = [...folder.folders].sort(compareByName)
   for (const subfolder of folders) {
-    for (const id of sortedItems(subfolder)) {
+    for (const id of sortedItems(subfolder, compareFiles)) {
       yield id
     }
   }
 
-  const files = [...folder.docs, ...folder.fileRefs].sort(alphabetical)
+  const files = [...folder.docs, ...folder.fileRefs].sort(compareFiles)
   for (const file of files) {
     yield file._id
   }

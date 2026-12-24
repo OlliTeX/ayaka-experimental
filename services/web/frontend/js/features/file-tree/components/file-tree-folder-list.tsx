@@ -2,7 +2,8 @@ import classNames from 'classnames'
 
 import FileTreeDoc from './file-tree-doc'
 import FileTreeFolder from './file-tree-folder'
-import { fileCollator } from '../util/file-collator'
+import { compareByName } from '../util/file-sort'
+import { useFileTreeSort } from '../contexts/file-tree-sort'
 import { Folder } from '../../../../../types/folder'
 import { Doc } from '../../../../../types/doc'
 import { FileRef } from '../../../../../types/file-ref'
@@ -27,6 +28,7 @@ function FileTreeFolderList({
   children?: React.ReactNode
   dataTestId?: string
 }) {
+  const { compareFiles } = useFileTreeSort()
   files = files.map(file => ({ ...file, isFile: true }))
   const docsAndFiles: (Doc | ExtendedFileRef)[] = [...docs, ...files]
 
@@ -42,7 +44,7 @@ function FileTreeFolderList({
       data-testid={dataTestId}
     >
       <div className="file-tree-folder-list-inner">
-        {folders.sort(compareFunction).map(folder => {
+        {folders.sort(compareByName).map(folder => {
           return (
             <FileTreeFolder
               key={folder._id}
@@ -54,7 +56,7 @@ function FileTreeFolderList({
             />
           )
         })}
-        {docsAndFiles.sort(compareFunction).map(doc => {
+        {docsAndFiles.sort(compareFiles).map(doc => {
           if ('isFile' in doc) {
             return (
               <FileTreeDoc
@@ -75,10 +77,6 @@ function FileTreeFolderList({
       </div>
     </ul>
   )
-}
-
-function compareFunction(one: { name: string }, two: { name: string }) {
-  return fileCollator.compare(one.name, two.name)
 }
 
 export default FileTreeFolderList

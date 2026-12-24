@@ -1,16 +1,18 @@
-import { BibtexFieldValue } from './bibtex-field-value.mts'
+import {
+  BibtexFieldValue,
+  FlatBibtexFieldValue,
+} from './bibtex-field-value.mts'
 import { getEntryType } from './entry-types.mts'
 import { BibtexNameList } from './bibtex-name.mts'
 
-type Fields = ReadonlyMap<string, BibtexFieldValue>
+type Fields<V extends BibtexFieldValue> = ReadonlyMap<string, V>
 
-type BibtexEntryOptions = {
+export type BibtexEntryOptions<V extends BibtexFieldValue> = {
   type?: string
   key?: string
-  fields?: Fields
+  fields?: Fields<V>
   id?: string
   occurrenceIndex?: number
-  updatedAt?: Date
 }
 
 /**
@@ -18,7 +20,7 @@ type BibtexEntryOptions = {
  * `PositionedBibtexEntry` so `BibtexEntry` references can stay stable across
  * pure position shifts (e.g. when typing above an entry).
  */
-export class BibtexEntry {
+export class BibtexEntry<V extends BibtexFieldValue = BibtexFieldValue> {
   /**
    * Entry type
    */
@@ -30,14 +32,12 @@ export class BibtexEntry {
   readonly key: string
 
   /**
-   * Fields
+   * Fields. `V` is the value representation: BibtexFieldValue as read from a
+   * bib file, or FlatBibtexFieldValue once flattenValues() has applied
+   * everything the file said about them. Anything reading a value for display
+   * works with either, so only code that stores values has to care which.
    */
-  readonly fields: Fields
-
-  /**
-   * Last updated timestamp (set when loaded from the library)
-   */
-  readonly updatedAt: Date | undefined
+  readonly fields: Fields<V>
 
   private readonly _id: string
 
@@ -66,25 +66,28 @@ export class BibtexEntry {
     fields = new Map(),
     id = '',
     occurrenceIndex = 0,
-    updatedAt,
-  }: BibtexEntryOptions = {}) {
+  }: BibtexEntryOptions<V> = {}) {
     this.type = type
     this.key = key
     this.fields = fields
     this._id = id
     this.occurrenceIndex = occurrenceIndex
-    this.updatedAt = updatedAt
   }
 
   setType(type: string) {
-    return new BibtexEntry({ ...this, type, id: this._id })
+    return new BibtexEntry<V>({ ...this, type, id: this._id })
   }
 
   setKey(key: string) {
-    return new BibtexEntry({ ...this, key, id: this._id })
+    return new BibtexEntry<V>({ ...this, key, id: this._id })
   }
 
-  getField(field: string) {
+  /**
+   * A field's value, or an empty one when the entry does not have that field.
+   * Typed as the base representation rather than `V`: there is nothing for the
+   * empty case to be flat about, and every caller reads it as a string.
+   */
+  getField(field: string): BibtexFieldValue {
     return this.fields.get(field) ?? new BibtexFieldValue()
   }
 
@@ -92,11 +95,8 @@ export class BibtexEntry {
     return this.fields.keys()
   }
 
-  getFieldsArray() {
-    return Array.from(this.fields.entries()).map(([key, value]) => ({
-      key,
-      value,
-    }))
+  getFieldsArray(): Array<{ key: string; value: V }> {
+    return Array.from(this.fields, ([key, value]) => ({ key, value }))
   }
 
   /** Returns all authors (and editors, as fallback) as a parsed BibtexNameList. */
@@ -130,16 +130,41 @@ export class BibtexEntry {
     return this.fields.size > 0
   }
 
-  setField(field: string, value: BibtexFieldValue) {
+  setField(field: string, value: V) {
     const fields = new Map(this.fields)
     fields.set(field, value)
-    return new BibtexEntry({ ...this, fields, id: this._id })
+    return new BibtexEntry<V>({ ...this, fields, id: this._id })
+  }
+
+  /**
+   * This entry with every field value flattened to a single string: named
+   * string references replaced by what `namedStrings` defines them as,
+   * concatenation collapsed, numbers taken as their digits. See
+   * BibtexFieldValue.flattenToString().
+   */
+  flattenValues(
+    namedStrings: ReadonlyMap<string, string>
+  ): BibtexEntry<FlatBibtexFieldValue> {
+    const fields = new Map(
+      Array.from(
+        this.fields,
+        ([field, value]): [string, FlatBibtexFieldValue] => [
+          field,
+          new FlatBibtexFieldValue(value.flattenToString(namedStrings)),
+        ]
+      )
+    )
+    return new BibtexEntry<FlatBibtexFieldValue>({
+      ...this,
+      fields,
+      id: this._id,
+    })
   }
 
   deleteField(field: string) {
     const fields = new Map(this.fields)
     fields.delete(field)
-    return new BibtexEntry({ ...this, fields, id: this._id })
+    return new BibtexEntry<V>({ ...this, fields, id: this._id })
   }
 
   toString(): string {

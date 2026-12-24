@@ -392,9 +392,13 @@ module.exports = {
       // ai-sdk packages declare zod as a peer dep but PnP can't resolve it
       // from their scope in the Docker build.
       zod: getModuleDirectory('zod'),
+      // 6.4.1 sources import '@shared/…' (the tsconfig paths entry exists but
+      // the bundler does not honour resolve.tsconfig here); alias it to the
+      // services/web/shared tree so the .mts modules resolve.
+      '@shared': path.resolve(__dirname, 'shared'),
     },
     // symlinks: false, // enable this while using `npm link`
-    extensions: ['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.json'],
+    extensions: ['.js', '.jsx', '.ts', '.tsx', '.mjs', '.mts', '.cjs', '.json'],
     fallback: {
       events: require.resolve('events'),
       // for react-dnd + React 17

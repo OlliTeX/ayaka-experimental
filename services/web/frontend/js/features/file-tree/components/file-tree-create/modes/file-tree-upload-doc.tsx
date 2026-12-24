@@ -3,12 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Uppy from '@uppy/core'
 import XHRUpload from '@uppy/xhr-upload'
 import { Dashboard } from '@uppy/react'
+import OLButton from '@/shared/components/ol/ol-button'
 import { useFileTreeActionable } from '../../../contexts/file-tree-actionable'
-import { useProjectContext } from '../../../../../shared/context/project-context'
 import * as eventTracking from '../../../../../infrastructure/event-tracking'
 import '@uppy/core/dist/style.css'
 import '@uppy/dashboard/dist/style.css'
-import { refreshProjectMetadata } from '../../../util/api'
 import ErrorMessage from '../error-message'
 import { debugConsole } from '@/utils/debugging'
 import { isAcceptableFile } from '@/features/file-tree/util/is-acceptable-file'
@@ -17,6 +16,7 @@ import {
   findFolderByNameInFolder,
 } from '@/features/file-tree/util/is-name-unique-in-folder'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
+import { useUploadEndpoint } from '@/features/file-tree/hooks/use-upload-endpoint'
 import {
   Conflict,
   FileUploadConflicts,
@@ -24,14 +24,34 @@ import {
 } from '@/features/file-tree/components/file-tree-create/file-tree-upload-conflicts'
 import getMeta from '@/utils/meta'
 import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
+import { useSnapshotContext } from '@/features/ide-react/context/snapshot-context'
+import { useStoreUpload } from '@/features/file-tree/hooks/use-store-upload'
+import { folderPathOf } from '@/features/file-tree/util/history-ot-operations'
+import {
+  HistoryUpload,
+  SERVER_UPLOAD_FIELDS,
+  uploadPathname,
+} from '@/features/file-tree/util/history-upload'
+import {
+  findDuplicateUploadDestinations,
+  sanitizeUploadMetadata,
+  sortUploadFilesByName,
+} from '@/features/file-tree/util/sanitize-upload-metadata'
 
 export default function FileTreeUploadDoc() {
+  const { t } = useTranslation()
   const { parentFolderId, cancel, droppedFiles, setDroppedFiles } =
     useFileTreeActionable()
   const { fileTreeData } = useFileTreeData()
-  const { projectId } = useProjectContext()
+  const buildEndpoint = useUploadEndpoint()
+  const { historyOt } = useSnapshotContext()
+  const storeUpload = useStoreUpload()
+  const openedFileTreeDataRef = useRef(fileTreeData)
 
   const [error, setError] = useState<string>()
+  const [duplicateUploadDestinations, setDuplicateUploadDestinations] =
+    useState<string[]>([])
+  const [isUploading, setIsUploading] = useState(false)
 
   const [conflicts, setConflicts] = useState<Conflict[]>([])
   const [folderConflicts, setFolderConflicts] = useState<Conflict[]>([])
@@ -118,65 +138,110 @@ export default function FileTreeUploadDoc() {
     return conflicts
   }
 
-  const buildEndpoint = (projectId: string, targetFolderId: string) => {
-    let endpoint = `/project/${projectId}/upload`
+  const rejectDuplicateUploadDestinations = useCallback(
+    (files: Record<string, any>) => {
+      const duplicates = findDuplicateUploadDestinations(files, parentFolderId)
+      setDuplicateUploadDestinations(duplicates)
 
-    if (targetFolderId) {
-      endpoint += `?folder_id=${targetFolderId}`
-    }
+      if (duplicates.length === 0) {
+        setError(currentError =>
+          currentError === 'duplicate-upload-destinations'
+            ? undefined
+            : currentError
+        )
+        return false
+      }
 
-    return endpoint
-  }
+      setError('duplicate-upload-destinations')
+      setConflicts([])
+      setFolderConflicts([])
+      return true
+    },
+    [parentFolderId]
+  )
 
   // initialise the Uppy object
   const [uppy] = useState(() => {
-    const endpoint = buildEndpoint(projectId, parentFolderId)
+    const endpoint = buildEndpoint(parentFolderId)
+    const folderPath = historyOt
+      ? folderPathOf(fileTreeData, parentFolderId || fileTreeData._id)
+      : ''
+
+    const uppy = new Uppy<{
+      relativePath?: string
+      targetFolderId: string
+      folderPath?: string
+    }>({
+      // logger: Uppy.debugLogger,
+      allowMultipleUploadBatches: false,
+      restrictions: {
+        maxNumberOfFiles,
+        maxFileSize: maxFileSize || null,
+      },
+      onBeforeFileAdded(file) {
+        const { name, relativePath } = sanitizeUploadMetadata(
+          file.name,
+          file.meta.relativePath
+        )
+        if (!isAcceptableFile(name, relativePath)) {
+          return false
+        }
+        return {
+          ...file,
+          // Uppy lowercases names and paths in IDs, hiding case-only collisions.
+          id: JSON.stringify([file.id, file.name, file.meta.relativePath]),
+          name,
+          meta: { ...file.meta, name, relativePath },
+        }
+      },
+      onBeforeUpload(files) {
+        if (rejectDuplicateUploadDestinations(files)) {
+          return false
+        }
+        setError(undefined)
+        const conflicts = buildConflicts(files)
+        const folderConflicts = buildFolderConflicts(files)
+        setConflicts(conflicts)
+        setFolderConflicts(folderConflicts)
+        const canUpload = conflicts.length === 0 && folderConflicts.length === 0
+        setIsUploading(canUpload)
+        return canUpload
+      },
+      autoProceed: true,
+      locale: {
+        strings: {
+          youCanOnlyUploadX:
+            'You can only upload %{smart_count} files at a time',
+        },
+      },
+    })
 
     return (
-      new Uppy<{ relativePath?: string; targetFolderId: string }>({
-        // logger: Uppy.debugLogger,
-        allowMultipleUploadBatches: false,
-        restrictions: {
-          maxNumberOfFiles,
-          maxFileSize: maxFileSize || null,
-        },
-        onBeforeFileAdded(file) {
-          if (
-            !isAcceptableFile(
-              file.name,
-              file.meta.relativePath as string | undefined
-            )
-          ) {
-            return false
-          }
-        },
-        onBeforeUpload(files) {
-          const conflicts = buildConflicts(files)
-          const folderConflicts = buildFolderConflicts(files)
-          setConflicts(conflicts)
-          setFolderConflicts(folderConflicts)
-          return conflicts.length === 0 && folderConflicts.length === 0
-        },
-        autoProceed: true,
-        locale: {
-          strings: {
-            youCanOnlyUploadX:
-              'You can only upload %{smart_count} files at a time',
-          },
-        },
-      })
-        // use the basic XHR uploader
-        .use(XHRUpload, {
-          endpoint,
-          headers: {
-            'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
-          },
-          // limit: maxConnections || 1,
-          limit: 1,
-          fieldName: 'qqfile', // "qqfile" field inherited from FineUploader
-        })
+      (
+        historyOt && storeUpload
+          ? uppy.use(HistoryUpload, {
+              store: (file, signal) =>
+                storeUpload(
+                  uploadPathname(file.meta.folderPath ?? folderPath, file),
+                  file.data,
+                  signal
+                ),
+            })
+          : // use the basic XHR uploader
+            uppy.use(XHRUpload, {
+              endpoint,
+              headers: {
+                'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
+              },
+              // limit: maxConnections || 1,
+              limit: 1,
+              fieldName: 'qqfile', // "qqfile" field inherited from FineUploader
+              allowedMetaFields: SERVER_UPLOAD_FIELDS,
+            })
+      )
         // close the modal when all the uploads completed successfully
         .on('complete', result => {
+          setIsUploading(false)
           if (!result.failed.length) {
             cancel()
           }
@@ -191,9 +256,7 @@ export default function FileTreeUploadDoc() {
                 : '',
           })
           if (response.body.entity_type === 'doc') {
-            window.setTimeout(() => {
-              refreshProjectMetadata(projectId, response.body.entity_id)
-            }, 250)
+            window.dispatchEvent(new CustomEvent('editor:metadata-outdated'))
           }
         })
         // handle upload errors
@@ -216,7 +279,39 @@ export default function FileTreeUploadDoc() {
     )
   })
 
-  const uppyTheme = useActiveOverallTheme('themed-modals')
+  const uppyTheme = useActiveOverallTheme()
+
+  // Held in a ref so that a change to the file tree, which an upload itself causes,
+  // does not re-run the effect below and add the dropped files a second time.
+  const buildEndpointRef = useRef(buildEndpoint)
+
+  useEffect(() => {
+    const updateDuplicates = () => {
+      const files = Object.fromEntries(
+        uppy.getFiles().map(file => [file.id, file])
+      )
+      const sortedFiles = sortUploadFilesByName(files, parentFolderId)
+      const currentFileIds = Object.keys(files)
+      const sortedFileIds = Object.keys(sortedFiles)
+
+      if (currentFileIds.some((id, index) => id !== sortedFileIds[index])) {
+        // Uppy renders its file list in object-key order.
+        uppy.setState({ files: sortedFiles })
+      }
+
+      setError(undefined)
+      rejectDuplicateUploadDestinations(sortedFiles)
+    }
+
+    updateDuplicates()
+    uppy.on('file-added', updateDuplicates)
+    uppy.on('file-removed', updateDuplicates)
+
+    return () => {
+      uppy.off('file-added', updateDuplicates)
+      uppy.off('file-removed', updateDuplicates)
+    }
+  }, [uppy, parentFolderId, rejectDuplicateUploadDestinations])
 
   useEffect(() => {
     if (uppy && droppedFiles) {
@@ -233,13 +328,17 @@ export default function FileTreeUploadDoc() {
           meta: {
             relativePath: (file as any).relativePath,
             targetFolderId: droppedFiles.targetFolderId,
+            folderPath: folderPathOf(
+              openedFileTreeDataRef.current,
+              droppedFiles.targetFolderId
+            ),
           },
         })
         const uppyFile = uppy.getFile(fileId)
         uppy.setFileState(fileId, {
           xhrUpload: {
             ...(uppyFile as any).xhrUpload,
-            endpoint: buildEndpoint(projectId, droppedFiles.targetFolderId),
+            endpoint: buildEndpointRef.current(droppedFiles.targetFolderId),
           },
         })
       }
@@ -248,19 +347,29 @@ export default function FileTreeUploadDoc() {
     return () => {
       setDroppedFiles(null)
     }
-  }, [uppy, droppedFiles, setDroppedFiles, projectId])
+  }, [uppy, droppedFiles, setDroppedFiles])
+
+  const handleUpload = useCallback(() => {
+    uppy.upload().catch(() => {
+      // Errors are reported by Uppy Core and the upload-error handler.
+    })
+  }, [uppy])
 
   // handle forced overwriting of conflicting files
   const handleOverwrite = useCallback(() => {
     setOverwrite(true)
     uppy.setOptions({
-      onBeforeUpload() {
+      onBeforeUpload(files) {
+        if (rejectDuplicateUploadDestinations(files)) {
+          return false
+        }
         // don't check for file conflicts
+        setIsUploading(true)
         return true
       },
     })
-    uppy.upload()
-  }, [uppy])
+    handleUpload()
+  }, [uppy, rejectDuplicateUploadDestinations, handleUpload])
 
   const showFolderUploadConflicts = !overwrite && folderConflicts.length > 0
   const showFileUploadConfilcts =
@@ -286,7 +395,11 @@ export default function FileTreeUploadDoc() {
   return (
     <>
       {error && (
-        <UploadErrorMessage error={error} maxNumberOfFiles={maxNumberOfFiles} />
+        <UploadErrorMessage
+          error={error}
+          maxNumberOfFiles={maxNumberOfFiles}
+          duplicateDestinations={duplicateUploadDestinations}
+        />
       )}
       {showFolderUploadConflicts && (
         <FolderUploadConflicts
@@ -313,6 +426,7 @@ export default function FileTreeUploadDoc() {
             width="100%"
             showLinkToFileUploadResult={false}
             proudlyDisplayPoweredByUppy={false}
+            hideUploadButton
             // allow files or folders to be selected
             fileManagerSelectionType="both"
             theme={uppyTheme}
@@ -330,6 +444,19 @@ export default function FileTreeUploadDoc() {
               },
             }}
           />
+          <div className="d-flex justify-content-end mt-2">
+            <OLButton
+              disabled={
+                Boolean(error) ||
+                duplicateUploadDestinations.length > 0 ||
+                uppy.getFiles().length === 0 ||
+                isUploading
+              }
+              onClick={handleUpload}
+            >
+              {t('upload')}
+            </OLButton>
+          </div>
         </div>
       )}
     </>
@@ -339,9 +466,11 @@ export default function FileTreeUploadDoc() {
 function UploadErrorMessage({
   error,
   maxNumberOfFiles,
+  duplicateDestinations,
 }: {
   error: string
   maxNumberOfFiles: number
+  duplicateDestinations: string[]
 }) {
   const { t } = useTranslation()
 
@@ -356,6 +485,11 @@ function UploadErrorMessage({
       )
 
     default:
-      return <ErrorMessage error={error} />
+      return (
+        <ErrorMessage
+          error={error}
+          duplicateDestinations={duplicateDestinations}
+        />
+      )
   }
 }

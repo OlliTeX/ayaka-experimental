@@ -1,0 +1,210 @@
+{
+  "text": {
+    "pastel": "#000",
+    "saturated": "white"
+  },
+  "neutral": {
+    "background": "neutral-20",
+    "text": "neutral-70"
+  },
+  "colors": [
+    {
+      "name": "Green A",
+      "light": {
+        "pastel": "green-10",
+        "saturated": "green-50"
+      },
+      "dark": {
+        "pastel": "green-20",
+        "saturated": "green-70"
+      }
+    },
+    {
+      "name": "Green B",
+      "light": {
+        "pastel": "green-20",
+        "saturated": "green-60"
+      },
+      "dark": {
+        "pastel": "green-30",
+        "saturated": "green-85"
+      }
+    },
+    {
+      "name": "Blue A",
+      "light": {
+        "pastel": "blue-10",
+        "saturated": "blue-50"
+      },
+      "dark": {
+        "pastel": "blue-20",
+        "saturated": "blue-70"
+      }
+    },
+    {
+      "name": "Blue B",
+      "light": {
+        "pastel": "blue-20",
+        "saturated": "blue-60"
+      },
+      "dark": {
+        "pastel": "blue-30",
+        "saturated": "blue-85"
+      }
+    },
+    {
+      "name": "Red A",
+      "light": {
+        "pastel": "red-10",
+        "saturated": "red-50"
+      },
+      "dark": {
+        "pastel": "red-20",
+        "saturated": "red-70"
+      }
+    },
+    {
+      "name": "Red B",
+      "light": {
+        "pastel": "red-20",
+        "saturated": "red-60"
+      },
+      "dark": {
+        "pastel": "red-30",
+        "saturated": "red-85"
+      }
+    },
+    {
+      "name": "Yellow A",
+      "light": {
+        "pastel": "yellow-10",
+        "saturated": "yellow-50"
+      },
+      "dark": {
+        "pastel": "yellow-20",
+        "saturated": "yellow-70"
+      }
+    },
+    {
+      "name": "Yellow B",
+      "light": {
+        "pastel": "yellow-20",
+        "saturated": "yellow-60"
+      },
+      "dark": {
+        "pastel": "yellow-30",
+        "saturated": "yellow-85"
+      }
+    },
+    {
+      "name": "Lime A",
+      "light": {
+        "pastel": "lime-10",
+        "saturated": "lime-50"
+      },
+      "dark": {
+        "pastel": "lime-20",
+        "saturated": "lime-70"
+      }
+    },
+    {
+      "name": "Lime B",
+      "light": {
+        "pastel": "lime-20",
+        "saturated": "lime-60"
+      },
+      "dark": {
+        "pastel": "lime-30",
+        "saturated": "lime-85"
+      }
+    },
+    {
+      "name": "Teal A",
+      "light": {
+        "pastel": "teal-10",
+        "saturated": "teal-50"
+      },
+      "dark": {
+        "pastel": "teal-20",
+        "saturated": "teal-70"
+      }
+    },
+    {
+      "name": "Teal B",
+      "light": {
+        "pastel": "teal-20",
+        "saturated": "teal-60"
+      },
+      "dark": {
+        "pastel": "teal-30",
+        "saturated": "teal-85"
+      }
+    },
+    {
+      "name": "Indigo A",
+      "light": {
+        "pastel": "indigo-10",
+        "saturated": "indigo-50"
+      },
+      "dark": {
+        "pastel": "indigo-20",
+        "saturated": "indigo-70"
+      }
+    },
+    {
+      "name": "Indigo B",
+      "light": {
+        "pastel": "indigo-20",
+        "saturated": "indigo-60"
+      },
+      "dark": {
+        "pastel": "indigo-30",
+        "saturated": "indigo-85"
+      }
+    },
+    {
+      "name": "Purple A",
+      "light": {
+        "pastel": "purple-10",
+        "saturated": "purple-50"
+      },
+      "dark": {
+        "pastel": "purple-20",
+        "saturated": "purple-70"
+      }
+    },
+    {
+      "name": "Purple B",
+      "light": {
+        "pastel": "purple-20",
+        "saturated": "purple-60"
+      },
+      "dark": {
+        "pastel": "purple-30",
+        "saturated": "purple-85"
+      }
+    },
+    {
+      "name": "Pink A",
+      "light": {
+        "pastel": "pink-10",
+        "saturated": "pink-50"
+      },
+      "dark": {
+        "pastel": "pink-20",
+        "saturated": "pink-70"
+      }
+    },
+    {
+      "name": "Pink B",
+      "light": {
+        "pastel": "pink-20",
+        "saturated": "pink-60"
+      },
+      "dark": {
+        "pastel": "pink-30",
+        "saturated": "pink-85"
+      }
+    }
+  ]
+}

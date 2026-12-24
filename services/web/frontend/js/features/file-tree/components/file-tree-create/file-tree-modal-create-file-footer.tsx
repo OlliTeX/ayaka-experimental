@@ -46,7 +46,7 @@ export function FileTreeModalCreateFileFooterContent({
           variant="primary"
           type="submit"
           form="create-file"
-          disabled={inFlight || !valid}
+          disabled={!valid}
           isLoading={inFlight}
           loadingLabel={t('creating')}
         >

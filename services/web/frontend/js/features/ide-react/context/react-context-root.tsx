@@ -11,6 +11,7 @@ import { EditorPropertiesProvider } from '@/features/ide-react/context/editor-pr
 import { EditorProvider } from '@/shared/context/editor-context'
 import { EditorViewProvider } from '@/features/ide-react/context/editor-view-context'
 import { FileTreeDataProvider } from '@/shared/context/file-tree-data-context'
+import { EditorSessionProvider } from '@/features/ide-react/context/editor-session-context'
 import { FileTreeOpenProvider } from '@/features/ide-react/context/file-tree-open-context'
 import { FileTreePathProvider } from '@/features/file-tree/contexts/file-tree-path'
 import { IdeReactProvider } from '@/features/ide-react/context/ide-react-context'
@@ -59,6 +60,7 @@ export const ReactContextRoot: FC<
     EditorOpenDocProvider,
     EditorPropertiesProvider,
     EditorProvider,
+    EditorSessionProvider,
     EditorViewProvider,
     FileTreeDataProvider,
     FileTreeOpenProvider,
@@ -111,6 +113,7 @@ export const ReactContextRoot: FC<
                   <Providers.UserProvider>
                     <Providers.SnapshotProvider>
                       <Providers.DetachProvider>
+                        <Providers.EditorSessionProvider>
                         <Providers.EditorOpenDocProvider>
                           <Providers.EditorViewProvider>
                             <Providers.EditorPropertiesProvider>
@@ -168,6 +171,7 @@ export const ReactContextRoot: FC<
                             </Providers.EditorPropertiesProvider>
                           </Providers.EditorViewProvider>
                         </Providers.EditorOpenDocProvider>
+                        </Providers.EditorSessionProvider>
                       </Providers.DetachProvider>
                     </Providers.SnapshotProvider>
                   </Providers.UserProvider>

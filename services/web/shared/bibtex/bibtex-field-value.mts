@@ -6,7 +6,7 @@ import {
 } from './bibtex-identifier.mts'
 
 class StringLiteral {
-  private value: string
+  readonly value: string
 
   constructor(value: string) {
     this.value = value
@@ -31,7 +31,7 @@ class StringLiteral {
 }
 
 class NumberLiteral {
-  private value: string
+  readonly value: string
 
   constructor(value: string) {
     this.value = value
@@ -51,7 +51,7 @@ class NumberLiteral {
 }
 
 class NamedString {
-  private name: string
+  readonly name: string
 
   constructor(name: string) {
     this.name = name
@@ -153,6 +153,26 @@ export class BibtexFieldValue {
   }
 
   /**
+   * Joins the parts into plain text, substituting named strings from
+   * `namedStrings`. A name with no definition contributes nothing, as in
+   * BibTeX.
+   *
+   * `namedStrings` must be keyed by lowercased name, and its values must
+   * already be flattened text: this does not recurse into them.
+   */
+  flattenToString(namedStrings: ReadonlyMap<string, string>): string {
+    let text = ''
+    for (const part of this.parts) {
+      if (part instanceof NamedString) {
+        text += namedStrings.get(part.name.toLowerCase()) ?? ''
+      } else {
+        text += part.value
+      }
+    }
+    return text
+  }
+
+  /**
    * Make a new BibtexFieldValue from an editable string
    *
    * Scan left-to-right:
@@ -221,6 +241,24 @@ export class BibtexFieldValue {
     }
 
     return builder.build()
+  }
+}
+
+/**
+ * A field value that has been resolved down to one string: no named string to
+ * look up, no concatenation, no number to read as text. What a value read out
+ * of a bib file means, once everything the file said about it has been applied.
+ *
+ * Store `text`. `toEditableString()` is inherited and still escapes `#` as `##`,
+ * which is right for the visual editor round-tripping a value that could hold a
+ * named string reference, and wrong for anything else.
+ */
+export class FlatBibtexFieldValue extends BibtexFieldValue {
+  readonly text: string
+
+  constructor(text: string) {
+    super([new StringLiteral(text)])
+    this.text = text
   }
 }
 

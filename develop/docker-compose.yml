@@ -362,6 +362,7 @@ services:
       - ../services/web/locales:/overleaf/services/web/locales
       - ../services/web/webpack.config.js:/overleaf/services/web/webpack.config.js
       # Live source mounts so the webpack watch sees host edits (fast loop)
+      - ../services/web/shared:/overleaf/services/web/shared
       - ../services/web/frontend:/overleaf/services/web/frontend
       - ../.pnp.cjs:/overleaf/.pnp.cjs:ro
       - ../package.json:/overleaf/package.json:ro

@@ -32,6 +32,7 @@ function FileTreeFolder({
     id,
     'folder'
   )
+  const { onClick, onKeyPress, ...restSelectableProps } = selectableEntityProps
 
   const { selectedEntityParentIds } = useFileTreeSelectable()
 
@@ -50,9 +51,28 @@ function FileTreeFolder({
     setExpanded(expanded => !expanded)
   }, [setExpanded])
 
-  const onClick = useCallback(() => {
-    handleExpandCollapseClick()
-  }, [handleExpandCollapseClick])
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLLIElement>) => {
+      handleExpandCollapseClick()
+      onClick(event)
+    },
+    [handleExpandCollapseClick, onClick]
+  )
+
+  const handleKeyPress = useCallback(
+    (event: React.KeyboardEvent<HTMLLIElement>) => {
+      // ignore keys from the buttons inside, such as the action menu
+      if (
+        event.target === event.currentTarget &&
+        (event.key === 'Enter' || event.key === ' ')
+      ) {
+        event.preventDefault()
+        handleExpandCollapseClick()
+      }
+      onKeyPress(event)
+    },
+    [handleExpandCollapseClick, onKeyPress]
+  )
 
   const { isOver: isOverRoot, dropRef: dropRefRoot } = useDroppable(id)
   const { isOver: isOverList, dropRef: dropRefList } = useDroppable(id)
@@ -60,14 +80,17 @@ function FileTreeFolder({
   return (
     <>
       <li
-         
+        // eslint-disable-next-line jsx-a11y/role-has-required-aria-props
         role="treeitem"
-        // aria-selected is provided in selectableEntityProps
-        {...selectableEntityProps}
+        // aria-selected is provided in restSelectableProps
+        {...restSelectableProps}
         aria-expanded={expanded}
         aria-label={name}
+        tabIndex={0}
+        onClick={handleClick}
+        onKeyPress={handleKeyPress}
         ref={dropRefRoot}
-        className={classNames(selectableEntityProps.className, {
+        className={classNames(restSelectableProps.className, {
           'dnd-droppable-hover': isOverRoot || isOverList,
         })}
         translate="no"
@@ -77,7 +100,6 @@ function FileTreeFolder({
           name={name}
           type="folder"
           isSelected={isSelected}
-          onClick={onClick}
           icons={<FileTreeFolderIcons expanded={expanded} />}
         />
       </li>

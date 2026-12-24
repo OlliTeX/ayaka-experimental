@@ -4,10 +4,14 @@ import { useFileTreeActionable } from '@/features/file-tree/contexts/file-tree-a
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import React from 'react'
 import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provider'
+import { Command } from '@/features/ide-react/context/command-registry-context'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import FileTreeActionButton from './file-tree-action-button'
+import FileTreeAddButton from './file-tree-add-button'
+import FileTreeSortButton from './file-tree-sort-button'
 import { useRailContext } from '../../ide-react/context/rail-context'
-import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
+import useIsFileTreeWriteStalled from '../hooks/use-is-file-tree-write-stalled'
+import useIsUploadStalled from '@/features/file-tree/hooks/use-is-upload-stalled'
 
 export default function FileTreeActionButtons({
   fileTreeExpanded,
@@ -18,7 +22,8 @@ export default function FileTreeActionButtons({
   const { fileTreeReadOnly } = useFileTreeData()
   const { write } = usePermissionsContext()
   const { handlePaneCollapse } = useRailContext()
-  const isDisabledDueToNetworkStall = useIsNetworkStalled()
+  const isWriteDisabledDueToNetworkStall = useIsFileTreeWriteStalled()
+  const isUploadDisabledDueToNetworkStall = useIsUploadStalled()
 
   const {
     canCreate,
@@ -31,7 +36,7 @@ export default function FileTreeActionButtons({
 
   useCommandProvider(() => {
     if (!canCreate || fileTreeReadOnly || !write) return
-    return [
+    const commands: Command[] = [
       {
         label: t('new_file'),
         id: 'new_file',
@@ -39,24 +44,25 @@ export default function FileTreeActionButtons({
           eventTracking.sendMB('new-file-click', { location })
           startCreatingDocOrFile()
         },
-        disabled: isDisabledDueToNetworkStall,
+        disabled: isWriteDisabledDueToNetworkStall,
       },
       {
         label: t('new_folder'),
         id: 'new_folder',
         handler: startCreatingFolder,
-        disabled: isDisabledDueToNetworkStall,
-      },
-      {
-        label: t('upload_file'),
-        id: 'upload_file',
-        handler: ({ location }) => {
-          eventTracking.sendMB('upload-click', { location })
-          startUploadingDocOrFile()
-        },
-        disabled: isDisabledDueToNetworkStall,
+        disabled: isWriteDisabledDueToNetworkStall,
       },
     ]
+    commands.push({
+      label: t('upload_file'),
+      id: 'upload_file',
+      handler: ({ location }) => {
+        eventTracking.sendMB('upload-click', { location })
+        startUploadingDocOrFile()
+      },
+      disabled: isUploadDisabledDueToNetworkStall,
+    })
+    return commands
   }, [
     canCreate,
     fileTreeReadOnly,
@@ -65,10 +71,19 @@ export default function FileTreeActionButtons({
     startCreatingFolder,
     startUploadingDocOrFile,
     write,
-    isDisabledDueToNetworkStall,
+    isUploadDisabledDueToNetworkStall,
+    isWriteDisabledDueToNetworkStall,
   ])
 
-  if (fileTreeReadOnly) return null
+  // Sorting only changes how the tree is displayed for this user, so it stays
+  // available to viewers, who get none of the actions that write.
+  if (fileTreeReadOnly) {
+    return (
+      <div className="file-tree-toolbar-action-buttons">
+        {fileTreeExpanded && <FileTreeSortButton />}
+      </div>
+    )
+  }
 
   const createWithAnalytics = () => {
     eventTracking.sendMB('new-file-click', { location: 'toolbar' })
@@ -85,32 +100,15 @@ export default function FileTreeActionButtons({
       {fileTreeExpanded && (
         <>
           {canCreate && (
-            <FileTreeActionButton
-              id="new-file"
-              description={t('new_file')}
-              onClick={createWithAnalytics}
-              iconType="note_add"
-              disabled={isDisabledDueToNetworkStall}
+            <FileTreeAddButton
+              onNewFile={createWithAnalytics}
+              onNewFolder={startCreatingFolder}
+              onUpload={uploadWithAnalytics}
+              createDisabled={isWriteDisabledDueToNetworkStall}
+              uploadDisabled={isUploadDisabledDueToNetworkStall}
             />
           )}
-          {canCreate && (
-            <FileTreeActionButton
-              id="new-folder"
-              description={t('new_folder')}
-              onClick={startCreatingFolder}
-              iconType="create_new_folder"
-              disabled={isDisabledDueToNetworkStall}
-            />
-          )}
-          {canCreate && (
-            <FileTreeActionButton
-              id="upload"
-              description={t('upload')}
-              onClick={uploadWithAnalytics}
-              iconType="upload"
-              disabled={isDisabledDueToNetworkStall}
-            />
-          )}
+          <FileTreeSortButton />
           {canBulkDelete && (
             <FileTreeActionButton
               id="delete"

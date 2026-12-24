@@ -130,15 +130,22 @@ export class BibtexItemTooLargeError extends OError {}
  * Chunk-oblivious BibTeX parser, built to index .bib files too large to hold a
  * syntax tree for. It follows the same grammar as the editor's lezer parser
  * (frontend/js/features/source-editor/lezer-bibtex/bibtex.grammar) and reads
- * every entry the same way, so a reader sees the same references the editor
- * shows them. The differential test in the library module pins that.
+ * every well-formed entry the same way. The differential test in the library
+ * module pins that.
+ *
+ * Unlike the editor, it does not recover a malformed entry. An entry that runs
+ * into something the grammar does not allow, or that the input ends inside, is
+ * dropped, as BibTeX would not read it either. So is an entry or `@comment`
+ * with a literal that closes a brace it did not open, which the editor reads as
+ * content of a quoted value or a parenthesized comment.
  *
  * Items come out in the order they occur, with one exception: a comment written
  * inside an entry is reported before the entry that contains it, because the
  * entry is only complete at its closing delimiter.
  *
  * Entries sharing a citation key are all reported, leaving it to the caller to
- * decide which one wins. `@preamble` bodies are the only content dropped.
+ * decide which one wins. Apart from what is malformed, `@preamble` bodies are
+ * the only content dropped.
  *
  * An item spanning more than MAX_ITEM_LENGTH characters of input throws
  * BibtexItemTooLargeError, so that no input can buffer without bound.
@@ -279,28 +286,10 @@ export class BibtexStreamParser {
 
   /**
    * Signals the end of the input, returning any final items. An entry left
-   * unterminated still yields what was parsed of it, as it does in the editor.
+   * unterminated is dropped.
    */
   end(): BibtexItem[] {
     switch (this.state) {
-      case IN_TYPE:
-        this.finishType()
-        break
-      case IN_KEY:
-        this.finishKey()
-        break
-      case IN_FIELD_NAME:
-        this.finishFieldName()
-        break
-      case IN_NUMBER:
-        this.finishNumber()
-        break
-      case IN_NAME:
-        this.finishName()
-        break
-      case IN_LITERAL:
-        this.finishLiteral()
-        break
       case IN_COMMENT_BODY:
         this.emitComment()
         break
@@ -312,7 +301,7 @@ export class BibtexStreamParser {
         this.emitComment()
         break
     }
-    this.endEntry()
+    this.discardEntry()
     this.state = TOP
     this.consumed = 0
     return this.takeItems()
@@ -568,6 +557,9 @@ export class BibtexStreamParser {
   private scanValueLiteral(chunk: string, i: number): number {
     i = this.scanLiteral(chunk, i)
     if (i < chunk.length) {
+      if (chunk.charCodeAt(i) !== this.literalTerminator) {
+        return this.recover(i)
+      }
       this.finishLiteral()
       return i + 1
     }
@@ -583,6 +575,9 @@ export class BibtexStreamParser {
   private scanCommentBody(chunk: string, i: number): number {
     i = this.scanLiteral(chunk, i)
     if (i < chunk.length) {
+      if (chunk.charCodeAt(i) !== this.literalTerminator) {
+        return this.recover(i)
+      }
       this.emitComment()
       this.endEntry()
       this.state = TOP
@@ -630,6 +625,9 @@ export class BibtexStreamParser {
    * Appends literal text to the token buffer, stopping at its closing
    * delimiter. Only braces nest, and there are no backslash escapes: every
    * other delimiter is content until the nesting is back to zero.
+   *
+   * A literal also stops at a "}" it did not open, which BibTeX rejects as
+   * unbalanced whatever the literal's delimiters.
    */
   private scanLiteral(chunk: string, i: number): number {
     const start = i
@@ -639,7 +637,10 @@ export class BibtexStreamParser {
         this.literalDepth += 1
       } else if (code === CLOSE_BRACE && this.literalDepth > 0) {
         this.literalDepth -= 1
-      } else if (this.literalDepth === 0 && code === this.literalTerminator) {
+      } else if (
+        this.literalDepth === 0 &&
+        (code === this.literalTerminator || code === CLOSE_BRACE)
+      ) {
         break
       }
       i += 1
@@ -726,12 +727,12 @@ export class BibtexStreamParser {
   }
 
   /**
-   * Ends the entry where it stands after an unexpected character, keeping the
-   * fields parsed so far. Leaving the character for the top level to look at
-   * again is what lets an unclosed entry hand the next "@" to a fresh one.
+   * Drops the entry after an unexpected character. Leaving the character for
+   * the top level to look at again is what lets an unclosed entry hand the next
+   * "@" to a fresh one.
    */
   private recover(i: number): number {
-    this.endEntry()
+    this.discardEntry()
     this.state = TOP
     return i
   }
@@ -762,6 +763,16 @@ export class BibtexStreamParser {
     this.token = ''
   }
 
+  /** Drops the entry in progress, along with any field it was reading. */
+  private discardEntry() {
+    this.entryType = null
+    this.entryKey = null
+    this.fields = new Map()
+    this.fieldName = null
+    this.fieldValue = new BibtexFieldValueBuilder()
+    this.token = ''
+  }
+
   private takeItems(): BibtexItem[] {
     const items = this.items
     this.items = []
@@ -782,7 +793,7 @@ export function parseBibtexItems(text: string): BibtexItem[] {
  * is not corrupted.
  */
 export async function* streamBibtexItems(
-  chunks: AsyncIterable<string>
+  chunks: AsyncIterable<string> | Iterable<string>
 ): AsyncGenerator<BibtexItem> {
   const parser = new BibtexStreamParser()
   for await (const chunk of chunks) {

@@ -1038,6 +1038,21 @@ module.exports = {
     //
     // Restart webpack after making changes.
     //
+    // 6.4.1 upstream keys (empty = module intentionally not provided; the
+    // import-overleaf-module macro resolves the name to nothing and call sites
+    // optional-chain it):
+    offlineMode: [],
+    offlineModeStatusButton: [],
+    projectListSidebarWorkspaces: [],
+    projectListNavigationDropdownWorkspaces: [],
+    projectListWorkspaceMembers: [],
+    projectListWorkspaceFeedback: [],
+    shareModalWorkspaceAccessRow: [],
+    sourceEditorSymbolPalette: [],
+    sourceEditorSymbolPalettePaywall: [],
+    connectedAppsLinkingWidgets: [],
+    editorContextMenuItems: [],
+    referencesPanelTabs: [],
     typstNewProjectMenu: [
       Path.resolve(
         __dirname,

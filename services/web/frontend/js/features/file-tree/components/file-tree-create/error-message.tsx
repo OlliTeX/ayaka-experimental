@@ -8,20 +8,25 @@ import {
 } from '../../errors'
 import DangerMessage from './danger-message'
 import getMeta from '@/utils/meta'
+import { storeUploadMessage } from '../../util/store-upload-message'
 
 // TODO: Update the error type when we properly type FileTreeActionableContext
 export default function ErrorMessage({
   error,
+  duplicateDestinations = [],
 }: {
   error: string | Record<string, any>
+  duplicateDestinations?: string[]
 }) {
   const { t } = useTranslation()
   const { isOverleaf, maxEntitiesPerProject } = getMeta('ol-ExposedSettings')
-  const fileNameLimit = 150
 
   // the error is a string
   // TODO: translate? always? is this a key or a message?
   if (typeof error === 'string') {
+    const stored = storeUploadMessage(t, error)
+    if (stored) return <DangerMessage>{stored}</DangerMessage>
+
     switch (error) {
       case 'name-exists':
         return <DangerMessage>{t('file_already_exists')}</DangerMessage>
@@ -45,15 +50,6 @@ export default function ErrorMessage({
           </DangerMessage>
         )
 
-      case 'invalid_filename':
-        return (
-          <DangerMessage>
-            {t('invalid_filename', {
-              nameLimit: fileNameLimit,
-            })}
-          </DangerMessage>
-        )
-
       case 'invalid_upload_request':
         if (!isOverleaf) {
           return (
@@ -70,10 +66,19 @@ export default function ErrorMessage({
           </DangerMessage>
         )
 
-      case 'duplicate_file_name':
+      case 'duplicate-upload-destinations':
         return (
           <DangerMessage>
-            {t('file_or_folder_name_already_exists')}
+            <div>
+              <p className="mb-0">{t('duplicate_upload_destinations')}</p>
+              {duplicateDestinations.length > 0 && (
+                <ul className="mb-0 mt-2">
+                  {duplicateDestinations.map(destination => (
+                    <li key={destination}>{destination}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </DangerMessage>
         )
 

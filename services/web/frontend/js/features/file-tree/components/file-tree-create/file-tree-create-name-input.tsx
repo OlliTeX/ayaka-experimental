@@ -22,6 +22,7 @@ export default function FileTreeCreateNameInput({
   placeholder,
   error,
   inFlight,
+  describedBy,
 }: {
   label?: string
   focusName?: boolean
@@ -31,6 +32,7 @@ export default function FileTreeCreateNameInput({
   placeholder?: string
   error?: string | Record<string, any>
   inFlight: boolean
+  describedBy?: string
 }) {
   const { t } = useTranslation()
 
@@ -79,6 +81,7 @@ export default function FileTreeCreateNameInput({
         onChange={event => setName(event.target.value)}
         ref={inputRef}
         disabled={inFlight}
+        aria-describedby={describedBy}
       />
       {touchedName && !validName && (
         <div className="notification-list">
