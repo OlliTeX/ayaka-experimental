@@ -15,10 +15,11 @@
 #
 # Build:  go/services/gitbridge/build.sh [image-tag]   (context = monorepo root)
 # Run:    git_bridge serve /conf/runtime.json
-# Registry: gobuilder uses the official golang:1.27.1-bookworm (GLIBC) image:
+# Registry: gobuilder uses the ayaka glibc builder (ollitex/ayaka-experimental-
+# golang-builder-amd64, itself FROM golang:1.27.1-bookworm):
 # the runtime stage is ubuntu:26.04 (glibc), so a musl/alpine builder would
 # produce a binary the runtime cannot execute. Pinned to go.mod's 1.27.
-FROM golang:1.27.1-bookworm AS gobuilder
+FROM ollitex/ayaka-experimental-golang-builder-amd64:6.3.4-1949a194eb7d467a346708eb8b748620a04c7b48 AS gobuilder
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY go/services/gitbridge/ ./go/services/gitbridge/
