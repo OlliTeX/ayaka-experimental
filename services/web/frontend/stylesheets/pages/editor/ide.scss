@@ -394,3 +394,17 @@ $editor-toggler-bg-dark-color: color.adjust(
   padding-top: var(--spacing-16);
   background-color: var(--bg-light-secondary);
 }
+
+// 2026-12-25 (owner review): WCAG AA for the dark-theme CodeMirror syntax
+// tokens. The textmate.json highlightStyle is shared by both editor modes, so
+// the dark near-misses (tok-comment 3.84:1, tok-attributeValue 3.71:1 vs
+// #1b222c) are overridden here with same-hue, same-saturation lightened
+// colours (4.63:1 / 4.71:1). The light theme keeps the JSON values.
+@include theme('default') {
+  .cm-editor .tok-comment {
+    color: #549777;
+  }
+  .cm-editor .tok-attributeValue {
+    color: #3897aa;
+  }
+}

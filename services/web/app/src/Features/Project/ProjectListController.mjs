@@ -1296,6 +1296,9 @@ function _formatProjectInfo(
     trashed,
     workspaceId,
     joined,
+    // Pass the compiler through so list rows can distinguish Typst projects
+    // (project-list-table-row.tsx reads project.compiler === 'typst').
+    compiler: project.compiler,
   }
 }
 
