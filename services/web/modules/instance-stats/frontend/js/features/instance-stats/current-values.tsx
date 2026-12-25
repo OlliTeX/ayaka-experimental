@@ -155,7 +155,7 @@ export function CurrentValues() {
           Current values
           <span
             style={{
-              color: '#767676',
+              color: 'var(--content-secondary-themed, #767676)',
               fontWeight: 400,
               fontSize: '0.8rem',
               marginLeft: '0.6rem',
@@ -208,7 +208,7 @@ export function CurrentValues() {
             <div
               key={item.label}
               className="card cv-card"
-              style={{ padding: '0.75rem', background: '#fafafa' }}
+              style={{ padding: '0.75rem', background: 'var(--bg-secondary-themed, #fafafa)' }}
             >
               <div
                 style={{
@@ -218,7 +218,7 @@ export function CurrentValues() {
                   gap: '0.5rem',
                 }}
               >
-                <span style={{ color: '#767676', fontSize: '0.8rem' }}>
+                <span style={{ color: 'var(--content-secondary-themed, #767676)', fontSize: '0.8rem' }}>
                   {item.label}
                 </span>
                 <button
@@ -238,7 +238,7 @@ export function CurrentValues() {
                 {item.value}
               </div>
               {item.sub && (
-                <div style={{ color: '#767676', fontSize: '0.75rem' }}>
+                <div style={{ color: 'var(--content-secondary-themed, #767676)', fontSize: '0.75rem' }}>
                   {item.sub}
                 </div>
               )}

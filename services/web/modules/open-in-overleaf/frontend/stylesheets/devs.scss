@@ -15,8 +15,8 @@
   }
 
   pre {
-    background: var(--bg-light-secondary, #f4f5f6);
-    border: 1px solid var(--neutral-20, #e7e9ee);
+    background: var(--bg-secondary-themed, #f4f5f6);
+    border: 1px solid var(--border-primary-themed, #e7e9ee);
     border-radius: 8px;
     padding: 16px;
     overflow-x: auto;
@@ -25,8 +25,8 @@
   }
 
   .oio-example {
-    background: var(--bg-light-secondary, #f4f5f6);
-    border: 1px solid var(--neutral-20, #e7e9ee);
+    background: var(--bg-secondary-themed, #f4f5f6);
+    border: 1px solid var(--border-primary-themed, #e7e9ee);
     border-radius: 8px;
     padding: 20px;
     margin: 16px 0;
@@ -37,8 +37,8 @@
   }
 
   .oio-codebox {
-    background: var(--bg-light-secondary, #f4f5f6);
-    border: 1px solid var(--neutral-20, #e7e9ee);
+    background: var(--bg-secondary-themed, #f4f5f6);
+    border: 1px solid var(--border-primary-themed, #e7e9ee);
     border-radius: 8px;
     padding: 12px 16px 16px;
     margin: 16px 0;

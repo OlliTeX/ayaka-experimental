@@ -61,6 +61,19 @@
   --navbar-hamburger-submenu-item-hover-bg: var(--navbar-link-hover-bg);
 }
 
+// C (75bc37a2): the :root default brand image is the WHITE overleaf mark,
+// which is white-on-white wherever the navbar renders .navbar-logo on a light
+// header (mobile light mode). Make the brand follow the theme: light uses the
+// green redesign mark, dark keeps the white default. The navbar element's
+// inline style supplies both vars; this body-scoped rule wins by inheritance
+// for the whole navbar subtree.
+body[data-theme='light'] {
+  --navbar-brand-image-url: var(
+    --navbar-brand-image-redesign-url,
+    url('../../js/shared/svgs/overleaf-green.svg')
+  );
+}
+
 .nav {
   margin-bottom: 0;
   padding-left: 0;

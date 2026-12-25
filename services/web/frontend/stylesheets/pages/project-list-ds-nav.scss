@@ -738,6 +738,16 @@ body {
   border-right: solid 1px var(--border-divider-themed);
 }
 
+// F (65c141fa): the Admin/Account drawer toggles carry `btn btn-primary`,
+// whose --btn-primary-color is white globally; the ds-nav .dropdown-toggle
+// rule strips the accent background, so in LIGHT mode the label is
+// white-on-white against the light drawer panel. Give the light theme a
+// readable foreground matching the plain switcher items. Dark mode is
+// unchanged (white on dark), so the desktop rail keeps its look.
+body[data-theme='light'] .ds-nav-drawer-overlay .ds-nav-page-switcher-item.btn.btn-primary {
+  color: var(--ds-nav-color);
+}
+
 .ds-nav-drawer-header {
   display: flex;
   align-items: center;

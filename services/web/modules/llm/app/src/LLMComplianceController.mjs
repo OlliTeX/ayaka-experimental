@@ -5,7 +5,10 @@ import SessionManager from '../../../../app/src/Features/Authentication/SessionM
 import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
 import { getAdminLLMSettings, getLLMFeatureFlags, getLLMPrompts } from './LLMAdminController.mjs'
-import { getComplianceRubricsForUser } from './LLMSettingsController.mjs' // overleaf-lab (2026-08-27): user-scoped rubrics
+import {
+    getComplianceRubricsForUser,
+    resolveProfileEffortForTask,
+} from './LLMSettingsController.mjs' // overleaf-lab (2026-08-27): user-scoped rubrics; (2026-12, board d79240a4): per-task reasoning effort
 import OError from '@overleaf/o-error'
 import { chatText, chatObject, listModels as listModelsSdk, normalizeProviderSpec } from './LLMClient.mjs' // overleaf-lab: AI-SDK provider seam (PR item 4: provider-agnostic review passes)
 // overleaf-lab: Review-tab model selector — resolve an explicit model ref (site
@@ -100,6 +103,7 @@ async function chatDetailedCompat(spec, body, opts = {}) {
         signal: opts.signal,
         timeoutMs: opts.timeoutMs,
         usageMeta: opts.usageMeta, // overleaf-lab (usage meter)
+        providerOptions: opts.providerOptions, // overleaf-lab (2026-12, board d79240a4): per-task reasoning effort on the review lane
     }
     try {
         if (schema) {
@@ -127,10 +131,36 @@ async function chatDetailedCompat(spec, body, opts = {}) {
     }
 }
 
-function llmChat(body, opts) {
+// overleaf-lab (2026-12, board d79240a4): review-lane reasoning effort,
+// mirroring LLMChatController.effortProviderOptions — OpenAI-type lanes take
+// reasoning_effort; Anthropic lanes refuse rather than send an option the
+// gateway rejects. The job owner's userId comes from currentUsageMeta (set by
+// performReview), so the 'review' task effort override is honoured per-user.
+async function reviewEffortProviderOptions(userId, spec) {
+    const effort = await resolveProfileEffortForTask(userId, 'review')
+    if (!effort) return undefined
+    if (spec?.providerType === 'anthropic') {
+        throw Object.assign(
+            new Error('Reasoning effort is not supported by Anthropic providers; set it to Off or choose an OpenAI-compatible model.'),
+            { code: 'ai_effort_unsupported' }
+        )
+    }
+    const key = spec?.providerType === 'openai' ? 'openai' : 'openaiCompatible'
+    return { [key]: { reasoningEffort: effort } }
+}
+
+async function llmChat(body, opts) {
     // overleaf-lab (usage meter): every review pass is metered under the job
     // owner (set by performReview).
-    return chatDetailedCompat(specFor(body.model), body, { ...opts, usageMeta: currentUsageMeta })
+    const spec = specFor(body.model)
+    return chatDetailedCompat(spec, body, {
+        ...opts,
+        usageMeta: currentUsageMeta,
+        providerOptions: await reviewEffortProviderOptions(
+            currentUsageMeta?.userId,
+            spec
+        ),
+    })
 }
 
 // overleaf-lab: sample-size gates for trusting a timings measurement. llama.cpp
@@ -1658,7 +1688,12 @@ async function processQueue() {
         if (job.status !== 'cancelled') {
             job.status = 'error'
             job.errorCode = 'failed'
-            job.message = 'The review request failed or timed out'
+            // overleaf-lab (2026-12, board d79240a4): surface the actionable
+            // effort refusal verbatim; the frontend default branch renders it.
+            job.message =
+                err?.code === 'ai_effort_unsupported'
+                    ? err.message
+                    : 'The review request failed or timed out'
             logger.error(
                 { projectId: job.projectId, userId: job.userId, err },
                 '[LLM] compliance: review job failed'

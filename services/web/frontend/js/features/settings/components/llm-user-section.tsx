@@ -14,7 +14,7 @@ function LLMUserSection() {
     return (
         <div style={{ marginTop: '0.5rem' }}>
             <h2>{t('llm_section_title', 'AI assistant')}</h2>
-            <p style={{ color: '#6c757d' }}>
+            <p style={{ color: 'var(--content-secondary, #6c757d)' }}>
                 {t(
                     'llm_section_help',
                     'Manage your LLM connections, your selected model and your compliance review rubrics. API keys are encrypted on this server.',
