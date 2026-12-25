@@ -8,6 +8,25 @@ import * as mongodb from '../lib/mongodb.ts'
 import { chunkStore } from '../index.ts'
 import Events from 'node:events'
 
+// Boot hardening: this script is invoked from the my_init.d sequence
+// (910_initiate_doc_version_recovery) under `set -euo pipefail`, and its
+// catch-all exits 1 — so a throw here aborts the container boot and my_init
+// kill-loops it. When the resolved Settings lack
+// redis.documentupdater.key_schema (e.g. an operator-supplied
+// OVERLEAF_CONFIG that predates the redis key schema), skip doc-version
+// recovery gracefully instead of crash-looping: recovery is best-effort data
+// repair, and the warning below is the operator's signal to complete the
+// settings.
+if (
+  typeof Settings.redis?.documentupdater?.key_schema?.docVersion !==
+    'function'
+) {
+  logger.warn(
+    'recover_doc_versions: Settings.redis.documentupdater.key_schema.docVersion is undefined; skipping doc-version recovery. Define redis.documentupdater.key_schema (see services/document-updater/config/settings.defaults.js) in the resolved settings to enable recovery.'
+  )
+  process.exit(0)
+}
+
 const rclient = redis.createClient(Settings.redis.documentupdater)
 
 // Silence warning.
