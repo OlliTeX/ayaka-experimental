@@ -312,11 +312,12 @@
 }
 
 @include theme('default') {
-  #project-list-root,
-  #library-root {
-    .website-redesign-navbar,
-    .website-redesign .navbar-default {
-      @include navbar-dark;
-    }
+  // owner r20: the dark navbar override applied only under the project-list
+  // and library roots; on every other dark-themed page the light mixin
+  // survived (light-gray text on a white bar). Apply it page-wide instead.
+  .website-redesign-navbar,
+  .website-redesign .navbar-default,
+  .navbar-default {
+    @include navbar-dark;
   }
 }

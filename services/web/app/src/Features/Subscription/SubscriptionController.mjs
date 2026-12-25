@@ -1332,7 +1332,9 @@ async function extendTrial(req, res) {
       req.session,
       'subscription-trial-extended'
     )
-  } catch (_error) {
+  } catch (error) {
+    // cleanup-bundle (TODO-6b3c1178): don't swallow the cause silently
+    logger.warn({ err: error }, 'failed to extend trial')
     return res.sendStatus(500)
   }
   res.sendStatus(200)

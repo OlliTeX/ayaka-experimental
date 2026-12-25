@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useCallback, useState } from 'react'
 import {
   OLDropdown,
   OLDropdownToggle,
@@ -6,6 +6,10 @@ import {
 } from '@/shared/components/ol/ol-dropdown-menu'
 import { CaretUp, CaretDown } from '@phosphor-icons/react'
 import { useDsNavStyle } from '@/features/project-list/components/use-is-ds-nav'
+
+// Owner r20: navbar dropdowns must be exclusive — opening one closes any other
+// open navbar dropdown, instead of leaving several menus stacked open.
+let closeActiveDropdown: (() => void) | null = null
 
 export default function NavDropdownMenu({
   title,
@@ -19,6 +23,20 @@ export default function NavDropdownMenu({
   onToggle?: (nextShow: boolean) => void
 }) {
   const [show, setShow] = useState(false)
+  const closeSelf = useCallback(() => setShow(false), [])
+  const handleToggle = useCallback(
+    (nextShow: boolean) => {
+      if (nextShow) {
+        const previous = closeActiveDropdown
+        closeActiveDropdown = closeSelf
+        if (previous) previous()
+      } else {
+        closeActiveDropdown = null
+      }
+      setShow(nextShow)
+    },
+    [closeSelf]
+  )
   const dsNavStyle = useDsNavStyle()
   // Can't use a NavDropdown here because it's impossible to render the menu as
   // a <ul> element using NavDropdown
@@ -29,8 +47,9 @@ export default function NavDropdownMenu({
       role="none"
       align="end"
       className={className}
+      show={show}
       onToggle={nextShow => {
-        setShow(nextShow)
+        handleToggle(nextShow)
         onToggle?.(nextShow)
       }}
     >
