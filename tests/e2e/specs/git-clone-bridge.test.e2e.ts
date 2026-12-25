@@ -82,6 +82,13 @@ test('edited project clones through the git-bridge with typed content', async ({
     }
   }
   expect(markerFile, 'clone succeeds and main.tex carries the typed marker (last error: ' + lastErr + ')').toMatch(/main\.tex$/)
+
+  // 6.4.1 adaptation: the git integration now uses `main` as the branch name
+  // (docs: "Git integration now uses main as the branch name"; the bridge pins
+  // HEAD -> refs/heads/main in go/services/gitbridge/repo/project.go). A fresh
+  // clone must therefore check out `main`, not `master`.
+  const branch = execSync('git -C /tmp/olpsint-gc-clone symbolic-ref --short HEAD', { encoding: 'utf8' }).trim()
+  expect(branch, 'clone defaults to branch main (6.4.1)').toBe('main')
 })
 
 test.afterAll(async () => {
