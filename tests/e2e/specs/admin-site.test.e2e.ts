@@ -10,7 +10,7 @@
  *      user page surface stays a contract)
  */
 import { test, expect } from '@playwright/test'
-import { loginRobust, createBlankProject } from '../helpers/auth'
+import { loginRobust } from '../helpers/auth'
 import { mongoEval } from '../helpers/host'
 import { ADMIN } from '../fixtures/credentials'
 

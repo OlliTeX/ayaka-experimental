@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { loginRobust } from '../../helpers/auth'
-import { api, captureApi, waitForCall, mkProject as harnessMkProject, killProject } from '../../parity/harness'
+import { api, captureApi, waitForCall, mkProject as harnessMkProject } from '../../parity/harness'
 import { USER, TPLADMIN } from '../../fixtures/credentials'
 
 // Parity baseline (legacy /project) — all projects list + create/search/trash/tags.

@@ -75,7 +75,7 @@ function collabServiceCurl(path: string): string {
 /** Distinct user ids (mongo _id hex) with a live room for this project. */
 function liveUidsForProject(pid: string): string[] {
   const raw = collabServiceCurl('/presence')
-  let entries: Array<{ room: string; userId: string }> = []
+  let entries: Array<{ room: string; userId: string }>
   try {
     const parsed = JSON.parse(raw)
     entries = Array.isArray(parsed) ? parsed : []

@@ -231,6 +231,27 @@ async function _initializeProjectWithZipContents(
   return { fileEntries, docEntries }
 }
 
+async function _writeZipContentsToHistory(
+  ownerId,
+  project,
+  importEntries,
+  { mainDocName } = {}
+) {
+  return await HistoryOTContentManager.importFiles({
+    projectId: project._id.toString(),
+    historyId: project.overleaf.history.id.toString(),
+    // `importDir` builds paths with a leading slash; the snapshot has none.
+    files: importEntries.map(entry => ({
+      pathname: entry.projectPath.replace(/^\//, ''),
+      ...(entry.type === 'doc'
+        ? { content: entry.lines.join('\n') }
+        : { fsPath: entry.fsPath }),
+    })),
+    userId: ownerId,
+    mainDocName,
+  })
+}
+
 async function _restoreReviewState(project, docEntries, topLevelDir) {
   const bundlePath = Path.join(topLevelDir, REVIEW_JSON_NAME)
   let state

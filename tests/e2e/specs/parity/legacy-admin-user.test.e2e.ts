@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Browser } from '@playwright/test'
 import { loginRobust } from '../../helpers/auth'
-import { captureApi, waitForCall } from '../../parity/harness'
+
 import { ADMIN, TPLADMIN, USER } from '../../fixtures/credentials'
 
 /**

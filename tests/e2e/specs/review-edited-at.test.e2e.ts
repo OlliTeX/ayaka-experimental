@@ -34,7 +34,7 @@ import { loginRobust } from '../helpers/auth'
 import { api } from '../parity/harness'
 import { USER } from '../fixtures/credentials'
 
-const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
+const _BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
 
 test.describe('review comment edited state — panel wire contract (4bc6ac34 pin)', () => {
   let page: any

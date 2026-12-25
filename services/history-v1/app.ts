@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+ 
 
 // Metrics must be initialized before importing anything else
 import '@overleaf/metrics/initialize.js'

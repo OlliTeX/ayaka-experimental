@@ -25,7 +25,7 @@
 import { test, expect, type Page, type BrowserContext } from '@playwright/test'
 import { ADMIN } from '../fixtures/credentials'
 import { loginRobust, createBlankProject } from '../helpers/auth'
-import { api, killProject, mongoEval } from '../parity/harness'
+import { killProject, mongoEval } from '../parity/harness'
 
 const BASE = process.env.OL_BASE || 'http://127.0.0.1:7420'
 const SINK = process.env.E2E_SMTPSINK || 'http://127.0.0.1:18025'
@@ -34,7 +34,7 @@ const U3 = RUN + '@e2e.test'
 const PW_SET = `Jour${Date.now()}!`
 const trail: string[] = []
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const st = (r: any) => (typeof r.status === 'function' ? r.status() : r.status)
+const _st = (r: any) => (typeof r.status === 'function' ? r.status() : r.status)
 
 function linksIn(raw: string): string[] {
   return (raw.match(/https?:\S+|\/[^\s"'><]+/g) || []).map((u) => u.replace(/["'<>\s]+$/g, ''))
@@ -162,7 +162,7 @@ test.describe.serial('Journey A — onboarding storyline', () => {
     pin401(r)
     function pin401(rr: any) {
       const s = rr.status()
-      const b = (rr.text() ? '' : '')
+      const _b = (rr.text() ? '' : '')
       trail.push('L3 pre-reset login → ' + s)
       expect([401, 403].includes(s), 'L3 sign-up gap: login refused deterministically (got ' + s + ')').toBe(true)
     }
@@ -258,7 +258,7 @@ test.describe.serial('Journey A — onboarding storyline', () => {
       data: JSON.stringify({ projectId: PID, compileId: 'ja4-' + Date.now(), mainFile: 'main.tex' }), maxRedirects: 0,
     })) as any
     expect(cb.status(), 'L4 compile dispatch accepted (got ' + cb.status() + ' ' + (await cb.text().catch(() => '')).slice(0, 80) + ')').toBeLessThan(500)
-    let pdfUrl = ''
+    let pdfUrl
     let cbj: any = {}
     try { cbj = await cb.json() } catch { /* keep {} */ }
     const out = (cbj?.outputFiles || []).find((f: any) => String(f?.path || '') === 'output.pdf')

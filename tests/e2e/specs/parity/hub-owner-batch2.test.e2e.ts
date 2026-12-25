@@ -94,10 +94,10 @@ test('1b: managetpl — switch + category publishable round-trip through the API
   const r1 = await api('GET', '/admin/site-settings')
   const after = await r1.json()
   expect(after.templates.allUsersCanManageTemplates, 'admins flip persisted').toBe(
-    !Boolean(tpl.allUsersCanManageTemplates)
+    !tpl.allUsersCanManageTemplates
   )
   expect(after.templates.nonAdminCanPublishTemplates, 'publish flip persisted').toBe(
-    !Boolean(tpl.nonAdminCanPublishTemplates)
+    !tpl.nonAdminCanPublishTemplates
   )
 
   // undo (leave site state as found, except category publishable)
@@ -114,14 +114,14 @@ test('1b: managetpl — switch + category publishable round-trip through the API
   const cat = cats.find(c => c.key !== 'all')
   if (cat) {
     const body = { ...back.templates, categories: (back.templates.categories || []).map((c: any) =>
-      c.key === cat.key ? { ...c, publishable: !Boolean((c as any).publishable) } : c
+      c.key === cat.key ? { ...c, publishable: !(c as any).publishable } : c
     ) }
     const put = await api('PUT', '/admin/site-settings/templates', body)
     expect(put.status(), 'publishable PUT').toBe(200)
     const r3 = await api('GET', '/admin/site-settings')
     const now = await r3.json()
     const nowCat = (now.templates.categories || []).find((c: any) => c.key === cat.key)
-    expect(nowCat.publishable, 'publishable flipped + read back').toBe(!Boolean(cat.publishable))
+    expect(nowCat.publishable, 'publishable flipped + read back').toBe(!cat.publishable)
     const restore = { ...now.templates, categories: (now.templates.categories || []).map((c: any) =>
       c.key === cat.key ? { ...c, publishable: cat.publishable } : c
     ) }

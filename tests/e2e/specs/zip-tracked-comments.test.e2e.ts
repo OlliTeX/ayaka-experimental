@@ -126,7 +126,7 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
       expect(Array.isArray(cj.comments), 'comments.json shape {comments:[...]}').toBe(true)
       const tj = JSON.parse(read(t!))
       expect(Array.isArray(tj.tracked), 'tracked-changes.json shape {tracked:[...]}').toBe(true)
-      // eslint-disable-next-line no-console
+       
       console.log('[zipcontract LIVE] A export: ' + names.join(','))
     } finally {
       await page.request.delete(BASE + '/project/' + pid, { headers: { 'x-csrf-token': await csrf(page) } }).catch(() => {})
@@ -293,7 +293,7 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
     try {
       const ex = await realZipResponse(page, pid)
       if (!ex.present) {
-        // eslint-disable-next-line no-console
+         
         console.log(`[zipfeature pending] G export: surface ABSENT (status=${ex.r.status()} ct=${ex.ct}) — pin holds; contract self-activates when the route serves a real zip`)
         return
       }
@@ -307,7 +307,7 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
         execSync(`python3 -c 'import zipfile,sys;print(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]).decode())' ${ex.file} "${name}"`, { encoding: 'utf8' })
       JSON.parse(read(commentName!)) // must be valid JSON
       JSON.parse(read(trackedName!))
-      // eslint-disable-next-line no-console
+       
       console.log(`[zipcontract LIVE] G export: comments=${commentName} tracked=${trackedName} — payloads JSON-validated`)
     } finally {
       await page.request.delete(BASE + '/project/' + pid, { headers: { 'x-csrf-token': tok } }).catch(() => {})
@@ -322,7 +322,7 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
     try {
       const ex = await realZipResponse(page, pid)
       if (!ex.present) {
-        // eslint-disable-next-line no-console
+         
         console.log('[zipfeature pending] H template-exclusion: no export surface → nothing to exclude; pin holds')
         return
       }
@@ -333,7 +333,7 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
       })
       const pj = await pub.json().catch(() => ({}))
       if (pub.status() >= 400 || !pj?.success) {
-        // eslint-disable-next-line no-console
+         
         console.log(`[zipfeature pending] H template-exclusion: template publish unavailable/contract-changed (status=${pub.status()} err=${(pj as any)?.error}) — exclusion leg skipped (export surface itself is live per G)`) 
         return
       }
@@ -366,10 +366,10 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
       expect(rec.status()).toBe(200)
       const body = JSON.stringify(await rec.json().catch(() => ({})))
       if (body.includes('ZIPCOMMENT-777')) {
-        // eslint-disable-next-line no-console
+         
         console.log('[zipcontract LIVE] I import: comments.json payload round-tripped into thread records')
       } else {
-        // eslint-disable-next-line no-console
+         
         console.log('[zipfeature pending] I import: comments.json NOT carried (files-only import, current); pin holds — contract asserts the moment the importer honors the payload')
       }
     } finally {
@@ -397,10 +397,10 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
         return el ? (el.textContent || '') : ''
       })
       if (srcText.includes('ZIPTRACK-888') || srcText.includes('\\\\tracked')) {
-        // eslint-disable-next-line no-console
+         
         console.log('[zipcontract LIVE] J import: tracked-changes.json carried into project source/state')
       } else {
-        // eslint-disable-next-line no-console
+         
         console.log('[zipfeature pending] J import: tracked-changes.json NOT carried (current); pin holds')
       }
     } finally {
@@ -424,7 +424,7 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
 
       const ex = await realZipResponse(page, p1)
       if (!ex.present) {
-        // eslint-disable-next-line no-console
+         
         console.log('[zipfeature pending] K round-trip: export surface ABSENT → round-trip impossible (current state); pin holds')
         return
       }
@@ -444,7 +444,7 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
       expect(rec.status()).toBe(200)
       const tBody = JSON.stringify(await rec.json().catch(() => ({})))
       expect(tBody, 'imported project must show the round-tripped comment').toContain('ZTRIP-999')
-      // eslint-disable-next-line no-console
+       
       console.log('[zipcontract LIVE] K round-trip: comment survives export→import intact')
     } finally {
       if (p2) await page.request.delete(BASE + '/project/' + p2, { headers: { 'x-csrf-token': tok } }).catch(() => {})
@@ -466,11 +466,11 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
       const j = await r.json()
       const pid = String(j.project_id || '')
       expect(pid).toMatch(/^[0-9a-f]{24}$/)
-      // eslint-disable-next-line no-console
+       
       console.log('[zipcontract] L import: files-only fallback on corrupt JSON (payload ignored, project created)')
       await page.request.delete(BASE + '/project/' + pid, { headers: { 'x-csrf-token': tok } }).catch(() => {})
     } else {
-      // eslint-disable-next-line no-console
+       
       console.log('[zipcontract] L import: strict rejection on corrupt JSON (status=' + r.status() + ')')
     }
   })
@@ -508,7 +508,7 @@ test.describe('zip import/export — tracked changes + comments (templates exclu
         nonMem.status() === 200 && nmCt.includes('application/zip'),
         `non-member zip leak gate (status=${nonMem.status()} ct=${nmCt})`,
       ).toBe(false)
-      // eslint-disable-next-line no-console
+       
       console.log(`[zipcontract] M permissions: anon=${anon.status()}/${anonCt} (${anon.url()}) non-member=${nonMem.status()}/${nmCt} (no zip body leaked to non-owner)`)
     } finally {
       await pageA.request.delete(BASE + '/project/' + pid, { headers: { 'x-csrf-token': tok } }).catch(() => {})

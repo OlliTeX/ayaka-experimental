@@ -63,7 +63,7 @@ export function captureApi(page: any, baseURL: string) {
   const reqMap = new WeakMap<any, { method: string; path: string; body?: any }>()
 
   page.on('request', (req: any) => {
-    let p = ''
+    let p
     try {
       const u = new URL(req.url(), baseURL)
       p = u.pathname

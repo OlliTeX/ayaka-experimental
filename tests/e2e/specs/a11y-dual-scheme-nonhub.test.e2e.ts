@@ -62,7 +62,7 @@ async function assertNoContrast(
     )
     const moderate = res.violations.filter((v: any) => v.impact === 'moderate')
     if (moderate.length) {
-      // eslint-disable-next-line no-console
+       
       console.log(
         `[a11y backlog] ${label}:`,
         moderate
@@ -87,7 +87,7 @@ async function assertNoContrast(
   const unpinned = serious.filter((v: any) => !bakePending.includes(v.id))
   const pinnedHits = serious.filter((v: any) => bakePending.includes(v.id))
   if (pinnedHits.length) {
-    // eslint-disable-next-line no-console
+     
     console.log(
       `[bake-pending] ${label}: ${pinnedHits
         .map((v: any) => `${v.id} x${v.nodes.length}`)
@@ -150,11 +150,11 @@ test.describe('a11y dual-scheme non-hub (42f43977)', () => {
           ? (host.innerText || '').replace(/\n+/g, ' | ').slice(0, 600)
           : '(history panel region not found)'
       })
-      // eslint-disable-next-line no-console
+       
       console.log(`[65b0d668] history panel text: ${panel}`)
       const mentionsUser =
         /(e2e-user|e2e@test|\(me\)|myself|you\b)/i.test(panel || '')
-      // eslint-disable-next-line no-console
+       
       console.log(
         `[65b0d668] verdict: ${
           mentionsUser
@@ -243,7 +243,7 @@ test.describe('a11y dual-scheme modals (42f43977)', () => {
         expect(settingsVisible && shareVisible,
           `settings modal [${sc.name}]: File menu Settings group (live state probe)`).toBeTruthy()
         if (!openVisible) {
-          // eslint-disable-next-line no-console
+           
           console.log(`[bake-pending] settings modal [${sc.name}]: "Open settings" entry not in the live bake (ag-v57) — source wave 10-10/11 (menu-bar settings group + settings-modal size 1440); gate self-activates post-bake`)
           await page.keyboard.press('Escape').catch(() => {})
           return
@@ -319,7 +319,7 @@ test.describe('a11y dual-scheme modals (42f43977)', () => {
             ),
           }
         })
-        // eslint-disable-next-line no-console
+         
         console.log(`[hkprobe ${sc.name}]`, JSON.stringify(hkDump))
         // hkprobe 2026-10-13 TRUTH: the LIVE BAKE renders the modal root in
         // document flow (bounding y=900 height=0 — below the 900px viewport),
@@ -333,7 +333,7 @@ test.describe('a11y dual-scheme modals (42f43977)', () => {
           hkDump.modals &&
           hkDump.modals.some((m: any) => m.visible && /Hotkeys/.test(m.text))
         if (!opened) {
-          // eslint-disable-next-line no-console
+           
           console.error(`[hotkeys ${sc.name}] modal did not open — ${JSON.stringify(hkDump)}`)
           expect(opened, 'Hotkeys modal must open from Help').toBeTruthy()
         }
@@ -348,11 +348,11 @@ test.describe('a11y dual-scheme modals (42f43977)', () => {
           JSON.parse(hkDump.hotStyle.bounding).height > 0 &&
           JSON.parse(hkDump.hotStyle.bounding).y < 900
         if (!renderedVisible) {
-          // eslint-disable-next-line no-console
+           
           console.log(`[bake-pending] hotkeys modal [${sc.name}]: modal OPEN (content in DOM) but the live bake renders the frame ${hkDump.hotStyle?.bounding || 'unreadable'} — below-fold 0px box, visually unreachable; source OLModal (Mantine fixed frame + K/M size fix) ships with the rebake; gate self-activates then`)
           return
         }
-        const modal = page.locator('.mantine-Modal-root').filter({ hasText: 'Hotkeys' }).first()
+        const _modal = page.locator('.mantine-Modal-root').filter({ hasText: 'Hotkeys' }).first()
         await page.waitForTimeout(1500)
         await assertNoContrast(page, `hotkeys modal [${sc.name}]`, {
           include: [[ '.mantine-Modal-root >> text=Hotkeys' ]],

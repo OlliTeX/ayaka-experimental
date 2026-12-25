@@ -71,7 +71,7 @@ const getProjectsJsonSchema = z.object({
 })
 
 /**
- * @import { GetProjectsRequest, GetProjectsResponse, AllUsersProjects, WorkspaceProjects, MongoProject, FormattedProject, MongoTag, SubscriptionRecord } from "./types"
+ * @import { GetProjectsRequest, GetProjectsResponse, AllUsersProjects, WorkspaceProjects, MongoProject, FormattedProject, MongoTag } from "./types"
  * @import { Project, ProjectApi, ProjectAccessLevel, Filters, Page, Sort, UserRef } from "../../../../types/project/dashboard/api"
  * @import { Affiliation } from "../../../../types/affiliation"
  * @import { Source } from "../Authorization/types"

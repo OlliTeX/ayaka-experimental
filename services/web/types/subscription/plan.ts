@@ -1,4 +1,4 @@
-import { StripeCurrencyCode } from './currency'
+import type { CurrencyCode, StripeCurrencyCode } from './currency'
 
 export type Features = {
   aiUsageQuota: 'free' | 'basic' | 'standard' | 'unlimited'
@@ -39,7 +39,6 @@ export type PaymentProviderAddOn = {
 export type PendingPaymentProviderPlan = {
   annual?: boolean
   displayPrice?: string
-  featureDescription?: Record<string, unknown>[]
   addOns?: PaymentProviderAddOn[]
   features?: Features
   groupPlan?: boolean
@@ -60,7 +59,6 @@ export type Plan = {
   // per-month equivalent of the annual list price, rounded per the price
   // version's rounding rules. Only set for annual plans in the change plan modal.
   monthlyEquivalentListPrice?: number
-  featureDescription?: Record<string, unknown>[]
   addOns?: AddOn[]
   features?: Features
   groupPlan?: boolean
@@ -71,6 +69,17 @@ export type Plan = {
   planCode: string
   price_in_cents: number
   canUseFlexibleLicensing?: boolean
+}
+
+// What switching a monthly subscription to its annual plan is worth to the
+// subscriber
+export type AnnualSwitchOffer = {
+  planCode: string
+  planName: string
+  // before tax
+  monthlyEquivalentPrice: number
+  monthsFree: number
+  savingPercentage?: number
 }
 
 export type PriceForDisplayData = {
@@ -119,13 +128,33 @@ export type StripeBaseLookupKey =
 // A version of prices we start subscriptions at: PlansLocator's
 // DEFAULT_STRIPE_LOOKUP_KEY_VERSION, or any additional versions
 // defined in settings
-export type StripeLookupKeyVersion = 'feb2026' | (string & {})
+export type StripeLookupKeyVersion = 'aug2026' | (string & {})
 
 export type StripeLookupKey =
   `${StripeBaseLookupKey}_${StripeLookupKeyVersion}_${StripeCurrencyCode}`
 
 export type IndividualPlanKey = 'collaborator' | 'professional' | 'student'
+
+export type PlanPrices = { monthly: number; annual: number }
+
 export type LocalIndividualPlans = Record<
   IndividualPlanKey | 'free',
-  { monthly: number; annual: number }
+  PlanPrices
+>
+
+export type IndividualPlanCode =
+  | 'free'
+  | 'student'
+  | 'personal'
+  | 'collaborator'
+  | 'professional'
+
+export type LocalizedPlanPricing = Record<
+  CurrencyCode,
+  Record<IndividualPlanCode, PlanPrices>
+>
+
+export type LocalizedPlanPricingByVersion = Record<
+  string,
+  Record<CurrencyCode, Partial<Record<IndividualPlanCode, Partial<PlanPrices>>>>
 >

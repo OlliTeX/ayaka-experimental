@@ -37,7 +37,7 @@ import { loginRobust } from '../helpers/auth'
 import { api, mongoEval } from '../parity/harness'
 import { getExternal, externalEnabled } from '../credentials/external'
 
-const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
+const _BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
 const MANUAL = process.env.ZOTERO_MANUAL_LOGIN === '1'
 function localUserId(): string {
   const raw = String(

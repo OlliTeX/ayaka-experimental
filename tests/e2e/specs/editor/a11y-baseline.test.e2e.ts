@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const BASE = 'http://127.0.0.1:7420'
+const _BASE = 'http://127.0.0.1:7420'
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../editor/a11y-baseline.json')
 
 test('a11y baseline: legacy editor before-numbers (P0 reference)', async ({ browser }) => {
@@ -45,7 +45,7 @@ test('a11y baseline: legacy editor before-numbers (P0 reference)', async ({ brow
       moderate: pick('moderate'),
     }
     if (filter) {
-      // eslint-disable-next-line no-console
+       
       console.log(`[a11y baseline] ${filter}: ` + JSON.stringify(summary).slice(0, 400))
     }
     return summary
@@ -73,7 +73,7 @@ test('a11y baseline: legacy editor before-numbers (P0 reference)', async ({ brow
   }
   fs.mkdirSync(path.dirname(OUT), { recursive: true })
   fs.writeFileSync(OUT, JSON.stringify(baseline, null, 2))
-  // eslint-disable-next-line no-console
+   
   console.log(`[a11y baseline] wrote ${OUT}`)
   expect(base, 'scan must produce a summary').toBeTruthy()
 })

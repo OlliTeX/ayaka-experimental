@@ -24,7 +24,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import { ADMIN, USER } from '../fixtures/credentials'
 
-const CONTENT = 'FPROBE fileproxy audit content 2026-10-13 — byte-exact round-trip check.'
+const _CONTENT = 'FPROBE fileproxy audit content 2026-10-13 — byte-exact round-trip check.'
 const STATE = path.join(os.tmpdir(), 'fpx-state.json')
 
 interface St { pid: string; fid: string; fname: string; upFile: string }
@@ -151,5 +151,5 @@ test('F: cleanup — kill the probe project', async ({ page }) => {
   }, s.pid)
   console.log('F kill = ' + JSON.stringify(out))
   expect(out[0]).toBe(200)
-  try { fs.unlinkSync(STATE) } catch {}
+  try { fs.unlinkSync(STATE) } catch { /* ignored */ }
 })

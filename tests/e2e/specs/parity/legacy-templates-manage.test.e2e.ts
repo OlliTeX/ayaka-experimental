@@ -74,7 +74,7 @@ test('list: GET /api/templates/admin-list returns templates (admin + tpladmin)',
 })
 
 test('import: POST /template/bundle/import creates; 409 on conflict + override', async () => {
-  const b64 = fs.readFileSync(BUNDLE).toString('base64')
+  const _b64 = fs.readFileSync(BUNDLE).toString('base64')
   const name = 'Parity Import ' + Date.now().toString(36)
   // build a derived bundle file (rename template.json name) so each run is unique
   const dir = '/tmp/tplfix_run' + Date.now()
@@ -106,7 +106,7 @@ test('import-url: SSRF guard rejects internal/invalid URLs', async () => {
 })
 
 test('edit: POST /template/:id/edit renames the template', async () => {
-  const b64 = fs.readFileSync(BUNDLE).toString('base64')
+  const _b64 = fs.readFileSync(BUNDLE).toString('base64')
   const dir = '/tmp/tplfix_edit' + Date.now()
   fs.mkdirSync(dir, { recursive: true })
   fs.copyFileSync('/tmp/tplfix/source.zip', dir + '/source.zip')
@@ -125,7 +125,7 @@ test('edit: POST /template/:id/edit renames the template', async () => {
 
 test('delete: DELETE /template/:id/delete removes the template', async () => {
   const before = tplCount()
-  const b64 = fs.readFileSync(BUNDLE).toString('base64')
+  const _b64 = fs.readFileSync(BUNDLE).toString('base64')
   const dir = '/tmp/tplfix_del' + Date.now()
   fs.mkdirSync(dir, { recursive: true })
   fs.copyFileSync('/tmp/tplfix/source.zip', dir + '/source.zip')

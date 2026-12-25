@@ -79,7 +79,7 @@ test('contract: every endpoint the /hub consumes answers with the pinned status 
     const ct = (res.headers()['content-type'] || '').toLowerCase()
     expect(ct.includes('json'), `${row.label}: content-type "${ct}" is not JSON`).toBeTruthy()
     if (row.bodyHas) {
-      let body: any = null
+      let body: any
       try { body = await res.json() } catch { body = null }
       expect(row.bodyHas(body), `${row.label}: body shape contract failed${row.bodyNote ? ` (${row.bodyNote})` : ''}`).toBeTruthy()
     }

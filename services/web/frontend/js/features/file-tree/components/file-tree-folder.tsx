@@ -80,7 +80,7 @@ function FileTreeFolder({
   return (
     <>
       <li
-        // eslint-disable-next-line jsx-a11y/role-has-required-aria-props
+         
         role="treeitem"
         // aria-selected is provided in restSelectableProps
         {...restSelectableProps}

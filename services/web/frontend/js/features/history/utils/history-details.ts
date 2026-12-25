@@ -42,13 +42,11 @@ export function isVersionSelected(
   selection: Selection,
   version: Version
 ): ItemSelectionState
-// eslint-disable-next-line no-redeclare
 export function isVersionSelected(
   selection: Selection,
   fromV: Version,
   toV: Version
 ): ItemSelectionState
-// eslint-disable-next-line no-redeclare
 export function isVersionSelected(
   selection: Selection,
   ...args: [Version] | [Version, Version]

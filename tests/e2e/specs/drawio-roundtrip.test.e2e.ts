@@ -93,7 +93,7 @@ const RUN = Date.now().toString(36).toUpperCase()
 const ORIG_LABEL = 'DIOORIG' + RUN
 const EDIT_LABEL = 'DIOEDIT' + RUN
 let PID = ''
-let DOC = ''
+let _DOC = ''
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(420_000)
@@ -164,7 +164,7 @@ async function switchToCode(p: Page) {
       await code.click({ timeout: 6_000 })
       await p.locator('.cm-content:visible').first().waitFor({ timeout: 25_000 })
       return
-    } catch {}
+    } catch { /* ignored */ }
   }
   throw new Error('no visible Code/Visual toggle instance (editor-toggle-switch x' + n + ')')
 }
@@ -266,7 +266,7 @@ test('DR3 persist: full reload → the edit survives (surface) and the canvas re
         iframe: document.querySelectorAll('iframe').length,
       }))
       visualOK = after.drawioRegion && after.iframe >= 1
-    } catch {}
+    } catch { /* ignored */ }
   }
   expect(visualOK, 'canvas re-mounts the edited document in Visual mode (hash protocol alive)').toBe(true)
   calm(p, 'DR3 persist')

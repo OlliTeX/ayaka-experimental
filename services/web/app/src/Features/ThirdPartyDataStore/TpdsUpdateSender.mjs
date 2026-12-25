@@ -6,7 +6,7 @@ import metrics from '@overleaf/metrics'
 import Path from 'node:path'
 import { fetchNothing } from '@overleaf/fetch-utils'
 import settings from '@overleaf/settings'
-import Modules from '../../infrastructure/Modules.mjs'
+import _Modules from '../../infrastructure/Modules.mjs'
 import CollaboratorsGetterModule from '../Collaborators/CollaboratorsGetter.mjs'
 import { HISTORY_FILE_TREE_STAGE } from '@overleaf/editor-core'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
@@ -18,6 +18,11 @@ const { promises: CollaboratorsGetter } = CollaboratorsGetterModule
 const { ObjectId } = mongodb
 
 const tpdsUrl = _.get(settings, ['apis', 'thirdPartyDataStore', 'url'])
+
+// Syncing a whole project from the history system takes much longer than
+// replaying a single entity update, so ask the TPDS for more time than its
+// default request timeout of 180s.
+const PROJECT_SYNC_TIMEOUT_MS = 570 * 1000
 
 async function addDoc(params) {
   metrics.inc('tpds.add-doc')

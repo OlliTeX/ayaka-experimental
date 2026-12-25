@@ -63,7 +63,7 @@ const PNAME = `ol-cfwd-${stamp}`
 const DOC = 'main.tex'
 const REMOTE_V1 = `%%CFWD remote-v1-${stamp}`
 const REMOTE_V2 = `%%CFWD remote-v2-${stamp}`
-const LOCAL_V2 = `%%CFWD local-v2-${stamp}`
+const _LOCAL_V2 = `%%CFWD local-v2-${stamp}`
 
 const wd = (getExternal('webdav') as any) || {}
 const BASE: string = (process.env.WD_PROXY_BASE ?? wd.baseUrl ?? '').replace(/\/$/, '')

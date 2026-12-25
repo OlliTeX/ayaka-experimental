@@ -136,7 +136,7 @@ test('license: admin edit form offers the license dropdown (owner item 6)', asyn
 
 test('use: hub "Start from template" → modal → Create project → POST /project/new {template}', async () => {
   await nav()
-  const cap = captureApi(p as any, BASE)
+  const _cap = captureApi(p as any, BASE)
   await p.locator('button', { hasText: /use template/i }).first().click()
   const dlg = p.locator('[role="dialog"]', { hasText: /as a template/i }).last()
   await expect(dlg).toBeVisible({ timeout: 8000 })

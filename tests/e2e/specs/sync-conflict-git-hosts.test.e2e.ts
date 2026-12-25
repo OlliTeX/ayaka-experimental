@@ -55,7 +55,7 @@ const tex = (m: string) => `% M\n\\documentclass{article}\n\\begin{document}\n${
 async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
-  } catch (e) {
+  } catch (_e) {
     await new Promise((r) => setTimeout(r, 1500))
     return await fn()
   }

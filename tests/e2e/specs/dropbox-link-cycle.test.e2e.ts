@@ -33,7 +33,7 @@ import { loginRobust } from '../helpers/auth'
 import { api, mongoEval } from '../parity/harness'
 import { getExternal, externalEnabled, getServiceToken } from '../credentials/external'
 
-const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
+const _BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
 const API = 'https://api.dropboxapi.com'
 
 function dbxCfg(): any {

@@ -88,7 +88,7 @@ test('sync: WebDAV connect → status → disconnect (project synchronisation)',
 
 test('keybindings: PUT /user/settings customKeybindings saves + reloads', async () => {
   const page = u()
-  const before = String(doc('customKeybindings'))
+  const _before = String(doc('customKeybindings'))
   const r = await api(page, 'POST', '/user/settings', { customKeybindings: { toggleComments: 'Mod-Shift-7' } })
   expect(ok(r.status())).toBeTruthy()
   expect(String(doc('ace.customKeybindings'))).toContain('toggleComments')

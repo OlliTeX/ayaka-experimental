@@ -9,6 +9,7 @@ const { ObjectId } = mongodb
 
 /**
  * @import { MongoProject } from "./types"
+ * @import { SplitTestUser } from "../SplitTests/SplitTestUserGetter.mts"
  */
 
 const ENGINE_TO_COMPILER_MAP = {
@@ -22,9 +23,12 @@ export default {
   compilerFromV1Engine,
   isArchived,
   isTrashed,
+  isWorkspaceTrashed,
   isArchivedOrTrashed,
   isTrackChangesEnabledForUser,
   getAllowedImagesForUser,
+  getAllowedImagesForMongoUser,
+  getCheckpointImageNames,
   ensureNameIsUnique,
 }
 
@@ -52,6 +56,20 @@ function isTrashed(project, rawUserId) {
   const userId = new ObjectId(rawUserId)
 
   return (project.trashed || []).some(id => id.equals(userId))
+}
+
+/**
+ * Whether the project was trashed for the whole workspace it belongs to.
+ * Unlike `trashed` this is not per-user: it trashes the project for every
+ * member of the workspace, including those who join later. Collaborators
+ * from outside the group are unaffected, so callers must check workspace
+ * membership themselves.
+ *
+ * @param {MongoProject} project
+ * @returns {boolean}
+ */
+function isWorkspaceTrashed(project) {
+  return Boolean(project.workspace_ref && project.workspaceTrashed)
 }
 
 /**
@@ -189,12 +207,30 @@ function _imageAllowed(
 }
 
 async function getAllowedImagesForUser(req, res, user) {
-  const images = Settings.allowedImageNames || []
-
-  const alphaImagesAllowed = Boolean(user?.alphaProgram)
-  const monthlyExperimentalImagesAllowed =
+  return _allowedImages(
+    Boolean(user?.alphaProgram),
     await _monthlyExperimentalImageAllowed(req, res)
+  )
+}
 
+/**
+ * As getAllowedImagesForUser, for a request without a session, such as one
+ * made with an OAuth token.
+ *
+ * @param {SplitTestUser} user an already-fetched mongo user
+ */
+async function getAllowedImagesForMongoUser(user) {
+  return _allowedImages(
+    Boolean(user.alphaProgram),
+    await SplitTestHandler.promises.featureFlagEnabledForMongoUser(
+      user,
+      'monthly-texlive'
+    )
+  )
+}
+
+function _allowedImages(alphaImagesAllowed, monthlyExperimentalImagesAllowed) {
+  const images = Settings.allowedImageNames || []
   return images.map(image => {
     return {
       ...image,
@@ -206,4 +242,12 @@ async function getAllowedImagesForUser(req, res, user) {
       rolling: image.monthlyExperimental,
     }
   })
+}
+
+// the bare image names of every image that has a checkpointing build, in the
+// same form as the project's imageName on the frontend
+function getCheckpointImageNames() {
+  return (Settings.allowedImageNames || [])
+    .filter(image => image.hasCheckpointing)
+    .map(image => image.imageName)
 }

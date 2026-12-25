@@ -76,7 +76,7 @@ test.describe('M1 webdav sync-modal Mantine gate', () => {
   let c: any
   let page: any
   let pid: string
-  let project: string
+  let _project: string
 
   test.beforeAll(async ({ browser }) => {
     c = await browser.newContext({ viewport: { width: 1500, height: 950 } })

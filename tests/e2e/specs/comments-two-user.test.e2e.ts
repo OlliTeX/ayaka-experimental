@@ -45,7 +45,7 @@ async function apiJSON(
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
-      let json: any = null
+      let json: any
       try { json = await res.json() } catch { json = null }
       return { status: res.status, json }
     },
@@ -121,7 +121,7 @@ async function pollRecordThread(page: any, pid: string, tid: string, ms = 25_000
   }
 }
 
-async function pollDom(page: any, selector: string, ms = 25_000): Promise<number> {
+async function _pollDom(page: any, selector: string, ms = 25_000): Promise<number> {
   const t0 = Date.now()
   for (;;) {
     const n = await page.locator(selector).count()

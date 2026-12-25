@@ -28,7 +28,7 @@ import { mongoEval } from '../helpers/host'
 import { ADMIN } from '../fixtures/credentials'
 
 const FIXTURES = path.join(path.resolve(process.cwd()), 'test-data', 'complex-edit')
-const UB_LOGO_SVG = path.resolve(process.cwd(), '../../docs/ub-logo/logo.svg')
+const _UB_LOGO_SVG = path.resolve(process.cwd(), '../../docs/ub-logo/logo.svg')
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(900_000)
@@ -280,7 +280,7 @@ test.describe('complex editing Typst', () => {
     expect((buf as Buffer).length, 'T3 PDF is non-trivial (≥ 15 KB; got ' + (buf as Buffer).length + ')').toBeGreaterThanOrEqual(15_000)
     const pdfPath = '/tmp/complex-typst-' + Date.now() + '.pdf'
     fs.writeFileSync(pdfPath, buf as Buffer)
-    let text = ''
+    let text
     try {
       text = execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8', timeout: 30_000 })
     } catch {

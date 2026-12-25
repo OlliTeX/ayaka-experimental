@@ -35,7 +35,7 @@ const RUN = 'q' + (Date.now() % 1_000_000)
 const cmText = (page: any) =>
   page.evaluate(() => (document.querySelector('.cm-content') as HTMLElement).innerText)
 
-async function cmTop(page: any): Promise<string> {
+async function _cmTop(page: any): Promise<string> {
   await page.click('.cm-content')
   await page.keyboard.press('Control+Home')
   await page.waitForTimeout(600)
@@ -43,7 +43,7 @@ async function cmTop(page: any): Promise<string> {
     (document.querySelector('.cm-content') as HTMLElement).innerText.slice(0, 1500)
   )
 }
-async function cmEndText(page: any): Promise<string> {
+async function _cmEndText(page: any): Promise<string> {
   await page.click('.cm-content')
   await page.keyboard.press('Control+End')
   await page.waitForTimeout(600)
@@ -164,7 +164,7 @@ async function openFile(page: any, name: string) {
     for (const sel of ['.cm-content', '.milkdown', 'canvas', 'svg', '[class*="viewer"]', '[class*="drawio"]']) {
       try {
         if (await page.evaluate((s: string) => !!document.querySelector(s), sel)) return true
-      } catch {}
+      } catch { /* ignored */ }
     }
     return false
   }

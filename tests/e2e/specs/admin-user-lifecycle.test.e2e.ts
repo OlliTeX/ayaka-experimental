@@ -74,7 +74,7 @@ async function pApi(page: Page, method: string, path: string, body?: any): Promi
   return { status: res.status(), text }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const _sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function loginPost(browser: any, email: string, password: string): Promise<{ status: number; text: string }> {
   const sleepLocal = (ms: number) => new Promise((r) => setTimeout(r, ms))
   for (let i = 0; i < 3; i++) {
@@ -166,7 +166,7 @@ test('M5 non-admin denial on the admin users surface (board leg 5 — 302/restri
   const c = await browser.newContext({ viewport: { width: 1280, height: 900 } })
   const p = await c.newPage()
   await loginRobust(p as any, USER.email, USER.password)
-  const csrf = (await p.locator('meta[name="ol-csrfToken"]').getAttribute('content').catch(() => null)) || ''
+  const _csrf = (await p.locator('meta[name="ol-csrfToken"]').getAttribute('content').catch(() => null)) || ''
   const r = await p.request.get(BASE + '/admin/user', { maxRedirects: 0 })
   const loc = r.headers()['location'] || ''
   expect(r.status(), 'non-admin GET /admin/user → PINNED 302 guard (got ' + r.status() + ')').toBe(302)

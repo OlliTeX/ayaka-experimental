@@ -1397,11 +1397,11 @@ function _finaliseRequest(projectId, options, project, docs, files) {
   // it (e.g. the TeX Live compose env vars were rotated); fall back to the
   // deployment default (TEX_LIVE_DOCKER_IMAGE) instead of letting the clsi
   // reject the compile with `invalid image`.
-  const imageName = resolveCompileImageName(project.imageName)
+  const _imageName = resolveCompileImageName(project.imageName)
 
   // 6.4.1 premium compile gating + editor-position hinting (restored from
   // upstream 6.4.1 during the BOTH-area merge; the auto-merge dropped these).
-  const enableCompileOptimizations =
+  const _enableCompileOptimizations =
     Boolean(options.optimizedCompiles) && hasPremiumCompiles
 
   const enableCheckpoint =

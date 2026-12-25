@@ -32,7 +32,7 @@ export class HistoryOtDocs {
   private preloadTimer?: number
   private preloading?: Promise<boolean>
 
-  // eslint-disable-next-line no-useless-constructor
+   
   constructor(
     private readonly blobStore: ReadonlyBlobStore,
     /**

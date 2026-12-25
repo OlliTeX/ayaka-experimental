@@ -31,6 +31,10 @@ const tsRecommendedRules = tsPlugin.configs.recommended.rules
 export default [
   {
     ignores: [
+      // Pug-compiled view templates: generated build artifacts (gitignored by
+      // services/web/.gitignore), not hand-written source. CI never sees them
+      // (untracked); ignoring here keeps the local ratchet consistent with CI.
+      '**/app/views/**/*.js',
       '**/node_modules/**',
       // Yarn-generated PnP runtime files: machine-local, regenerated on every
       // lockfile change — linting them made the ratchet counts fluctuate (their
@@ -66,6 +70,13 @@ export default [
       '**/*.min.js',
       '**/locales_patches/**',
       '**/public/img/**',
+      // Non-JS / non-source files that must never be parsed as JavaScript:
+      // YAML fixtures (docker-compose etc.) and editor backup files. Without
+      // these, `eslint .` tries to parse them and floods the ratchet with
+      // "(parse-error)" buckets that are not lint debt.
+      '**/*.yml',
+      '**/*.yaml',
+      '**/*.bak',
     ],
   },
 
@@ -103,6 +114,12 @@ export default [
         'error',
         { functions: false, classes: false, variables: false },
       ],
+      // TS function overloads and declaration merging are legitimate language
+      // features; the base ESLint no-redeclare false-positives on them. The
+      // TS-aware rule permits overloads; tsc stays the authority for genuine
+      // redeclarations (gated by the typecheck ratchet).
+      'no-redeclare': 'off',
+      '@typescript-eslint/no-redeclare': 'error',
     },
   },
 

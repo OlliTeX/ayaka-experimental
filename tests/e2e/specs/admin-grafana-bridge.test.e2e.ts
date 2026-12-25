@@ -27,7 +27,7 @@ import { test, expect } from '@playwright/test'
 import { loginRobust } from '../helpers/auth'
 import { ADMIN, USER } from '../fixtures/credentials'
 
-const isDenied = (status: number) => status === 401 || status === 403 || status === 302 || status === 303
+const _isDenied = (status: number) => status === 401 || status === 403 || status === 302 || status === 303
 
 test.describe('admin grafana bridge gate', () => {
   test('G1: signed-in non-admin → 403 at the gate', async ({ page }) => {
@@ -69,7 +69,7 @@ test.describe('admin grafana bridge gate', () => {
     await loginRobust(page, ADMIN.email, ADMIN.password)
     const out = await page.evaluate(async () => {
       const csrf = document.querySelector('meta[name="ol-csrfToken"]')?.content || ''
-      let res: any = null
+      let res: any
       try {
         res = await fetch('/admin/grafana/', { credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf }, cache: 'no-store', signal: AbortSignal.timeout(25_000) })
       } catch (e: any) {
@@ -113,7 +113,7 @@ test.describe('admin grafana bridge gate', () => {
     expect(String(adminOut), 'G4 admin passes the gate on the api subpath (never a 403 gate shape; got ' + adminOut + ')').not.toBe('403')
     // same gate, anonymous: denied before any proxy
     await page.context().clearCookies().catch(() => {})
-    const anon = await page.evaluate(async () => {
+    const _anon = await page.evaluate(async () => {
       const res = await fetch('/admin/grafana/api/health', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(20_000) })
       return res.status
     }).catch(() => 'UNREACHABLE')

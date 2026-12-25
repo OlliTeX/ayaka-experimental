@@ -5,7 +5,12 @@ function requiresPrimaryEmailCheck({
   emails,
   lastPrimaryEmailCheck,
   signUpDate,
+  enrollment,
 }) {
+  if (enrollment?.managedBy) {
+    return false
+  }
+
   const hasExpired = date => {
     if (!date) {
       return true

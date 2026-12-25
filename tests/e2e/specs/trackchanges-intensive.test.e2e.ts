@@ -42,7 +42,7 @@ async function apiJSON(page: any, method: string, url: string, body?: any) {
         body: body === undefined ? undefined : JSON.stringify(body),
       })
       const text = await res.text().catch(() => '')
-      let json: any = null
+      let json: any
       try { json = text ? JSON.parse(text) : null } catch { json = null }
       return { status: res.status, json, text: text.slice(0, 300) }
     },
@@ -214,7 +214,7 @@ test.describe('track-changes intensive', () => {
       async (u: string) => {
         const csrf = document.querySelector('meta[name="ol-csrfToken"]')?.content ?? ''
         const r = await fetch(u, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf } })
-        let j: any = null
+        let j: any
         try { j = await r.json() } catch { j = null }
         return { status: r.status, json: j }
       },
@@ -227,7 +227,7 @@ test.describe('track-changes intensive', () => {
       async ({ u, b }) => {
         const csrf = document.querySelector('meta[name="ol-csrfToken"]')?.content ?? ''
         const r = await fetch(u, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(b) })
-        let j: any = null
+        let j: any
         try { j = await r.json() } catch { j = null }
         return { status: r.status, json: j }
       },

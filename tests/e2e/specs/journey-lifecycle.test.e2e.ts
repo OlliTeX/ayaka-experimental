@@ -326,7 +326,7 @@ function storeTable(pid: string): Record<string, number> {
     `{ projectId: ObjectId('${pid}'), state: { $in: ['active', 'closed'] } }`,
     `{ projectId: '${pid}', state: { $in: ['active', 'closed'] } }`,
   ]
-  let raw = ''
+  let raw
   try {
     raw = `var out={}; ${cols.map((c) => { const sh = c === 'chunks' ? shapesChunks : shapesAll; return `try{var mx=0; ${sh.map((s) => `var n=db.${c}.countDocuments(${s}); if(n>mx)mx=n;`).join(' ')} out['${c}']=mx;}catch(e){out['${c}']=-1;}` }).join(' ')} JSON.stringify(out)`
   } catch { return {} as Record<string, number> }

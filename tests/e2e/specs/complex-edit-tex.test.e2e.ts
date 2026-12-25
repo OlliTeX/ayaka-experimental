@@ -325,7 +325,7 @@ test.describe('complex editing TeX', () => {
     expect((buf as Buffer).length, 'T4 PDF is non-trivial (≥ 15 KB; got ' + (buf as Buffer).length + ')').toBeGreaterThanOrEqual(15_000)
     const pdfPath = '/tmp/complex-tex-' + Date.now() + '.pdf'
     fs.writeFileSync(pdfPath, buf as Buffer)
-    let text = ''
+    let text
     try {
       text = execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8', timeout: 30_000 })
     } catch {

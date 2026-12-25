@@ -14,7 +14,7 @@ export default function firstCharacter(str: string): string {
       graphemeSegmenter ??= new Intl.Segmenter(undefined, {
         granularity: 'grapheme',
       })
-      // eslint-disable-next-line no-unreachable-loop
+       
       for (const { segment } of graphemeSegmenter.segment(text)) {
         return segment
       }

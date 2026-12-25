@@ -39,9 +39,9 @@ test('renovated shell active on /editor: marker + dataset + shell CSS loaded + I
               for (const r of ss.cssRules) {
                 if (String(r.cssText || '').includes('ol-editor-mantine')) return true
               }
-            } catch {}
+            } catch { /* ignored */ }
           }
-        } catch {}
+        } catch { /* ignored */ }
         return false
       })(),
     }
@@ -79,9 +79,9 @@ test('renovated shell dormant on the legacy /Project route — retired 404 pin (
               for (const r of ss.cssRules) {
                 if (String(r.cssText || '').includes('ol-editor-mantine')) return true
               }
-            } catch {}
+            } catch { /* ignored */ }
           }
-        } catch {}
+        } catch { /* ignored */ }
         return false
       })(),
     }

@@ -170,7 +170,7 @@ test.describe('hub a11y (axe-core, both schemes)', () => {
           )
           const moderate = res.violations.filter((v: any) => v.impact === 'moderate')
           if (moderate.length) {
-            // eslint-disable-next-line no-console
+             
             console.log(
               `[a11y backlog] ${sc.name} ${c.leaf}:`,
               moderate.map((v: any) => `${v.id} (${v.impact}) x${v.nodes.length}`).join('; '),

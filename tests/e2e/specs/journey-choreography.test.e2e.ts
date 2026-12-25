@@ -205,7 +205,7 @@ test.describe.serial('Journey B — two-user collaboration choreography', () => 
   })
 
   test('S5 P2 hard reload mid-journey → threads/tracked/content consistent (room re-sync)', async () => {
-    const before = (await cmText(p2)).trim()
+    const _before = (await cmText(p2)).trim()
     await p2.reload({ waitUntil: 'domcontentloaded' }).catch(() => {})
     await editorReady(p2, PID, 90_000)
     const after = (await cmText(p2)).trim()

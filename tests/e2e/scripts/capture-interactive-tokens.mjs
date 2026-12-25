@@ -66,7 +66,7 @@ const { createHmac, randomBytes: rb } = await import('node:crypto')
 function pe(str) {   // percentEncode: unreserved pass-through, else %XX (uppercase)
   let out = ''
   for (let i = 0; i < str.length; i++) {
-    const c = str.charCodeAt(i)
+    const _c = str.charCodeAt(i)
     const ch = str[i]
     if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
         || ch === '-' || ch === '_' || ch === '.' || ch === '~') out += ch
@@ -160,7 +160,7 @@ async function captureCallback(page, authzUrl, callbackHint) {
 
 const ARGS = process.argv.slice(2)
 const DRY = ARGS.includes('--dry-run')
-let SERVICES = []
+let SERVICES
 if (ARGS.includes('--all')) SERVICES = ['mendeley', 'dropbox', 'zotero']
 else {
   const i = ARGS.indexOf('--service')
@@ -276,7 +276,7 @@ for (const service of SERVICES) {
           poll = await postForm('https://api.dropboxapi.com/oauth2/token',
             { grant_type: 'device_code', device_code: dc.device_code },
             { Authorization: 'Basic ' + b64(cfg.appKey + ':' + cfg.appSecret) })
-        } catch (e) { continue }   // transient network — keep polling
+        } catch (_e) { continue }   // transient network — keep polling
         if (poll.access_token) break
         if (poll.error === 'authorization_pending') { console.log('  … awaiting your approval'); continue }
         throw new Error('device flow: ' + (poll.error_description || poll.error || '?').slice(0, 140))

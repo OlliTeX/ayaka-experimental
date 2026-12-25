@@ -2,6 +2,7 @@ import mongoose from '../infrastructure/Mongoose.mjs'
 import _ from 'lodash'
 import settings from '@overleaf/settings'
 import { FolderSchema } from './Folder.mjs'
+import { WORKSPACE_PRIVILEGE_LEVELS } from './Workspace.mjs'
 import Errors from '../Features/Errors/Errors.js'
 
 const ConcreteObjectId = mongoose.Types.ObjectId
@@ -12,6 +13,19 @@ const DeletedDocSchema = new Schema({
   name: String,
   deletedAt: { type: Date },
 })
+
+const SharingLinkSchema = new Schema(
+  {
+    encryptedToken: String,
+    tokenHmac: String,
+    privileges: {
+      type: Schema.Types.Union,
+      of: [String, Boolean],
+    },
+    subscriptionId: ObjectId,
+  },
+  { _id: false }
+)
 
 export const ProjectSchema = new Schema(
   {
@@ -27,6 +41,28 @@ export const ProjectSchema = new Schema(
     active: { type: Boolean, default: true },
     readOnly: { type: Boolean, default: false },
     owner_ref: { type: ObjectId, ref: 'User' },
+    workspace_ref: { type: ObjectId, ref: 'Workspace', index: true },
+    workspaceMember_refs: [{ type: ObjectId, ref: 'User' }],
+    // When the project was trashed for the whole workspace. `trashed` is
+    // per-user, but trashing a workspace project takes it away from every
+    // member at once, so that is recorded on the project itself and stays
+    // true for members who join the workspace later. Unset when not trashed.
+    workspaceTrashed: { type: Date },
+    // The level the workspace's group gets on this project, when raised above
+    // the workspace default. Group members get the higher of the two, so a
+    // default raised past it later wins. Unset to follow the default.
+    workspacePrivilegeLevel: { type: String, enum: WORKSPACE_PRIVILEGE_LEVELS },
+    // Managing editors of a workspace project other than its owner. A subset
+    // of collaberator_refs, so they keep their editor access when the role
+    // does not apply.
+    manager_refs: [{ type: ObjectId, ref: 'User' }],
+    // Privilege is derived from the current sharing link, not stored here.
+    // See ProjectAccess.linkPrivilegeLevelForUser.
+    linkSharingMember_refs: [{ type: ObjectId, ref: 'User' }],
+    // Subset of linkSharingMember_refs capped at readOnly by the collaborator
+    // limit. Maintained by CollaboratorsLimitHandler.
+    linkSharingMemberDowngraded_refs: [{ type: ObjectId, ref: 'User' }],
+    sharingLink: { type: SharingLinkSchema },
     collaberator_refs: [{ type: ObjectId, ref: 'User' }],
     reviewer_refs: [{ type: ObjectId, ref: 'User' }],
     readOnly_refs: [{ type: ObjectId, ref: 'User' }],

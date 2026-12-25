@@ -17,7 +17,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { ADMIN, USER, USER2, TPLADMIN, SEED_PROJECT } from './fixtures/credentials'
 import { promoteAdmin, latestPasswordToken, deleteTestUser, userExists, projectExists, projectIdOf, seedContactPair, ensureTpladmin, mongoEval } from './helpers/host'
-import { execSync } from 'node:child_process'
+
 
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
 const SEED_PROJECT_TITLE = SEED_PROJECT.name
@@ -102,7 +102,7 @@ async function trySetPassword(page: any, email: string, password: string): Promi
   await field.waitFor({ timeout: 15_000 }).catch(() => {})
   if (!(await field.count())) return false
   await field.fill(password)
-  let resp: any = null
+  let resp: any
   try {
     ;[resp] = await Promise.all([
       page.waitForResponse(
@@ -183,7 +183,7 @@ async function loginViaBrowser(
     await new Promise(res => setTimeout(res, 70_000))
     return loginViaBrowser(page, email, password, 1)
   }
-  // eslint-disable-next-line no-console
+   
   console.error(
     `[seed-diag] login ${email} failed: post=${postStatus} url=${page.url()} page="${body
       .replace(/\s+/g, ' ')
@@ -299,8 +299,8 @@ async function runSeed() {
         if (!ok) {
           // forensics before giving up
           const shotPath = path.resolve(process.cwd(), 'test-results', `seed-login-fail-${acct.email}@.png`)
-          try { await page.screenshot({ path: shotPath, fullPage: true }) } catch {}
-          const html = (await page.content().catch(() => '')) || ''
+          try { await page.screenshot({ path: shotPath, fullPage: true }) } catch { /* ignored */ }
+          const _html = (await page.content().catch(() => '')) || ''
           const bodyText = (await page.locator('body').innerText().catch(() => '')) || ''
           throw new Error(
             `[seed] ${acct.email}: pre-seeded account could not log in. ` +

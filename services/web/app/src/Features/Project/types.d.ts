@@ -73,7 +73,7 @@ export type WorkspaceProjects = {
 export type FormattedProject = {
   id: string
   name: string
-  compiler?: string
+  compiler?: 'typst' | 'latex'
   owner_ref?: string | null
   owner?
   lastUpdated: Date

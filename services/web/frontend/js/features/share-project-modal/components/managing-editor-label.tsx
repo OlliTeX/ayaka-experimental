@@ -24,7 +24,7 @@ export default function ManagingEditorLabel({
               id="only-managing-editor"
               description={t('a_project_needs_at_least_one_managing_editor')}
             >
-              {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+              { }
               <span className="d-inline-flex" tabIndex={0}>
                 <MaterialIcon
                   type="info"

@@ -40,7 +40,7 @@ async function apiJSON(page: any, method: string, url: string, body?: any) {
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
-      let json: any = null
+      let json: any
       const text = await res.text().catch(() => '')
       try { json = text ? JSON.parse(text) : null } catch { json = null }
       return { status: res.status, json, text: text.slice(0, 300) }

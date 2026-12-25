@@ -53,7 +53,7 @@ const ADMIN = { email: 'e2e-admin@e2e.test', password: 'Ol-Fixture-9x7K' }
 
 test.describe.configure({ mode: 'serial' })
 
-function cexec(sh: string): string {
+function _cexec(sh: string): string {
   try {
     return execFileSync('docker', ['exec', WEB, 'sh', '-c', sh], {
       encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'],
@@ -99,7 +99,7 @@ function probe(path: string, opts: { auth?: 'none' | 'wrong' | 'right'; post?: b
   ensureProbeScript()
   // body is our own JSON (no single quotes) — safe inside sh single quotes
   const sh = `U='${API}${path}' A='${opts.auth || 'none'}' M='${opts.post ? 'POST' : 'GET'}' B='${(opts.body || '').replace(/'/g, '')}' node /tmp/idprobe.cjs`
-  let out = ''
+  let out
   try {
     out = execFileSync('docker', ['exec', WEB, 'sh', '-c', sh], { encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] })
   } catch (e: any) {

@@ -103,7 +103,7 @@ async function api<T = any>(page: Page, method: string, url: string, body?: unkn
     default: res = await page.request.get(url, { headers })
   }
   const text = await res.text()
-  let j: any = null
+  let j: any
   try { j = text ? JSON.parse(text) : null } catch { j = null }
   return { st: res.status(), j, text }
 }
@@ -194,7 +194,7 @@ test.describe('SSO admin + /login slot (live, local OP)', () => {
     expect(r.text, 'success flag').toContain('"success":true')
     expect(r.text, 'discovery message').toContain('OIDC discovery successful')
     // Two pinned states (FLAG SSO-1 re-arm):
-    let parsed: any = null
+    let parsed: any
     try { parsed = JSON.parse(r.text) } catch { parsed = null }
     if (parsed === null) {
       console.log('F-STATE: MALFORMED (flag SSO-1 active; fix staged in HEAD, ships next bake)')

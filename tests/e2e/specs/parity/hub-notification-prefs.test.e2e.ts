@@ -37,7 +37,7 @@ test('deny: guest cannot open the hub email-prefs leaf', async ({ browser }) => 
 })
 
 test('mute: hub switch persists via POST /notifications/preferences', async () => {
-  const before = await prefs()
+  const _before = await prefs()
   await p.goto(LEAF, { waitUntil: 'domcontentloaded' })
   // Mantine Switch: the <input> is visually hidden — click the styled root.
   const sw = p.locator('.mantine-Switch-root').first()

@@ -68,12 +68,16 @@ const ProjectGetter = {
   },
 
   /**
+   * @param {any} userId
+   * @param {string} fields
+   * @param {{ ownedFields?: string }} [options] fields for the owned projects
+   *   only, for data that must never reach a collaborator (e.g. access requests)
    * @return {Promise<any>}
    */
-  async findAllUsersProjects(userId, fields) {
+  async findAllUsersProjects(userId, fields, { ownedFields } = {}) {
     const ownedProjects = await Project.find(
       { owner_ref: userId },
-      fields
+      ownedFields ?? fields
     ).exec()
 
     const projects =
@@ -89,6 +93,9 @@ const ProjectGetter = {
       tokenReadAndWrite: projects.tokenReadAndWrite || [],
       tokenReadOnly: projects.tokenReadOnly || [],
       review: projects.review || [],
+      // Listed last so named/token membership wins the de-dup below when a user
+      // holds both. Privilege is derived from the sharing link on access.
+      linkSharing: projects.linkSharing || [],
     }
 
     // Remove duplicate projects. The order of result values is determined by the order they occur.
@@ -111,6 +118,17 @@ const ProjectGetter = {
     }, {})
 
     return filteredProjects
+  },
+
+  async findManagedProjectsWithAccessRequests(userId, fields) {
+    return await Project.find(
+      {
+        collaberator_refs: userId,
+        manager_refs: userId,
+        'editAccessRequests.0': { $exists: true },
+      },
+      fields
+    ).exec()
   },
 
   async existUsersDebugProjectsOlderThan(userId, days) {

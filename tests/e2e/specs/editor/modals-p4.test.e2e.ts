@@ -106,7 +106,6 @@ for (const route of ['/editor'] as const) {
     let adminPage: any
     let pid: string
     let roPid: string // read-only member project (request-access row)
-    let cloneId: string
     let userId: string
     const runStamp = Date.now().toString(36)
 
@@ -137,7 +136,6 @@ for (const route of ['/editor'] as const) {
 
     test.afterAll(async () => {
       for (const pr of [pid, roPid]) await killProject(adminPage, pr).catch(() => {})
-      if (cloneId) await killProject(adminPage, cloneId).catch(() => {})
       if (adminPage) await adminPage.context().close().catch(() => {})
     })
 

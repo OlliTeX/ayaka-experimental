@@ -5,6 +5,8 @@ import { callbackify } from '@overleaf/promise-utils'
 const { Schema } = mongoose
 const { ObjectId } = Schema
 
+export const MAX_GROUP_NAME_LENGTH = 115
+
 const PaymentProvider = {
   service: {
     type: String,
@@ -50,7 +52,7 @@ export const SubscriptionSchema = new Schema(
     invited_emails: [String],
     teamInvites: [TeamInviteSchema],
     recurlySubscription_id: String,
-    teamName: { type: String },
+    teamName: { type: String, maxlength: MAX_GROUP_NAME_LENGTH },
     teamNotice: { type: String },
     planCode: { type: String },
     groupPlan: { type: Boolean, default: false },
@@ -68,6 +70,31 @@ export const SubscriptionSchema = new Schema(
       sharedWorkspace: { type: Boolean, default: true },
     },
     userFeaturesDisabled: Boolean,
+    lifecycle: {
+      state: {
+        type: String,
+        enum: ['active', 'restricted', 'lapsed'],
+        default: 'active',
+      },
+      lapsedAt: {
+        type: Date,
+      },
+      scheduledForSoftDeletionAt: {
+        type: Date,
+      },
+      deletionUserIds: {
+        type: [{ type: ObjectId, ref: 'User' }],
+        default: undefined,
+      },
+      emailsSent: {
+        initialNotification: { type: Date },
+        day45DeletionWarning: { type: Date },
+        day30DeletionWarning: { type: Date },
+        day14DeletionWarning: { type: Date },
+        day7DeletionWarning: { type: Date },
+        day1DeletionWarning: { type: Date },
+      },
+    },
     addOns: Schema.Types.Mixed,
     overleaf: {
       id: {
@@ -138,5 +165,13 @@ async function fetchV1DataPromise() {
 SubscriptionSchema.method('fetchV1Data', callbackify(fetchV1DataPromise))
 
 SubscriptionSchema.method('fetchV1DataPromise', fetchV1DataPromise)
+
+SubscriptionSchema.index(
+  { 'lifecycle.scheduledForSoftDeletionAt': 1 },
+  {
+    name: 'lifecycle_scheduledForSoftDeletionAt_1_lapsed_partial',
+    partialFilterExpression: { 'lifecycle.state': 'lapsed' },
+  }
+)
 
 export const Subscription = mongoose.model('Subscription', SubscriptionSchema)

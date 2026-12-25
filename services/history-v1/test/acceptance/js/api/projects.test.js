@@ -1357,13 +1357,13 @@ describe('project controller', function () {
     })
 
 const {
-  zipStore,
+  _zipStore,
   BlobStore,
   persistChanges,
   redisBuffer,
 } = require('../../../../storage')
 const {
-  blobHashFromStream,
+  _blobHashFromStream,
   blobHashFromString,
 } = require('@overleaf/editor-core/lib/blob_utils')
 

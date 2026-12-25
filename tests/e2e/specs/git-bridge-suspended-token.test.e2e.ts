@@ -111,7 +111,7 @@ let userId: string = ''
 let projectId: string = ''
 let token: string = ''
 let tokenId: string = ''
-let suspended = false
+let _suspended = false
 
 test.beforeAll(async ({ browser }) => {
   const a = await browser.newContext()

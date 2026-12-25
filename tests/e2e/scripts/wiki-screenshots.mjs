@@ -38,7 +38,7 @@ const USER = { email: 'e2e-user@e2e.test', password: 'Ol-Fixture-3m2Q' }
 const ADMIN = { email: 'e2e-admin@e2e.test', password: 'Ol-Fixture-9x7K' }
 
 const ALLOWED_EMAILS = ['@e2e.test', 'example.com', 'example.org']
-const ALLOWED_KEYS = ['sk-ollitex-dummy-do-not-use']
+const _ALLOWED_KEYS = ['sk-ollitex-dummy-do-not-use']
 
 // ---------------------------------------------------------------------------
 // shot list (file → how it is produced). `soft` = affordance may legitimately
@@ -368,7 +368,7 @@ async function login(page, acc) {
       await page.waitForURL(url => !url.pathname.includes('/login'), { timeout: 30_000 })
       return
     } catch (e) {
-      if (i === 2) throw new Error(`login failed for ${acc.email}: ${String(e).slice(0, 160)}`)
+      if (i === 2) throw new Error(`login failed for ${acc.email}: ${String(e).slice(0, 160)}`, { cause: e })
       await page.waitForTimeout(2000)
     }
   }
@@ -601,7 +601,7 @@ function walkPng(dir, out = []) {
 
 function linkCheck(mdFiles) {
   const broken = []
-  const re = /!\[[^\]]*\]\(([^)]+)\)|(?:^|\s|\[)\(?\[?[^\)\s]*\]\(([^)\s]+)\)/g
+  const _re = /!\[[^\]]*\]\(([^)]+)\)|(?:^|\s|\[)\(?\[?[^)\s]*\]\(([^)\s]+)\)/g
   for (const f of mdFiles) {
     const text = fs.readFileSync(f, 'utf8')
     const dir = path.dirname(f)
@@ -701,7 +701,7 @@ async function main() {
     for (const shot of SHOTS) {
       const out = path.join(WIKI, 'assets', shot.file)
       fs.mkdirSync(path.dirname(out), { recursive: true })
-      const { ctx, page } = await ctxFor(shot.account)
+      const { _ctx, page } = await ctxFor(shot.account)
       let guardOk = true
       let err = ''
       try {

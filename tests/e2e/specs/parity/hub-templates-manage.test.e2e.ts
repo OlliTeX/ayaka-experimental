@@ -16,7 +16,7 @@ import { ADMIN, USER } from '../../fixtures/credentials'
 // subsequent interactions unreliable. Fresh page = deterministic state.
 const BASE = 'http://127.0.0.1:7420'
 const HUB = BASE + '/admin-settings/site.general.managetpl'
-type Browser = Awaited<ReturnType<Parameters<Parameters<typeof test.beforeAll<unknown, { browser: any }>[1]>[0]>>>
+type _Browser = Awaited<ReturnType<Parameters<Parameters<typeof test.beforeAll<unknown, { browser: any }>[1]>[0]>>>
 let SH: { ctx: any } | null = null
 
 test.beforeAll(async ({ browser }) => {
@@ -122,7 +122,6 @@ test('edit: row "Edit template" → POST /template/:id/edit persists the rename'
   const pg = await page()
   let tid: string | null = null
   try {
-    importTpl:
     {
       const res = await a(pg, 'POST', '/template/bundle/import', { data, override: false })
       const cre = await res.json()

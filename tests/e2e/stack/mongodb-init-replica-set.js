@@ -12,13 +12,14 @@
  * when unconfigured (it does not return {ok:0}), so we initiate from the
  * error path. Idempotent for already-initialized sets.
  */
+/* global rs, sleep */
 function waitPrimary(maxMs) {
   const end = Date.now() + maxMs
   while (Date.now() < end) {
     try {
       const s = rs.status()
       if (s.ok && s.myState === 1) return true
-    } catch (e) {
+    } catch (_e) {
       /* not a replset yet */
     }
     sleep(500)
@@ -26,17 +27,16 @@ function waitPrimary(maxMs) {
   return false
 }
 
-let initiated = false
 try {
   const s = rs.status()
   if (!s.ok) {
     // returned a failure doc (not a throw)
-    initiated = initiateIfNoReplSet(String(s.errmsg || s.err || ''))
+    initiateIfNoReplSet(String(s.errmsg || s.err || ''))
   } else {
     print('replica set already configured')
   }
 } catch (e) {
-  initiated = initiateIfNoReplSet(String(e.message || e.errmsg || e))
+  initiateIfNoReplSet(String(e.message || e.errmsg || e))
 }
 
 function initiateIfNoReplSet(msg) {
@@ -51,7 +51,6 @@ function initiateIfNoReplSet(msg) {
   print('unexpected rs.status() failure: ' + msg)
   return false
 }
-if (initiated === undefined) initiated = false
 
 if (!waitPrimary(120000)) {
   print('WARNING: replica set "overleaf" did not reach PRIMARY within 120s')

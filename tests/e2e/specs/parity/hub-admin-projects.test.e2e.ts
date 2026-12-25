@@ -37,7 +37,7 @@ async function findRow(p: Page, name: string) {
 }
 
 const adminUid = () =>
-  execFileSync('docker', ['exec', 'ol-e2e-mongo-1', 'mongosh', '--quiet', 'sharelatex', '--eval', 'db.users.findOne({email:\"e2e-admin@e2e.test\"})._id.toString()'], { encoding: 'utf8' }).trim()
+  execFileSync('docker', ['exec', 'ol-e2e-mongo-1', 'mongosh', '--quiet', 'sharelatex', '--eval', 'db.users.findOne({email:"e2e-admin@e2e.test"})._id.toString()'], { encoding: 'utf8' }).trim()
 const row = (p: Page, name: string) => p.locator('tr', { has: p.locator('text=' + name) }).first()
 async function openRowMenu(p: Page, name: string) {
   await row(p, name).locator('button[aria-label="Actions"]').first().click()

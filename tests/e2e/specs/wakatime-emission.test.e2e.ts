@@ -49,7 +49,7 @@ async function adminSiteFetch(page: any, method: string, url: string, body?: any
         body: body === undefined ? undefined : JSON.stringify(body),
       })
       const text = await res.text().catch(() => '')
-      let json: any = null
+      let json: any
       try { json = text ? JSON.parse(text) : null } catch { json = null }
       return { status: res.status, json, text: text.slice(0, 220) }
     },
@@ -154,7 +154,7 @@ test.describe('wakatime client emission', () => {
     const captured: any[] = []
     const arm = async (pattern: string) => {
       await page.route(pattern, async (route: any) => {
-        let body: any = null
+        let body: any
         try { body = route.request().postDataJSON() } catch { body = '<n/a>' }
         let status: number | null = null
         try {

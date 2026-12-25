@@ -82,7 +82,7 @@ test.describe('markdown md-visual editor (O-1 pin)', () => {
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
         body: JSON.stringify({ name: 'notes.md' }),
       })
-      let j: any = []
+      let j: any
       try { j = await r.json() } catch { j = [] }
       const f = Array.isArray(j) ? j[0] : (j && (j.file || j.doc || j))
       return { status: r.status, id: (f && (f.id || f._id)) || '' }

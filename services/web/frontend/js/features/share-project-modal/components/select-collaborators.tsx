@@ -427,7 +427,7 @@ export default function SelectCollaborators({
 
   return (
     <div className="tags-input">
-      {/* eslint-disable-next-line jsx-a11y/label-has-for */}
+      { }
       <OLFormLabel {...getLabelProps()}>
         {t('enter_emails_separated_by_commas')}
       </OLFormLabel>
@@ -435,7 +435,7 @@ export default function SelectCollaborators({
       <OLRow className="align-items-start g-2">
         <OLCol>
           <div className="host">
-            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events,jsx-a11y/no-static-element-interactions */}
+            { }
             <div
               className={classnames('tags form-control', {
                 'form-control-lg': size === 'lg',
@@ -761,7 +761,7 @@ function Option({
       {item.id && (
         <>
           {/* keyboard users reach this cell with ArrowRight on the input */}
-          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
+          { }
           <div
             ref={actionCellRef}
             role="gridcell"

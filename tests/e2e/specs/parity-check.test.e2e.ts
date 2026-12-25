@@ -14,8 +14,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const CHECK = path.join(ROOT, 'tests/e2e/parity/check.mjs')
 
 test('parity gate: 100% of legacy functionality mapped + tested (legacy AND hub)', async () => {
-  let code = 1
-  let out = ''
+  let code
+  let out
   try {
     out = execFileSync('node', [CHECK], { encoding: 'utf8', cwd: ROOT, timeout: 120000 })
     code = 0

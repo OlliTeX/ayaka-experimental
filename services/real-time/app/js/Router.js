@@ -326,7 +326,7 @@ export default Router = {
       if (historyClientId) {
         try {
           client.historyClientId = z.uuid().parse(historyClientId)
-        } catch (error) {
+        } catch (_error) {
           logger.debug(
             { historyClientId, clientId: client.id },
             'ignoring bad historyClientId on handshake'

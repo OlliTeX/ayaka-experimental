@@ -35,7 +35,7 @@ async function apiJSON(page: any, method: string, url: string, body?: any) {
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
-      let json: any = null
+      let json: any
       try { json = await res.json() } catch { json = null }
       return { status: res.status, json }
     },
@@ -87,7 +87,7 @@ async function uiCreateComment(page: any, text: string): Promise<boolean> {
 }
 
 test.describe('comments UI lifecycle (creator)', () => {
-  let page: any
+  let _page: any
   let pid = ''
   const stamp = 'cul-' + Date.now().toString(36)
 

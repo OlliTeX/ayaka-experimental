@@ -18,7 +18,7 @@
  * yield a usable key. Generated keys are additionally lowercased to match
  * existing module-generated keys (`Unknown` reads `unknown0000` here).
  */
-import { BibtexNameList, lastSurnameToken } from '@shared/bibtex/bibtex-name.mts'
+import { BibtexNameList } from '@shared/bibtex/bibtex-name.mts'
 import { pickAvailableKey } from '@/features/bibtex/citation-key'
 
 /** Same non-key class as the shared unicode-aware key generator. */
@@ -27,7 +27,9 @@ const VALID_YEAR = /^\d{4}$/
 
 export function generateCitationKey(fields: Record<string, string>): string {
   const first = new BibtexNameList((fields.author || '').trim()).names[0]
-  let surname = first ? lastSurnameToken(first).replace(NON_KEY_CHARS, '') : ''
+  // BibtexName.toLast() = the "von Last" component, the citation-key surname
+  // token (replaces the pre-merge lastSurnameToken() helper).
+  let surname = first ? first.toLast().replace(NON_KEY_CHARS, '') : ''
   if (!surname) surname = 'Unknown'
   const year = (fields.year || '').trim()
   const yearPart = VALID_YEAR.test(year) ? year : '0000'

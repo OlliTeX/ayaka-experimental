@@ -6,5 +6,5 @@
  * result type, rather than degrading to a zero-argument one that a TypeScript
  * caller cannot pass any arguments to.
  */
-// eslint-disable-next-line no-unused-vars
+ 
 declare type Callback<TResult = void> = (err: any, result: TResult) => void

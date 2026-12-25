@@ -427,7 +427,7 @@ async function userSubscriptionPage(req, res) {
 
   let lapsedManagedGroupSubscription = null
   if (req.managedBy) {
-    // eslint-disable-next-line no-restricted-syntax
+     
     const enrolledSubscription = await Subscription.findById(
       req.managedBy
     ).exec()
@@ -1332,7 +1332,7 @@ async function extendTrial(req, res) {
       req.session,
       'subscription-trial-extended'
     )
-  } catch (error) {
+  } catch (_error) {
     return res.sendStatus(500)
   }
   res.sendStatus(200)

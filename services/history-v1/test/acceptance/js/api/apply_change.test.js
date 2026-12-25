@@ -85,13 +85,13 @@ describe('apply change', function () {
     let body
     try {
       body = JSON.parse(text)
-    } catch (err) {
+    } catch (_err) {
       body = null
     }
     if (response.status >= 500) {
       // Express renders a 500 as HTML, so print it rather than leave only a
       // bare status mismatch.
-      // eslint-disable-next-line no-console
+       
       console.error('history-v1 returned %d: %s', response.status, text)
     }
     return { status: response.status, body }

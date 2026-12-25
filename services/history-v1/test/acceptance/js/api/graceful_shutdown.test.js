@@ -49,7 +49,7 @@ async function requestOf(port, pathname) {
       status: response.status,
       connection: response.headers.get('connection'),
     }
-  } catch (err) {
+  } catch (_err) {
     return { status: null, connection: null }
   }
 }
@@ -73,7 +73,7 @@ async function postMalformedJson(port, pathname) {
       status: response.status,
       connection: response.headers.get('connection'),
     }
-  } catch (err) {
+  } catch (_err) {
     return { status: null, connection: null }
   }
 }

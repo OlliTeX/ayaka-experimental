@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { loginRobust } from '../../helpers/auth'
-import { api, captureApi } from '../../parity/harness'
+import { api } from '../../parity/harness'
 import { ADMIN, USER, TPLADMIN } from '../../fixtures/credentials'
 
 // Parity baseline (legacy /admin/panel, CE build = 3 panes) — system messages,

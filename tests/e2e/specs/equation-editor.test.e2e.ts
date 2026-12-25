@@ -43,7 +43,7 @@ test.describe('equation editor (MathLive)', () => {
   test.afterAll(async () => {
     try {
       await page.request.delete('/project/' + pid).catch(() => {})
-    } catch {}
+    } catch { /* ignored */ }
     await c.close().catch(() => {})
   })
 

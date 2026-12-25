@@ -195,7 +195,7 @@ test('T5 two-user: ADMIN accepts the invite, edits; USER timeline grows', async 
     privileges: 'readAndWrite',
   })
   expect([200, 201, 202].includes(inv.status()), 'invite 2xx (body: ' + (await inv.text()).slice(0, 160) + ')').toBe(true)
-  const invj: any = await inv.json().catch(() => ({}))
+  const _invj: any = await inv.json().catch(() => ({}))
   // The accept link lives in the invite E-MAIL (smtpsink) — the same
   // surface a real user follows. The create response carries no token.
   const SINK = process.env.E2E_SMTPSINK || 'http://127.0.0.1:18025'

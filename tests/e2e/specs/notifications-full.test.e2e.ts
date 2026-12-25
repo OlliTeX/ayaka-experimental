@@ -80,7 +80,7 @@ function probe(
   const out = sh(args).split('\n')
   const status = Number(out.shift() || 0)
   const rawBody = out.join('\n')
-  let parsed: unknown = null
+  let parsed: unknown
   try { parsed = JSON.parse(rawBody) } catch { parsed = null }
   return { status, body: rawBody, parsed }
 }
@@ -187,7 +187,7 @@ function entriesForThread(uid: string, tid: string): any[] {
 
 function pollForThreadEntry(uid: string, tid: string, expectPresent: boolean, ms = 9_000): any[] {
   const t0 = Date.now()
-  let cur: any[] = []
+  let cur: any[]
   for (;;) {
     cur = entriesForThread(uid, tid)
     if (expectPresent ? cur.length > 0 : cur.length === 0) return cur

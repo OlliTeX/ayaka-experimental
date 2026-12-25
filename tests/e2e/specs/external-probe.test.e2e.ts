@@ -144,7 +144,7 @@ test('LLM provider answers /models', async () => {
 
 // TokenExpiredError is exported so future specs can catch it; referenced to
 // keep the import honest.
-test('token-cache contract: expired cache throws actionable error', async ({}) => {
+test('token-cache contract: expired cache throws actionable error', async () => {
   const fs = await import('node:fs')
   const path = await import('node:path')
   const { authDir, saveServiceToken } = await import('../credentials/external')

@@ -31,7 +31,7 @@ const LDAP_URL = process.env.OL_LDAP_URL || 'ldap://e2e-ldaptest:3890'
 const LDAP_BASE = 'dc=e2e,dc=test'
 const LDAP_BIND_DN = 'cn=admin,dc=e2e,dc=test'
 const LDAP_BIND_PW = 'Ol-LdapRoot-9x7K'
-const LDAP_USER = 'e2e-ldap'
+const _LDAP_USER = 'e2e-ldap'
 const LDAP_EMAIL = 'e2e-ldap@e2e.test'
 const LDAP_USER_PW = 'Ol-LdapUser-3m2Q'
 

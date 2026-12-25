@@ -22,7 +22,7 @@ const PERF_OUT = path.resolve(
 
 const stateRecord: Record<string, any> = {}
 
-function railElement(page: any, name: string) {
+function _railElement(page: any, name: string) {
   const key = {
     'File tree': 'file-tree',
     'Settings': 'settings',
@@ -195,7 +195,7 @@ for (const route of ['/editor'] as const) {
       const cost = Date.now() - start
       await expect(page.locator('.cm-editor').first()).toBeVisible({ timeout: 90_000 })
       // record / compare against the baseline (first run records both routes)
-      let baseline: any = {}
+      let baseline: any
       try {
         baseline = JSON.parse(fs.readFileSync(PERF_OUT, 'utf8'))
       } catch {

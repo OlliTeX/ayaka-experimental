@@ -1,33 +1,15 @@
-import { text } from 'node:stream/consumers'
-import { BlobStoreBase } from '@overleaf/editor-core'
-import HistoryManager from './HistoryManager.mjs'
+import { HistoryV1BlobStore } from '@overleaf/editor-core/lib/client'
+import historyClient from './HistoryV1Client.mjs'
 
 /**
- * The blob store of a project's history, as @overleaf/editor-core wants it.
- *
- * Reading covers what File#load asks for, so a snapshot's files can be loaded
- * eagerly here -- needed for the ones with pending edit operations, whose content
- * is not in a single blob.
+ * The blob store of a project's history, bound to web's history-v1 client.
  */
-class HistoryBlobStore extends BlobStoreBase {
+class HistoryBlobStore extends HistoryV1BlobStore {
   /**
    * @param {string} historyId
    */
   constructor(historyId) {
-    super()
-    this.historyId = historyId
-  }
-
-  /**
-   * @param {string} hash
-   * @return {Promise<string>}
-   */
-  async fetchString(hash) {
-    const { stream } = await HistoryManager.promises.requestBlob(
-      this.historyId,
-      hash
-    )
-    return await text(stream)
+    super(historyClient, historyId)
   }
 }
 

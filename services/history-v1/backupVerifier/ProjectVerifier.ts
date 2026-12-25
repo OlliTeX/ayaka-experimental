@@ -38,8 +38,7 @@ function handleVerificationError(error: unknown, historyId: string) {
   const name = error instanceof Error ? error.name : 'UnknownError'
   logger.error({ historyId, error, name }, 'error verifying project backup')
 
-  WRITE_METRICS && failureCounter.inc({ name })
-
+  if (WRITE_METRICS) failureCounter.inc({ name })
   return name
 }
 
@@ -89,7 +88,7 @@ async function verifyProjectsFromCursor(
     try {
       await verifyProjectWithErrorContext(historyId)
       logger.debug({ historyId }, 'verified project backup successfully')
-      WRITE_METRICS && successCounter.inc()
+      if (WRITE_METRICS) successCounter.inc()
       verified++
     } catch (error) {
       const errorType = handleVerificationError(error, historyId)
@@ -264,7 +263,7 @@ export function loopRandomProjects(signal: EventEmitter): void {
       } catch (error) {
         logger.error({ error }, 'error verifying random project sample')
       }
-      // eslint-disable-next-line no-unmodified-loop-condition
+       
     } while (!shutdown)
   }
   loop()

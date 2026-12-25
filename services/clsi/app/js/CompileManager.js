@@ -81,18 +81,18 @@ function timeSinceLastSuccessfulCompile() {
 function getBuild(request) {
   if (!request.async) return null
   const {
-    async,
-    buildId,
-    editorId,
-    metricsOpts,
-    asyncContext,
-    compileFromClsiCache,
-    syncType,
-    syncState,
+    _async,
+    _buildId,
+    _editorId,
+    _metricsOpts,
+    _asyncContext,
+    _compileFromClsiCache,
+    _syncType,
+    _syncState,
     baseHistoryVersion,
-    rawSnapshot,
+    _rawSnapshot,
     rawChangeOperations,
-    globalBlobs,
+    _globalBlobs,
     ...options
   } = request
   return JSON.parse(
@@ -858,7 +858,7 @@ async function waitForCompile(
     if (stateVersion == null || stateVersion === lock.stateVersion) {
       try {
         await once(lock, 'stateChanged', { signal })
-      } catch {} // aborted: it answers pending
+      } catch { /* ignored */ } // aborted: it answers pending
     }
     if (lock.runState !== 'released') {
       return { status: 'pending', stateVersion: lock.stateVersion }

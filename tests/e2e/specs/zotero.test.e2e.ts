@@ -10,7 +10,7 @@ import { USER } from '../fixtures/credentials'
 import { authFetch, loginRobust } from '../helpers/auth'
 import { api, mongoEval } from '../parity/harness'
 
-const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
+const _BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
 
 async function expectNot5xx(res: import('playwright').APIResponse): Promise<number> {
   let status = res.status()

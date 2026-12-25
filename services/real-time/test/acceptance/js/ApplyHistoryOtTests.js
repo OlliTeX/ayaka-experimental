@@ -154,7 +154,7 @@ describe('applyHistoryOt', function () {
     })
 
     // TODO(history-ot reviewers): unskip once reviewing works where the file tree is in history.
-    // eslint-disable-next-line mocha/no-pending-tests
+     
     it.skip('lets a read-only client add a comment', async function () {
       const { client } = await setUpClient({ privilegeLevel: 'readOnly' })
 
@@ -207,7 +207,7 @@ describe('applyHistoryOt', function () {
     })
 
     // TODO(history-ot reviewers): unskip once reviewing works where the file tree is in history.
-    // eslint-disable-next-line mocha/no-pending-tests
+     
     it.skip('lets a reviewer make a tracked change', async function () {
       const { client, userId } = await setUpClient({ privilegeLevel: 'review' })
 
@@ -222,7 +222,7 @@ describe('applyHistoryOt', function () {
 
     // TODO(history-ot reviewers): unskip once reviewing works where the file
     // tree is in history; until then it passes whatever the author check does.
-    // eslint-disable-next-line mocha/no-pending-tests
+     
     it.skip('does not let a reviewer make a tracked change as another user', async function () {
       const { client } = await setUpClient({ privilegeLevel: 'review' })
 

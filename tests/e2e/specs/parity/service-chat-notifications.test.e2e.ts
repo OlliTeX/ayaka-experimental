@@ -33,7 +33,7 @@ function probe(method: string, url: string, body?: unknown): { status: number; b
   if (body !== undefined) {
     args.splice(3, 0, '-H', 'Content-Type: application/json', '-d', JSON.stringify(body))
   }
-  let status = 0
+  let status
   try {
     status = Number(execFileSync('docker', args, { encoding: 'utf8', timeout: 20_000 }).trim())
   } catch (e: any) {
@@ -118,7 +118,7 @@ test('6: unknown chat route → 404 JSON {message:"Not found"}', async () => {
   const r = probe('GET', 'http://127.0.0.1:3010/no-such-route')
   expect(r.status, 'unknown route → 404').toBe(404)
   let j: any = {}
-  try { j = JSON.parse(r.body) } catch {}
+  try { j = JSON.parse(r.body) } catch { /* ignored */ }
   expect(j.message, 'Express fallback body').toBe('Not found')
 })
 

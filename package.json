@@ -141,7 +141,7 @@
     "pug": "3.0.3",
     "rate-limiter-flexible": "2.4.1",
     "react-hook-form": "7.71.1",
-    "stripe": "18.4.0",
+    "stripe": "23.1.0",
     "@babel/plugin-proposal-decorators": "7.28.0",
     "@floating-ui/react": "0.27.16",
     "@juggle/resize-observer": "3.3.1",

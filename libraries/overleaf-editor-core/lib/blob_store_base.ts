@@ -35,7 +35,7 @@ class BlobStoreBase {
     } catch (parseError) {
       try {
         return JSON.parse(await this.#decompress(bytes)) as T
-      } catch (err) {
+      } catch (_err) {
         throw new OError('blob is neither JSON nor gzipped JSON', {
           hash,
         }).withCause(parseError)

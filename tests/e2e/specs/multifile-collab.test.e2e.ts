@@ -50,7 +50,7 @@ const typeAtEnd = async (page: any, text: string) => {
   await page.keyboard.type(text, { delay: 10 })
   await page.waitForTimeout(2500)
 }
-const cmText = (page: any) =>
+const _cmText = (page: any) =>
   page.evaluate(() => (document.querySelector('.cm-content') as HTMLElement).innerText)
 
 const consoleErrors: string[] = []

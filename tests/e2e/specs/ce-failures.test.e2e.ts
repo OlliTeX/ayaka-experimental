@@ -91,9 +91,9 @@ function grantCollaboratorDirect(pid: string): void {
   if (!m || parseInt(m[0], 10) < 1) throw new Error('grantCollaboratorDirect failed: ' + out)
 }
 
-async function inviteAccept(pageOwner: Page, pageMember: Page): Promise<boolean> {
+async function _inviteAccept(pageOwner: Page, pageMember: Page): Promise<boolean> {
   await pageOwner.goto(BASE + '/hub', { waitUntil: 'domcontentloaded' }).catch(() => {})
-  const tok = (await pageOwner.locator('meta[name="ol-csrfToken"]').getAttribute('content').catch(() => null)) || ''
+  const _tok = (await pageOwner.locator('meta[name="ol-csrfToken"]').getAttribute('content').catch(() => null)) || ''
   const inv = (await api(pageOwner, 'POST', '/project/' + PID + '/invite', { email: USER2.email, privileges: 'readAndWrite' })) as any
   if (![200, 201, 202].includes(st(inv))) {
     trail.push('invite rejected: ' + st(inv) + ' ' + (await inv.text().catch(() => '')).slice(0, 60))

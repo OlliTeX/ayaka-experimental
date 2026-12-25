@@ -32,8 +32,8 @@
  * (site admin — reads all projects by contract).
  */
 import { test, expect } from '@playwright/test'
-import * as fs from 'node:fs'
-import { login, loginRobust } from '../helpers/auth'
+import * as _fs from 'node:fs'
+import { loginRobust } from '../helpers/auth'
 import { authFetch } from '../helpers/auth'
 import { api, killProject, mongoEval } from '../parity/harness'
 import { USER, USER2, ADMIN } from '../fixtures/credentials'

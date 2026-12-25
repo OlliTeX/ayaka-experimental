@@ -97,7 +97,7 @@ async function api(page: Page, method: string, url: string, body?: unknown) {
     default: res = await page.request.get(url, { headers })
   }
   const text = await res.text()
-  let json: any = null
+  let json: any
   try {
     json = text ? JSON.parse(text) : null
   } catch {

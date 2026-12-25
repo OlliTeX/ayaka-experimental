@@ -873,7 +873,7 @@ async function _deleteSplitTests() {
 
   try {
     deleted = await SplitTest.deleteMany({}).exec()
-  } catch (error) {
+  } catch (_error) {
     throw new OError('Failed to delete all split tests')
   }
 

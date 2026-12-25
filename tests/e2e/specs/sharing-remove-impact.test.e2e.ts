@@ -13,7 +13,7 @@
  * the owner's remove — pinned to the observed 403 on the editor surface.
  */
 import { test, expect } from '@playwright/test'
-import { loginRobust, createBlankProject } from '../helpers/auth'
+import { loginRobust } from '../helpers/auth'
 import { mongoEval } from '../helpers/host'
 import { USER, USER2 } from '../fixtures/credentials'
 
@@ -45,7 +45,7 @@ test('L5 remove impact: B editor-read 200 → owner remove 204 → B editor-read
 
   // B sees the project in its hub list (positive leg; L1-proven pattern)
   expect(projName, 'project has a name').toBeTruthy()
-  const nameRe = new RegExp(projName.replace(/[.*+?^${}()|\[\]\\]/g, '\\$&'), 'i')
+  const nameRe = new RegExp(projName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
 
   const ctxB = await browser.newContext({ viewport: { width: 1280, height: 900 } })
   const pB = await ctxB.newPage()

@@ -44,7 +44,7 @@ import { test, expect } from '@playwright/test'
 import { USER } from '../fixtures/credentials'
 import { loginRobust } from '../helpers/auth'
 import { api } from '../parity/harness'
-import { getExternal, externalEnabled, getServiceToken } from '../credentials/external'
+import { getExternal, getServiceToken } from '../credentials/external'
 
 test.setTimeout(300_000)
 

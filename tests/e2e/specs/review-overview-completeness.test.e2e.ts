@@ -28,7 +28,7 @@ import { loginRobust } from '../helpers/auth'
 import { api, mongoEval } from '../parity/harness'
 import { USER } from '../fixtures/credentials'
 
-const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
+const _BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:7420'
 
 test.describe('review Overview completeness — multi-file, no loaded-only leg (04724e42 pin)', () => {
   let page: any

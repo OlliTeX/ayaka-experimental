@@ -15,7 +15,7 @@
  * Mongo docs survive.
  */
 import { test, expect } from '@playwright/test'
-import { loginRobust, createBlankProject, authFetch } from '../../helpers/auth'
+import { loginRobust, createBlankProject } from '../../helpers/auth'
 import { mongoEval } from '../../helpers/host'
 import { killProject } from '../../parity/harness'
 import { ADMIN } from '../../fixtures/credentials'
@@ -250,7 +250,7 @@ test.describe('editor file-tree CRUD', () => {
     await pickMenuItem(page, 'Rename')
     const uiDone = await engageRenameInput(page, 'F4-main-tmp.tex')
     await page.waitForTimeout(600)
-    const mainBack = await treeNames(page)
+    const _mainBack = await treeNames(page)
     if (uiDone) {
       // restore main.tex under its canonical name (the editor depends on it)
       await openItemMenu(page, 'F4-main-tmp.tex').catch(() => {})
@@ -284,14 +284,14 @@ test.describe('editor file-tree CRUD', () => {
     await prep(page, pid)
     const old = 'F1-folder-' + stamp
     const nw = 'F5-folder-re'
-    let renamed = false
+    let _renamed = false
     await openItemMenu(page, old)
     await pickMenuItem(page, 'Rename')
     const inline = page.locator('[role="treeitem"] input:visible').first()
     if ((await inline.count()) > 0) {
       await inline.fill(nw, { timeout: 5_000 }).catch(() => {})
       await page.keyboard.press('Enter').catch(() => {})
-      renamed = true
+      _renamed = true
     }
     await page.waitForTimeout(700)
     if (!rootFolders(pid).some((f) => f.name === nw)) {

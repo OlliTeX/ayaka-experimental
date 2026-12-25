@@ -16,7 +16,7 @@
  */
 import { test, expect, type Page, type BrowserContext } from '@playwright/test'
 import { ADMIN, USER2 } from '../fixtures/credentials'
-import { loginRobust, createBlankProject, killProject } from '../helpers/auth'
+import { loginRobust, createBlankProject } from '../helpers/auth'
 import { api, mongoEval } from '../parity/harness'
 
 const BASE = process.env.OL_BASE || 'http://127.0.0.1:7420'
@@ -50,7 +50,7 @@ async function pairFrom(p: Page): Promise<[number, number, number, number]> {
   const bg = await cap(p)
   if (!bg) throw new Error('pairFrom: no body bg (url=' + p.url() + ')')
   const [br, bgg, bb] = rgb(bg)
-  let fg: [number, number, number] = [255, 255, 255]
+  let _fg: [number, number, number] = [255, 255, 255]
   try {
     const el = await p.evaluateHandle(() =>
       Array.from(document.querySelectorAll('h1,h2,h3,button,a,[class*="Button"],p,span,div')).find((e) => {
@@ -60,7 +60,7 @@ async function pairFrom(p: Page): Promise<[number, number, number, number]> {
     const color = await p.evaluate((e: Element) => e ? getComputedStyle(e).color : '', el)
     if (color) {
       const [fr, fg2, fb] = rgb(color)
-      if (fr !== br || fg2 !== bgg || fb !== bb) fg = [fr, fg2, fb]
+      if (fr !== br || fg2 !== bgg || fb !== bb) _fg = [fr, fg2, fb]
     }
   } catch { /* keep default */ }
   return [br, bgg, bb, lum(br, bgg, bb) * 100]
@@ -166,7 +166,7 @@ test.describe.serial('CE-4 context-persistence matrix', () => {
     await pageA.goto(BASE + '/hub', { waitUntil: 'domcontentloaded' }).catch(() => {})
     await pageA.waitForTimeout(600)
     const after = (await pairFrom(pageA))[3]
-    const edAfter = (await editorReady(pageA, PID)), edLum = (await pairFrom(pageA))[3]
+    const _edAfter = (await editorReady(pageA, PID)), edLum = (await pairFrom(pageA))[3]
     expect([0, 1].includes(Math.abs(after - edLum) > 2 ? 1 : 0), 'L2 A hub/editor consistent post-relogin').toBe(true)
     // USER2 parity check (own context, independent session)
     await pageB.goto(BASE + '/hub', { waitUntil: 'domcontentloaded' }).catch(() => {})
@@ -319,7 +319,7 @@ test.afterAll(async ({ browser }) => {
     const c = await browser.newContext({ viewport: { width: 900, height: 600 } })
     const p = await c.newPage()
     await loginRobust(p, ADMIN.email, ADMIN.password).catch(() => {})
-    const r = (await api(p, 'DELETE', '/admin/project/' + PID + '/purge', {})) as any
+    const _r = (await api(p, 'DELETE', '/admin/project/' + PID + '/purge', {})) as any
     await c.close().catch(() => {})
   } catch { /* best effort */ }
   console.log('[CE-4 trail] ' + trail.join(' | '))

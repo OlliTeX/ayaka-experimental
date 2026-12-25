@@ -32,8 +32,10 @@ const TemplatesManager = {
     templateName,
     templateVersionId,
     userId,
+    imageName,
+    options,
   ) {
-    const { source = ProjectCreationSources.TEMPLATE, ...creationOptions } =
+    const { _source = ProjectCreationSources.TEMPLATE, ...creationOptions } =
       options ?? {}
     compiler = ProjectOptionsHandler.normalizeCompiler(
       compiler || settings.defaultLatexCompiler

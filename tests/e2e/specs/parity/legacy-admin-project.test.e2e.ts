@@ -28,7 +28,7 @@ test.afterAll(async () => {
 const adminId = () => mongoEval('db.users.findOne({ email: "e2e-admin@e2e.test" })._id.toString()')
 const projTrashed = (pid: string) =>
   Number(mongoEval(`(db.projects.findOne({ _id: ObjectId("${pid}") }, { trashed: 1 }).trashed || []).length`)) > 0
-const collabCount = (pid: string) =>
+const _collabCount = (pid: string) =>
   Number(mongoEval(`(db.projects.findOne({ _id: ObjectId("${pid}") }).collaberator_refs || []).length`))
 
 test('redirects: /admin/project 301 → /admin-settings/site.general.projects.all (page removed 2026-09-10)', async () => {

@@ -48,7 +48,7 @@ function rootFolderIdOf(projectId: string): string {
   return m[1]
 }
 
-function projectFileExists(projectId: string, fileName: string): boolean {
+function _projectFileExists(projectId: string, fileName: string): boolean {
   const out = mongoEval(
     'const p = db.getSiblingDB("sharelatex").projects.findOne({_id: ObjectId("' +
       projectId +

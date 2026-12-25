@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { loginRobust } from '../../helpers/auth'
-import { api, captureApi, waitForCall } from '../../parity/harness'
+import { api } from '../../parity/harness'
 import { USER, TPLADMIN, ADMIN } from '../../fixtures/credentials'
 
 // Parity baseline (legacy /user/llm-settings) — BYO provider management.

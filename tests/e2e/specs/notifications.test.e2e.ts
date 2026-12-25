@@ -227,7 +227,7 @@ test('notification preferences: legacy URL is retired; the hub email leaf round-
 
   // persist across reload (the actual persistence assertion — captured, judged last
   // so the world restore below ALWAYS runs, even on a failing repeat)
-  const leafInput = () => page.locator('label.mantine-Switch-body').first().locator('input').first()
+  const _leafInput = () => page.locator('label.mantine-Switch-body').first().locator('input').first()
   const gotoRes = await page.goto('/user-settings/mysettings.email', { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(800) // let the SPA section mount (load() → switch render)
   const reloadedUrl = page.url()

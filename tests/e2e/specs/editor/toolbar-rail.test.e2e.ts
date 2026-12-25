@@ -231,7 +231,7 @@ for (const route of ['/editor'] as const) {
       expect(zb.length, 'zip bytes').toBeGreaterThan(0)
       expect(zb.slice(0, 2).toString(), 'zip signature (PK)').toBe('PK')
       // close the (blank-by-design) download tab
-      for (const p2 of adminPage.context().pages().filter(x => x !== adminPage)) { try { await p2.close().catch(() => {}) } catch {}
+      for (const p2 of adminPage.context().pages().filter(x => x !== adminPage)) { try { await p2.close().catch(() => {}) } catch { /* ignored */ }
       }
       // API ground truth: session GET → 200 zip
       const zr = await adminPage.request.get(`/project/${pid}/download/zip`)
@@ -416,6 +416,6 @@ for (const route of ['/editor'] as const) {
   })
 }
 
-async function page_zipClick(page: import('playwright').Page) {
+async function _page_zipClick(page: import('playwright').Page) {
   await page.getByText(/download as source zip/i).first().click({ timeout: 8000 })
 }

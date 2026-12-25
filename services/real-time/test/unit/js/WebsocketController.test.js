@@ -2596,7 +2596,6 @@ describe('WebsocketController', function () {
       })
 
       // TODO(history-ot reviewers): unskip once reviewing works where the file tree is in history.
-      // eslint-disable-next-line @vitest/no-disabled-tests
       it.skip('a comment-only change needs only view access', async function (ctx) {
         await expectLevel(ctx, 'assertClientCanViewProject', [
           {
@@ -2608,7 +2607,6 @@ describe('WebsocketController', function () {
       })
 
       // TODO(history-ot reviewers): unskip once reviewing works where the file tree is in history.
-      // eslint-disable-next-line @vitest/no-disabled-tests
       it.skip('a tracked-changes-only change needs review access', async function (ctx) {
         await expectLevel(ctx, 'assertClientCanReviewProject', [
           {
@@ -2619,7 +2617,6 @@ describe('WebsocketController', function () {
       })
 
       // TODO(history-ot reviewers): unskip once reviewing works where the file tree is in history.
-      // eslint-disable-next-line @vitest/no-disabled-tests
       it.skip('an operation that is both a tracked change and a comment needs review access', async function (ctx) {
         await expectLevel(ctx, 'assertClientCanReviewProject', [
           {

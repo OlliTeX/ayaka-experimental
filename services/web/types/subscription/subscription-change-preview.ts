@@ -16,8 +16,10 @@ export type ImmediateCharge = {
 export type SubscriptionChangePreview = {
   change: SubscriptionChangeDescription
   currency: string
-  paymentMethod: string | undefined
   netTerms: number
+  currentPlan: {
+    code: string
+  }
   nextPlan: {
     annual: boolean
   }
@@ -47,15 +49,9 @@ type AddOn = {
 }
 
 export type SubscriptionChangeDescription =
-  | AddOnPurchase
   | AddOnUpdate
   | GroupPlanUpgrade
   | PremiumSubscriptionChange
-
-export type AddOnPurchase = {
-  type: 'add-on-purchase'
-  addOn: Pick<AddOn, 'code' | 'name'>
-}
 
 export type AddOnUpdate = {
   type: 'add-on-update'

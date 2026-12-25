@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/rules-of-hooks -- PermissionsController.useCapabilities is Express middleware, not a React hook */
 import AuthenticationController from '../Authentication/AuthenticationController.mjs'
 import PermissionsController from '../Authorization/PermissionsController.mjs'
 import SubscriptionController from './SubscriptionController.mjs'

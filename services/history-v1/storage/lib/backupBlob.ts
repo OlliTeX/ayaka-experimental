@@ -52,7 +52,7 @@ export async function downloadBlobToDir(
   } catch (error) {
     try {
       await fs.promises.unlink(filePath)
-    } catch {}
+    } catch { /* ignored */ }
     throw error
   }
 }
@@ -120,7 +120,7 @@ export async function uploadBlobToBackup(
     if (backupSource === filePathCompressed) {
       try {
         await fs.promises.rm(filePathCompressed, { force: true })
-      } catch {}
+      } catch { /* ignored */ }
     }
   }
 }

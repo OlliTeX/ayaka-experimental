@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { loginRobust } from '../../helpers/auth'
 import { api, captureApi, waitForCall } from '../../parity/harness'
-import { USER, ADMIN } from '../../fixtures/credentials'
+import { ADMIN } from '../../fixtures/credentials'
 
 const BASE = process.env.OL_BASE || 'http://127.0.0.1:7420'
 const PAGE = BASE + '/hub#/library'

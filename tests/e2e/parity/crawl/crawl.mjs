@@ -35,7 +35,7 @@ const CRED = {}
   const txt = fs.readFileSync(path.join(path.resolve(ROOT), 'fixtures/credentials.ts'), 'utf8')
   const blocks = txt.split('export const ').slice(1)
   for (const b of blocks) {
-    const name = b.split(' ')[0]
+    const _name = b.split(' ')[0]
     const email = b.match(/email:\s*'([^']+)'/)?.[1]
     const pass = b.match(/password:\s*'([^']+)'/)?.[1]
     if (email && pass) CRED[email] = pass
@@ -57,12 +57,12 @@ const PAGES = [
 
 // never click anything that mutates shared state (or navigates away destructively)
 const BLOCK = /save|submit|delete|remove|drop|publish|apply|reset|send|create|add|update|invite|share|confirm|yes|i'm sure|sure|connect|enable|disable|upload|download|leave|suspend|resume|restore|purge|transfer|clear|sign|log ?out|register|deactivate|force|revoke/i
-const SKIP_HREF = /^(https?:|mailto:|#)/
+const _SKIP_HREF = /^(https?:|mailto:|#)/
 
 const args = Object.fromEntries(
   process.argv.slice(2).map(a => { const [k, v] = a.replace(/^--/, '').split('='); return [k, v ?? true] })
 )
-const rolesArg = null // parser note: -​-role=a,b is a comma list
+const _rolesArg = null // parser note: --role=a,b is a comma list
 const roleIds = (args.role ? String(args.role).split(',') : null) || ROLES.map(r => r.id)
 const pageSel = args.page ? String(args.page).split(',').map(p => p.startsWith('/') ? p : '/' + p) : PAGES
 
@@ -75,7 +75,7 @@ function spawn(cmd, a) {
 }
 
 /** Serialize the interactive + headline content of a DOM scope into a compact structure. */
-async function serializeScope(page, _rootSel) {
+async function serializeScope(page, scopeEl) {
   return page.evaluate((sel) => {
     // DEEPEST/LATEST open dialog: the last visible element matching the dialog selector set
     const all = [...document.querySelectorAll(sel)].filter(n => { try { return n.offsetParent !== null } catch { return true } })
@@ -207,13 +207,13 @@ async function main() {
           if (BLOCK.test(label)) { entry[`blocked:${c._i}`] = label.slice(0, 40); continue }
           const before = await dialogState(page)
           const netBefore = netLog.length
-          let clicked = false
+          let _clicked = false
           try {
             const loc = c.tag === 'select'
               ? page.locator('select').nth((c._i | 0) % 4)
               : page.getByText(label, { exact: false }).first()
             await loc.click({ timeout: 1500 })
-            clicked = true
+            _clicked = true
           } catch { continue }
           await T(450)
           const after = await dialogState(page)

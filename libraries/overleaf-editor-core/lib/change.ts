@@ -240,8 +240,8 @@ class Change {
       strict?: boolean
     } = {}
   ) {
-    // eslint-disable-next-line no-unused-vars
-    for (const operation of this.iterativelyApplyTo(snapshot, opts)) {
+     
+    for (const _operation of this.iterativelyApplyTo(snapshot, opts)) {
       // Nothing to do: we're just consuming the iterator for the side effects
     }
   }

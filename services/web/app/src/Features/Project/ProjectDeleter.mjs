@@ -86,7 +86,7 @@ async function unmarkAsDeletedByExternalSource(projectId) {
   ).exec()
 }
 
-async function deleteUsersProjects(userId) {
+async function deleteUsersProjects(userId, options = {}) {
   const projects = await Project.find({ owner_ref: userId }).exec()
   logger.info(
     { userId, projectCount: projects.length },

@@ -57,7 +57,7 @@ async function apiJSON(
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
-      let json: any = null
+      let json: any
       try {
         json = await res.json()
       } catch {

@@ -224,7 +224,7 @@ test.describe('compile failure + bibtex references (disconnected-session builds)
       'Hello fixed build.',
       '\\end{document}',
     ])
-    const { status, j, pdfUrl } = await compileClosed(browser, 'fixed')
+    const { status, _j, pdfUrl } = await compileClosed(browser, 'fixed')
     expect(status).toBeLessThan(500)
     expect(pdfUrl, 'output.pdf present after fix').toBeTruthy()
     const got = await getBuf(browser, pdfUrl)

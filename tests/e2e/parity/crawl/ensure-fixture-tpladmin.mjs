@@ -24,7 +24,7 @@ const ACCT = { email: 'e2e-tpladmin@e2e.test', password: 'Ol-Fixture-7tW4', firs
 function dockerExec(container, args) {
   return execFileSync('docker', ['exec', '--', container, ...args], { encoding: 'utf8', timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'] })
 }
-const names = dockerExec('nonexistent-name-probe', []).length ? '' : ''
+const _names = dockerExec('nonexistent-name-probe', []).length ? '' : ''
 const mongoNames = execFileSync('docker', ['ps', '--format', '{{.Names}}'], { encoding: 'utf8' }).split('\n').filter(Boolean)
 const mongo = mongoNames.find(n => /-e2e-mongo-1$/.test(n))
 const overleaf = mongoNames.find(n => /-e2e-overleaf-1$/.test(n)) || mongoNames.find(n => /overleaf/.test(n))

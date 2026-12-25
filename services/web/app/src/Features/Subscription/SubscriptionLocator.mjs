@@ -40,7 +40,7 @@ const SubscriptionLocator = {
 
   async getManagedGroupSubscriptions(userOrId, populate = []) {
     if (!Features.hasFeature('saas')) return []
-    // eslint-disable-next-line no-restricted-syntax
+     
     return await Subscription.find({
       manager_ids: userOrId,
       groupPlan: true,
@@ -53,7 +53,7 @@ const SubscriptionLocator = {
   async getMemberSubscriptions(userOrId, populate = []) {
     if (!Features.hasFeature('saas')) return []
     const userId = SubscriptionLocator._getUserId(userOrId)
-    // eslint-disable-next-line no-restricted-syntax
+     
     return await Subscription.find({ member_ids: userId })
       .populate('admin_id', 'email')
       .populate(populate)

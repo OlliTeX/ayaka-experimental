@@ -24,7 +24,7 @@ export class RetainedDocStates {
   /** In least-recently-left first order, which is the order entries are dropped in. */
   private readonly states = new Map<string, any>()
 
-  // eslint-disable-next-line no-useless-constructor
+   
   constructor(private readonly limit = DEFAULT_LIMIT) {}
 
   /**

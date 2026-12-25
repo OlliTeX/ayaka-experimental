@@ -203,7 +203,7 @@ function decodeAsAnUpload(bytes: Uint8Array): string | null {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
       bytes
     )
-  } catch {}
+  } catch { /* ignored */ }
   if (bytes[0] === 0xff && bytes[1] === 0xfe) {
     try {
       // As Node's utf16le does, a trailing odd byte is dropped, not an error.
