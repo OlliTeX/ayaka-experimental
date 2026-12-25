@@ -38,7 +38,36 @@ type DropdownInternalContextValue = {
 const DropdownInternalContext =
   createContext<DropdownInternalContextValue | null>(null)
 
-export function OLDropdown({ children, ...props }: OLDropdownProps) {
+// Owner r20: dropdowns opened from the navbar / drawer must be exclusive —
+// opening one closes any other open OLDropdown, instead of leaving several
+// menus stacked open. Opt out per instance by passing a controlled `show`.
+let closeActiveDropdown: (() => void) | null = null
+
+export function OLDropdown({
+  children,
+  show: controlledShow,
+  onToggle,
+  ...props
+}: OLDropdownProps) {
+  const [uncontrolledShow, setUncontrolledShow] = useState(false)
+  const closeSelf = useCallback(() => setUncontrolledShow(false), [])
+  const controlled = controlledShow !== undefined
+  const handleToggle = useCallback(
+    (next: boolean) => {
+      if (!controlled) {
+        if (next) {
+          const previous = closeActiveDropdown
+          closeActiveDropdown = closeSelf
+          if (previous) previous()
+        } else if (closeActiveDropdown === closeSelf) {
+          closeActiveDropdown = null
+        }
+        setUncontrolledShow(next)
+      }
+      onToggle?.(next)
+    },
+    [controlled, closeSelf, onToggle]
+  )
   const [toggleCount, setToggleCount] = useState(0)
 
   const registerToggle = useCallback(() => {
@@ -53,7 +82,13 @@ export function OLDropdown({ children, ...props }: OLDropdownProps) {
 
   return (
     <DropdownInternalContext.Provider value={value}>
-      <Dropdown {...props}>{children}</Dropdown>
+      <Dropdown
+        {...props}
+        show={controlled ? controlledShow : uncontrolledShow}
+        onToggle={handleToggle}
+      >
+        {children}
+      </Dropdown>
     </DropdownInternalContext.Provider>
   )
 }
