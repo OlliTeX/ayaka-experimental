@@ -72,7 +72,7 @@ export const buildRangesFromSnapshot = (
           t: comment.id as ThreadId,
         },
         snapshotRange: range,
-        resolved: comment.resolved,
+        resolved: Boolean(comment.resolved),
       })
     }
   }

@@ -20,7 +20,6 @@ export default function FileTreeActionButton({
   return (
     <OLTooltip
       id={id}
-      type="label"
       description={description}
       overlayProps={{ placement: 'bottom' }}
     >

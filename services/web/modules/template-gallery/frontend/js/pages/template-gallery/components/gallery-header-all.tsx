@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import MaterialIcon from '@/shared/components/material-icon'
 import OLCol from '@/shared/components/ol/ol-col'
 import OLRow from '@/shared/components/ol/ol-row'
 
@@ -11,6 +12,7 @@ export default function GalleryHeaderAll() {
       <OLRow>
         <OLCol md={12}>
           <h1 className="gallery-title">
+                <MaterialIcon type="library_books" aria-hidden="true" />
             {/* owner review 2026-12-23 r10 (P): eyebrow decoration removed */}
             {t('latex_templates')}
           </h1>

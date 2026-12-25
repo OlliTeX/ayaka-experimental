@@ -1,4 +1,5 @@
 import getMeta from '@/utils/meta'
+import MaterialIcon from '@/shared/components/material-icon'
 import OLCol from '@/shared/components/ol/ol-col'
 import OLRow from '@/shared/components/ol/ol-row'
 import GallerySearchSortHeader from './gallery-search-sort-header'
@@ -17,6 +18,7 @@ export default function GalleryHeaderTagged({ category }) {
           <OLRow>
             <OLCol xs={12} className="text-center">
               <h1 className="gallery-title">
+                <MaterialIcon type="library_books" aria-hidden="true" />
                 {title}
               </h1>
             </OLCol>

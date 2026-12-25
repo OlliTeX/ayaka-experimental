@@ -41,7 +41,6 @@ export default function OfflineModeOffIndicator() {
     <>
       {warning && (
         <OLTooltip
-          type="label"
           id="tooltip-offline-mode-off-indicator"
           description={warning}
           overlayProps={{ delay: 0, placement: 'bottom' }}

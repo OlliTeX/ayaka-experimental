@@ -55,7 +55,7 @@ function DefaultPageContentWrapper({ children }: { children: ReactNode }) {
   useThemedPage()
   const navbarProps = getMeta('ol-navbar')
   return (
-    <DsNavPageShell navbar={<DefaultNavbar {...navbarProps} />}>
+    <DsNavPageShell header={<DefaultNavbar {...navbarProps} />}>
       <SystemMessages />
       {children}
     </DsNavPageShell>

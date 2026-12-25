@@ -28,6 +28,7 @@ import EditorCloneProjectModalWrapper from '@/features/clone-project-modal/compo
 import useOpenProject from '@/shared/hooks/use-open-project'
 import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 import ReviewModeOptions from './review-mode-options'
+import IntegrationsMenuDropdown from './integrations-menu-dropdown'
 
 const menubarExtraComponents = importOverleafModules(
   'menubarExtraComponents'
@@ -332,6 +333,9 @@ export const ToolbarMenuBar = () => {
           title={t('format')}
           id="format"
         />
+        {/* Owner request 2026-12-25 (r20): Integrations lives here, between
+        Format and Help; the railbar section was removed. */}
+        <IntegrationsMenuDropdown />
         <MenuBarDropdown
           title={t('help')}
           id="help"

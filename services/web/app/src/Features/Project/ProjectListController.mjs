@@ -1298,7 +1298,11 @@ function _formatProjectInfo(
     joined,
     // Pass the compiler through so list rows can distinguish Typst projects
     // (project-list-table-row.tsx reads project.compiler === 'typst').
-    compiler: project.compiler,
+    // Narrow the schema's string to the consumer's literal union here.
+    compiler:
+      project.compiler === 'typst' || project.compiler === 'latex'
+        ? project.compiler
+        : undefined,
   }
 }
 

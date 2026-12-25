@@ -26,27 +26,26 @@ function SortBtn({ onClick, text, iconType, screenReaderText }: SortBtnProps) {
 
 const SortByButton = withContent(SortBtn)
 
-export default function GallerySearchSortHeader( { gotoAllLink }: { boolean } ) {
-  const { t } = useTranslation()
-  const {
-    searchText,
-    setSearchText,
-    sort,
-  } = useTemplateGalleryContext()
+export function GallerySearchRow() {
+  const { searchText, setSearchText } = useTemplateGalleryContext()
+  return (
+    <OLRow className="gallery-search-row">
+      <OLCol className="d-flex justify-content-center">
+        <SearchForm
+          inputValue={searchText}
+          setInputValue={setSearchText}
+        />
+      </OLCol>
+    </OLRow>
+  )
+}
 
+export function GallerySortRow({ gotoAllLink }: { gotoAllLink?: boolean }) {
+  const { t } = useTranslation()
+  const { sort } = useTemplateGalleryContext()
   const { handleSort } = useSort()
   return (
-    <>
-      {/* Search sits on its own centered row, mirroring upstream's templates page */}
-      <OLRow className="gallery-search-row">
-        <OLCol className="d-flex justify-content-center">
-          <SearchForm
-            inputValue={searchText}
-            setInputValue={setSearchText}
-          />
-        </OLCol>
-      </OLRow>
-      <OLRow>
+    <OLRow className="gallery-sort-row">
         {gotoAllLink ? (
         <OLCol className="col-auto">
             <a className="previous-page-link" href="/templates/all">
@@ -77,7 +76,6 @@ export default function GallerySearchSortHeader( { gotoAllLink }: { boolean } ) 
             onClick={() => handleSort('name')}
           />
         </OLCol>
-      </OLRow>
-    </>
+    </OLRow>
   )
 }

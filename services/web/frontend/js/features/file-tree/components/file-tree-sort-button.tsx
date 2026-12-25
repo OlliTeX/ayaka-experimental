@@ -35,7 +35,7 @@ export default function FileTreeSortButton() {
             id="file-tree-sort-dropdown-btn"
             as={FileTreeToolbarDropdownToggle}
           >
-            <MaterialIcon unfilled type="sort" accessibilityLabel={t('sort')} />
+            <MaterialIcon type="sort" accessibilityLabel={t('sort')} />
           </OLDropdownToggle>
         </span>
       </OLTooltip>

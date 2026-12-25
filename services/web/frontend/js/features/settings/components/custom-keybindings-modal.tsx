@@ -249,7 +249,14 @@ export default function CustomKeybindingsModal({
   const body = (
     <>
       <OLModalHeader closeButton={!inline}>
-        <OLModalTitle>{t('kb_customize_title', 'Customize key bindings')}</OLModalTitle>
+        <OLModalTitle>
+          {/* owner r20: the inline card title gets the same leading-symbol
+          grammar as the page header h1 above it */}
+          <span className="material-symbols" aria-hidden="true">
+            keyboard
+          </span>
+          {t('kb_customize_title', 'Customize key bindings')}
+        </OLModalTitle>
       </OLModalHeader>
       <OLModalBody>
         <div className="my-3">

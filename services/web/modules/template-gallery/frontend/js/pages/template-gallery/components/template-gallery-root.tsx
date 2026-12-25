@@ -12,7 +12,8 @@ import useThemedPage from '@/shared/hooks/use-themed-page'
 import GalleryHeaderTagged from './gallery-header-tagged'
 import GalleryHeaderAll from './gallery-header-all'
 import TemplateGallery from './template-gallery'
-import GallerySearchSortHeader from './gallery-search-sort-header'
+import { GallerySearchRow, GallerySortRow } from './gallery-search-sort-header'
+import OLPageContentCard from '@/shared/components/ol/ol-page-content-card'
 import GalleryPopularTags from './gallery-popular-tags'
 
 function TemplateGalleryRoot() {
@@ -58,11 +59,14 @@ function TemplateGalleryPageContent() {
             <>
               <GalleryHeaderAll />
               <hr className="w-full border-muted mb-5" />
-              <div className="recent-docs">
-                <GallerySearchSortHeader />
+              {/* owner r20: the search bar stays page-level; everything below
+              it (sort row, heading, grid) lives in a card */}
+              <GallerySearchRow />
+              <OLPageContentCard className="gallery-below-search-card">
+                <GallerySortRow />
                 <h2>{t('all_templates')}</h2>
                 <TemplateGallery />
-              </div>
+              </OLPageContentCard>
             </>
           )}
         </div>

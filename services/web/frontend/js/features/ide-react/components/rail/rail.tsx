@@ -11,7 +11,6 @@ import ChatPane from '@/features/chat/components/chat-pane'
 import ChatIndicator from '@/features/chat/components/chat-indicator'
 import getMeta from '@/utils/meta'
 import classNames from 'classnames'
-import IntegrationsPanel from '@/features/integrations-panel/integrations-panel'
 import { useChatContext } from '@/features/chat/context/chat-context'
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
 import {
@@ -70,8 +69,6 @@ export const RailLayout = () => {
     useRailContext()
   const { features } = useProjectContext()
   const { isRestrictedTokenMember } = useEditorContext()
-  const gitBridgeEnabled = getMeta('ol-gitBridgeEnabled')
-  const { isOverleaf, nextcloudSyncEnabled} = getMeta('ol-ExposedSettings')
 
   const { view, setSettingsShown, focusMode } = useLayoutContext()
 
@@ -115,13 +112,6 @@ export const RailLayout = () => {
         hide: !hasFullProjectSearch,
       },
       {
-        key: 'integrations',
-        icon: 'integration_instructions',
-        title: t('integrations'),
-        component: <IntegrationsPanel />,
-        hide: !isOverleaf && !gitBridgeEnabled && !nextcloudSyncEnabled,
-      },
-      {
         key: 'review-panel',
         icon: 'rate_review',
         title: t('review_panel'),
@@ -143,12 +133,9 @@ export const RailLayout = () => {
     ],
     [
       t,
-      nextcloudSyncEnabled,
       features.trackChangesVisible,
       view,
       isRestrictedTokenMember,
-      isOverleaf,
-      gitBridgeEnabled,
     ]
   )
 

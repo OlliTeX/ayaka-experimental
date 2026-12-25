@@ -402,7 +402,7 @@ export default function EditMember({
                 <DropdownMenuItem
                   as="button"
                   eventKey="managingEditor"
-                  leadingIcon={<MaterialIcon type="person_shield" unfilled />}
+                  leadingIcon={<MaterialIcon type="person_shield" />}
                   active={privileges === 'managingEditor'}
                   trailingIcon={
                     privileges === 'managingEditor' ? 'check' : undefined

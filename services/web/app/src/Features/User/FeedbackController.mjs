@@ -156,8 +156,17 @@ async function submitFeedback(req, res) {
   }
 
   const user = req.user ?? {}
+  // Owner request 2026-12-25: the feedback mail must identify the author. The
+  // user schema has first_name/last_name/email (no `fullName`/`username`), so
+  // derive the display name from those instead of falling back to a placeholder.
+  const fullName = [user.first_name, user.last_name]
+    .filter(Boolean)
+    .join(' ')
+    .trim()
+  const fromLabel =
+    fullName || user.email || (user._id ? `user ${user._id}` : 'unknown user')
   const meta = [
-    `From: ${escapeHtml(user.fullName ?? user.username ?? 'unknown user')}`,
+    `From: ${escapeHtml(fromLabel)}`,
     user.email ? `Email: ${escapeHtml(user.email)}` : null,
     user._id ? `User id: ${escapeHtml(user._id)}` : null,
     files.length
@@ -169,7 +178,7 @@ async function submitFeedback(req, res) {
 
   const html = `<div>${meta}</div><hr>${bodyHtml}`
   const text = [
-    `From: ${user.fullName ?? user.username ?? 'unknown user'}`,
+    `From: ${fromLabel}`,
     user.email ? `Email: ${user.email}` : '',
     user._id ? `User id: ${user._id}` : '',
   ]

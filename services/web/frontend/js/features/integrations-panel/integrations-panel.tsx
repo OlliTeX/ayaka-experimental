@@ -18,6 +18,10 @@ const integrationPanelComponents = allIntegrationPanelComponents.filter(
     (nextcloudSyncEnabled || !path.includes('nextcloud'))
 )
 
+// Single source for the rail panel AND the toolbar "Integrations" menu
+// (owner request 2026-12-25): keep both surfaces in sync from one list.
+export { integrationPanelComponents }
+
 export default function IntegrationsPanel() {
   const { t } = useTranslation()
 

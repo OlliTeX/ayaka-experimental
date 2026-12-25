@@ -270,9 +270,27 @@
   border-radius: var(--border-radius-base);
   padding: var(--spacing-04);
 
-  .modal-header {
+  // owner r20: the inline manager's title sat too low (Mantine Modal.Header
+  // padding survives in inline mode) and carried no symbol; pin it flush and
+  // give the title the leading-icon grammar.
+  .modal-header,
+  .mantine-Modal-header {
+    margin: 0;
     padding: 0 0 var(--spacing-03);
     border-bottom: 1px solid var(--border-divider-themed, rgba(27, 34, 44, 0.12));
+  }
+
+  .modal-title,
+  .mantine-Modal-title {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-02);
+    margin: 0;
+
+    .material-symbols {
+      font-size: 1.25rem;
+      line-height: 1;
+    }
   }
 
   .modal-footer {

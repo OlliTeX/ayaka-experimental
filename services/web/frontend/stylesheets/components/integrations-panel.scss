@@ -99,3 +99,19 @@
   color: var(--integrations-panel-description-color);
   margin-bottom: 0;
 }
+
+// Owner request 2026-12-25 (r20): the Integrations options moved out of the
+// railbar into the toolbar menu-bar dropdown; blend the card chrome into the
+// dropdown by re-declaring the panel's CSS variables on the wrapper.
+.integrations-menu-dropdown-body {
+  --integrations-panel-bg: transparent;
+  --integrations-panel-card-button-background: transparent;
+  --integrations-panel-card-border: transparent;
+  display: flex;
+  flex-direction: column;
+
+  .integrations-panel-card-button {
+    border: 0;
+    border-radius: 0;
+  }
+}
