@@ -287,7 +287,7 @@ services:
       - EXTERNAL_AUTH=${EXTERNAL_AUTH:-none}
       - NODE_ENV=development
       - OVERLEAF_ALLOW_PUBLIC_ACCESS=true
-      - OVERLEAF_CONFIG=/overleaf/services/web/settings.dev-env.cjs
+      - OVERLEAF_CONFIG=/overleaf/services/web/settings-dev-env-override.cjs
       - TPDS_HOST=third-party-datastore
       - CLSI_TYPST_HOST=clsi-typst
       - COMPILE_TYPEST_ENABLED=true
@@ -298,7 +298,7 @@ services:
       - sharelatex-data:/var/lib/overleaf
       - web-data:/overleaf/services/web/data
       - ./data/certs/:/var/lib/overleaf/certs/
-      - ./settings.dev-env.cjs:/overleaf/services/web/settings.dev-env.cjs
+      - ./settings.dev-env.cjs:/overleaf/services/web/settings-dev-env-override.cjs
       # Live source mounts so the dev webpack watch sees host edits (fast loop)
       - ../services/web/frontend:/overleaf/services/web/frontend
       - ../.pnp.cjs:/overleaf/.pnp.cjs:ro
