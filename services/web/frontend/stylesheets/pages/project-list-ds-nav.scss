@@ -738,6 +738,60 @@ body {
   border-right: solid 1px var(--border-divider-themed);
 }
 
+// E (05914029): the mobile drawer renders the same SidebarLowerSection
+// content as the desktop sidebar, but OUTSIDE
+// .project-list-wrapper .project-list-sidebar-wrapper-react — so the base
+// .ds-nav-page-switcher-item grammar above (desktop-scoped) never applied
+// to the drawer's items. Owner decision 2026-12-25: Projects/Library/
+// Templates adopt the Admin/Account grammar; all six items now share one
+// style (transparent bg, themed fg, hover, active). The more_vert icon
+// stays exclusive to the expandable Admin/Account toggles.
+.ds-nav-drawer-overlay {
+  .ds-nav-page-switcher-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: var(--spacing-05);
+    line-height: var(--line-height-02);
+    padding: var(--spacing-05);
+    border: none;
+    border-radius: var(--border-radius-medium);
+    background: none;
+    color: var(--ds-nav-color);
+    font-size: var(--font-size-03);
+    text-align: left;
+    text-decoration: none;
+
+    .ds-nav-page-switcher-item-label {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &:hover {
+      background-color: var(--ds-nav-hover-bg);
+      color: var(--ds-nav-color);
+      text-decoration: none;
+    }
+
+    &.active {
+      background-color: var(--ds-nav-active-bg);
+      color: var(--ds-nav-active-color);
+      font-weight: bold;
+    }
+  }
+
+  .ds-nav-dropdown-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-02);
+    padding: 0;
+    margin: 0;
+  }
+}
+
 // F (65c141fa): the Admin/Account drawer toggles carry `btn btn-primary`,
 // whose --btn-primary-color is white globally; the ds-nav .dropdown-toggle
 // rule strips the accent background, so in LIGHT mode the label is
