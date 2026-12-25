@@ -19,6 +19,8 @@ FROM base AS app
 COPY package.json yarn.lock .yarnrc.yml .pnp.register.mjs /overleaf/
 COPY libraries/eslint-plugin/package.json /overleaf/libraries/eslint-plugin/package.json
 COPY libraries/bibtex/package.json /overleaf/libraries/bibtex/package.json
+COPY libraries/messaging/package.json /overleaf/libraries/messaging/package.json
+COPY libraries/tracked-change-preview/package.json /overleaf/libraries/tracked-change-preview/package.json
 COPY libraries/fetch-utils/package.json /overleaf/libraries/fetch-utils/package.json
 COPY libraries/logger/package.json /overleaf/libraries/logger/package.json
 COPY libraries/metrics/package.json /overleaf/libraries/metrics/package.json
@@ -40,6 +42,8 @@ COPY tools/migrations/ /overleaf/tools/migrations/
 RUN cd /overleaf && yarn workspaces focus @overleaf/project-history @overleaf/document-updater overleaf
 COPY libraries/eslint-plugin/ /overleaf/libraries/eslint-plugin/
 COPY libraries/bibtex/ /overleaf/libraries/bibtex/
+COPY libraries/messaging/ /overleaf/libraries/messaging/
+COPY libraries/tracked-change-preview/ /overleaf/libraries/tracked-change-preview/
 COPY libraries/fetch-utils/ /overleaf/libraries/fetch-utils/
 COPY libraries/logger/ /overleaf/libraries/logger/
 COPY libraries/metrics/ /overleaf/libraries/metrics/

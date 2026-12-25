@@ -320,4 +320,10 @@
   .navbar-default {
     @include navbar-dark;
   }
+
+  // bootstrap's navbar-light paints the brand with a black rgba colour;
+  // the dark theme must use the themed title colour instead (owner r20).
+  .navbar-default.navbar-light .navbar-brand {
+    color: var(--navbar-title-color);
+  }
 }

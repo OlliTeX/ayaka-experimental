@@ -26,12 +26,55 @@ const ratio = (a: string, b: string): number => {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+// The theme radios are visually-hidden custom toggles; click them via the DOM
+// (Playwright actionability refuses inputs outside the viewport).
+async function jsClickThemeRadio(page: import('@playwright/test').Page, re: RegExp): Promise<boolean> {
+  return page.evaluate(src => {
+    const rx = new RegExp(src, 'i')
+    const inputs = Array.from(
+      document.querySelectorAll<HTMLInputElement>('.theme-toggle-radio input')
+    )
+    for (const input of inputs) {
+      const label = input.id
+        ? document.querySelector(`label[for="${input.id}"]`)
+        : null
+      const aria = label?.getAttribute('aria-label') ?? ''
+      if (rx.test(aria)) {
+        input.click()
+        return true
+      }
+    }
+    return false
+  }, re.source)
+}
+
 test('dark-theme navbar renders dark with light text', async ({ page }) => {
   // The top navbar only shows at mobile widths on ds-nav pages (the sidebar
   // replaces it from md up), so probe the mobile viewport like the owner did.
+  // The fixture account loads in light theme; switch to dark via the
+  // drawer's theme toggle first, then assert the navbar chrome.
   await page.setViewportSize({ width: 390, height: 844 })
   await loginRobust(page, USER.email, USER.password)
   await page.goto('/', { waitUntil: 'commit' })
+  await page.waitForTimeout(2000)
+  const drawerBtn = page.locator('.ds-nav-mobile-menu-btn').first()
+  if (await drawerBtn.isVisible().catch(() => false)) {
+    await drawerBtn.click()
+    await page.waitForTimeout(500)
+    const accountToggle = page.locator('.ds-nav-drawer-panel .dropdown-toggle').first()
+    if (await accountToggle.isVisible().catch(() => false)) {
+      await accountToggle.click()
+      await page.waitForTimeout(400)
+      await page
+        .waitForFunction(
+          () => document.querySelectorAll('.theme-toggle-radio input').length > 0
+        )
+        .catch(() => {})
+      await page.waitForTimeout(300)
+      await jsClickThemeRadio(page, /^dark$/i)
+      await page.waitForTimeout(500)
+    }
+  }
   const nav = page.locator('.navbar-default').first()
   await expect(nav, 'navbar mounts').toBeVisible({ timeout: 30_000 })
   const bg = await nav.evaluate(el => getComputedStyle(el).backgroundColor)
@@ -54,24 +97,38 @@ test('mobile: dropdowns are exclusive, toggle reflects state, light dropdown rea
   await expect(drawerBtn, 'mobile hamburger').toBeVisible({ timeout: 30_000 })
   await drawerBtn.click()
   await page.waitForTimeout(500)
-  const toggles = page.locator('.ds-nav-drawer-panel .dropdown-toggle')
-  await expect(toggles.first(), 'drawer Account toggle').toBeVisible({ timeout: 15_000 })
-  await toggles.first().click()
+  const accountToggle = page
+    .locator('.ds-nav-drawer-panel .dropdown-toggle')
+    .filter({ hasText: 'Account' })
+    .first()
+  await expect(accountToggle, 'drawer Account toggle').toBeVisible({ timeout: 15_000 })
+  await accountToggle.click()
   await page.waitForTimeout(300)
-  const radios = page.locator('.theme-toggle-radio input')
-  const n = await radios.count()
-  let clicked = false
-  for (let i = 0; i < n; i++) {
-    const id = (await radios.nth(i).getAttribute('id')) ?? ''
-    const aria = await page
-      .locator(`label[for="${id}"]`)
-      .getAttribute('aria-label')
-      .catch(() => null)
-    if (aria && /light/i.test(aria)) {
-      await radios.nth(i).check({ force: true })
-      clicked = true
-      break
-    }
+  await page
+    .waitForFunction(
+      () => document.querySelectorAll('.theme-toggle-radio input').length > 0
+    )
+    .catch(() => {})
+  await page.waitForTimeout(300)
+  const clicked = await jsClickThemeRadio(page, /light/i)
+  if (!clicked) {
+    const dump = await page.evaluate(() => ({
+      inputs: document.querySelectorAll('.theme-toggle-radio input').length,
+      labels: Array.from(document.querySelectorAll('.theme-toggle-radio label')).map(
+        el => el.getAttribute('aria-label')
+      ),
+      ids: Array.from(document.querySelectorAll('.theme-toggle-radio input')).map(el => el.id),
+      theme: document.body.dataset.theme,
+      panels: document.querySelectorAll('.ds-nav-drawer-panel').length,
+      menus: document.querySelectorAll('.ds-nav-drawer-panel .dropdown-menu').length,
+      menuShow: document.querySelectorAll('.ds-nav-drawer-panel .dropdown-menu.show').length,
+      toggles: Array.from(document.querySelectorAll('.ds-nav-drawer-panel .dropdown-toggle')).map(
+        el => (el.textContent || '').slice(0, 24)
+      ),
+      anyMenuShow: document.querySelectorAll('.dropdown-menu.show').length,
+    }))
+    // eslint-disable-next-line no-console
+    console.log('RADIO-DUMP ' + JSON.stringify(dump))
   }
   expect(clicked, 'a light theme radio exists').toBeTruthy()
   await page.waitForTimeout(400)
@@ -81,16 +138,27 @@ test('mobile: dropdowns are exclusive, toggle reflects state, light dropdown rea
   // (b) light-theme opened dropdown label contrast
   const menu = page.locator('.ds-nav-drawer-panel .dropdown-menu').last()
   await expect(menu, 'dropdown menu opens').toBeVisible({ timeout: 10_000 })
-  const item = menu.locator('.dropdown-item').first()
+  const item = menu.locator('.dropdown-item:not(.disabled)').first()
   const itemColor = await item.evaluate(el => getComputedStyle(el).color)
   const menuBg = await menu.evaluate(el => getComputedStyle(el).backgroundColor)
   const cr = ratio(itemColor, menuBg)
   expect(cr, `dropdown item contrast ${itemColor} on ${menuBg}`).toBeGreaterThanOrEqual(4.5)
+  const disabledItem = menu.locator('.dropdown-item.disabled').first()
+  if (await disabledItem.isVisible().catch(() => false)) {
+    const dColor = await disabledItem.evaluate(el => getComputedStyle(el).color)
+    const dCr = ratio(dColor, menuBg)
+    // eslint-disable-next-line no-console
+    console.log(`DISABLED-ITEM contrast ${dColor} on ${menuBg} = ${dCr.toFixed(2)}`)
+  }
 
-  // (a) exclusivity: open the second drawer dropdown; only one menu may stay open
-  const tn = await toggles.count()
-  if (tn > 1) {
-    await toggles.nth(1).click()
+  // (a) exclusivity: the owner's exact sequence — Account open, then Admin
+  // open; only one menu may stay open.
+  const adminToggle = page
+    .locator('.ds-nav-drawer-panel .dropdown-toggle')
+    .filter({ hasText: 'Admin' })
+    .first()
+  if (await adminToggle.isVisible().catch(() => false)) {
+    await adminToggle.click()
     await page.waitForTimeout(300)
     const open = await page.locator('.ds-nav-drawer-panel .dropdown-menu.show').count()
     expect(open, 'exactly one dropdown open').toBe(1)

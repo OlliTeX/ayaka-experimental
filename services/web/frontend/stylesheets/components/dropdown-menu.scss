@@ -326,3 +326,10 @@ $dropdown-item-min-height: 36px;
     }
   }
 }
+
+// owner r20 (b): disabled dropdown items (e.g. the account email row) used
+// --content-disabled (#afb5c0) on white in light theme = 2.06:1. Keep them
+// muted but readable (4.54:1) in light theme; dark theme already passes.
+body[data-theme='light'] .dropdown-menu .dropdown-item.disabled {
+  color: #767676;
+}
