@@ -86,6 +86,12 @@ paths = [
 ]
 
 [[allowlists]]
+description = "develop/.env is the gitignored local-only credential file (real values by owner rule, never committed; .gitignore '.env'). CI's clean checkout never contains it, so this entry only silences local `gitleaks dir` scans; it is NOT a tracked file."
+paths = [
+  '''^develop/\.env$''',
+]
+
+[[allowlists]]
 description = "yarn integrity hashes in lockfiles are not secrets"
 paths = [
   '''^yarn\.lock$''',

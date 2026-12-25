@@ -14,6 +14,29 @@ Tracked on the todo board as phases 0–6 (TODO-7820f567 … TODO-ce885806).
 | E2E cypress (toolkit) | `server-ce/test/toolkit/suites/*` | `cd server-ce/test/toolkit && make setup SUITE=<s> INSTANCE=<1-5> && make test SUITE=<s>` | deploy-provisioning harness; **suites assume clean deployment state per run** — a failed run can leave linked state that breaks the next (clean: `make clean INSTANCE=N` or clear user gitSync + *SyncUserServers/*SyncProjectStates) |
 | E2E playwright (new, dense) | `server-ce/test/playwright/specs/*` | env: `E2E_BASE_URL` (default https://localhost), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`; `yarn workspace @overleaf/server-ce-test run playwright:install` once; `cd server-ce/test && yarn run test:playwright` | chromium headless; trace+screenshot on failure; no credentials in the repo |
 
+## Local CI mirror — `yarn ci:local` (board TODO-6faac68b)
+
+`tools/ci-local.mjs` mirrors the four gates of `.github/workflows/code-quality.yml`
+as a single early-detection command so problems are caught before push/CI:
+
+| Gate | CI job | What it runs |
+|---|---|---|
+| secrets | `secrets` | `gitleaks dir . --config .gitleaks.toml --exit-code 1` |
+| lint | `lint` | `node tools/lint-ratchet.mjs` (eslint vs `.eslint-baseline.json`) |
+| typecheck | `typecheck` | `node tools/typecheck-ratchet.mjs` (tsc vs `.typecheck-baseline.json`) |
+| unit-tests | `unit-tests` | vitest (`modules/` + dense security suites) + mocha (`@overleaf/access-token-encryptor`) |
+
+Run all: `yarn ci:local` (or `node tools/ci-local.mjs`). Flags: `--only a,b`,
+`--skip a,b`, `--install` (runs `yarn install --immutable` first). Exits non-zero
+if any selected gate fails; prints a pass/fail/skip summary table.
+
+Prereqs for the `unit-tests` gate: a MongoDB reachable on `127.0.0.1:27017`
+(locally the `test-mongo-27017` container; CI uses a `mongo:9.0` service) and the
+lezer grammars, which the gate generates itself (`yarn lezer-latex:generate`).
+The secrets gate scans the working tree; the gitignored local-only credential file
+(`develop/.env`) is allowlisted in `.gitleaks.toml` — it is never committed, so a
+clean CI checkout never contains it and the CI gate is unaffected.
+
 ### Baseline debt map — can it shrink? (measured 2026-12-11)
 
 Question asked: can the deliberate upstream overleaf.com SaaS-feature damages
