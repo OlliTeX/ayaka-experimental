@@ -56,7 +56,7 @@ services:
       - ../services/filestore/config:/overleaf/services/filestore/config
 
   history-v1:
-    command: ["node", "--watch", "app.js"]
+    command: ["node", "--watch", "app.ts"]
     environment:
       - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs --inspect=0.0.0.0:9229
     ports:

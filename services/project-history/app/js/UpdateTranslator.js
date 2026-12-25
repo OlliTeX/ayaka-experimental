@@ -1,7 +1,7 @@
 // @ts-check
 
 import _ from 'lodash'
-import Core from '@overleaf/editor-core'
+import * as Core from '@overleaf/editor-core'
 import * as Errors from './Errors.js'
 import * as OperationsCompressor from './OperationsCompressor.js'
 import { isInsert, isRetain, isDelete, isComment } from './Utils.js'

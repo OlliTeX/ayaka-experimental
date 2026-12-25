@@ -1,4 +1,4 @@
-import Core from '@overleaf/editor-core'
+import * as Core from '@overleaf/editor-core'
 import { buildFileTreeDiff } from '@overleaf/editor-core/lib/file_tree_diff.js'
 import * as Errors from './Errors.js'
 

@@ -48,14 +48,14 @@ test('edited project clones through the git-bridge with typed content', async ({
   const pid = pj?.project_id || pj?._id
   expect(pid, 'project id').toMatch(/^[0-9a-f]{24}$/)
 
-  const tk = await api(page, 'POST', '/git-bridge/personal-access-tokens')
+  const tk = await api(page, 'POST', '/oauth/personal-access-tokens')
   expect([200, 201, 202, 204].includes(tk.status()), JSON.stringify(await tk.json().catch(() => ({})))).toBe(true)
   const tkj: any = await tk.json().catch(() => ({}))
   const TOK: string = tkj.accessToken || ''
   expect(TOK, 'PAT plaintext').toMatch(/^olp_/)
 
   // ---- edit the project (the yjs room gets a version) ----
-  await page.goto('/editor/' + pid, { waitUntil: 'commit' })
+  await page.goto('/project/' + pid, { waitUntil: 'commit' })
   const cm = page.locator('.cm-editor')
   await expect(cm.first(), 'cm6 editor mounts').toBeVisible({ timeout: 45_000 })
   await cm.first().click()

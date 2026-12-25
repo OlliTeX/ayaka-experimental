@@ -231,7 +231,15 @@ services:
       # the registration domain gate treats an EMPTY list as "block all"
       # (CE quirk: `allowedDomains && !list.some(...)` with `[]` truthy) —
       # allow the fixture domain explicitly:
-      OVERLEAF_ALLOWED_REGISTRATION_EMAIL_DOMAINS: e2e.test
+      # 6.4.1 rename: the registration gate reads
+      # OVERLEAF_ALLOW_PUBLIC_REGISTRATION ('true' = username+password mode,
+      # '@domain(s)' = activation-email mode). The former key
+      # OVERLEAF_ALLOWED_REGISTRATION_EMAIL_DOMAINS is no longer read by the
+      # gate; with it unset the module router never mounts, the legacy
+      # contact-view stays at /register, and the seed cannot register
+      # (TODO-cdbe9bb1). '@e2e.test' = activation-email mode for the
+      # fixture domain, which is what global-setup's seed flow expects.
+      OVERLEAF_ALLOW_PUBLIC_REGISTRATION: '@e2e.test'
       PUBLIC_URL: http://127.0.0.1:7420
       # ---- ext module gates (module paths exercised by the specs) ----
       LLM_ENABLED: 'true'

@@ -18,7 +18,7 @@ import Stream, { pipeline } from 'node:stream'
 import { fetchNothing, RequestFailedError } from '@overleaf/fetch-utils'
 import { z, zz, parseReq } from '@overleaf/validation-tools'
 import { IncrementalResponse } from '@overleaf/stream-utils'
-import editorCoreSchemas from '@overleaf/editor-core/lib/schemas.js'
+import * as editorCoreSchemas from '@overleaf/editor-core/lib/schemas.js'
 
 const ONE_DAY_IN_SECONDS = 24 * 60 * 60
 

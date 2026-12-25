@@ -1,7 +1,7 @@
 import { expect } from 'chai'
 import mongodb from 'mongodb-legacy'
 import nock from 'nock'
-import Core from '@overleaf/editor-core'
+import * as Core from '@overleaf/editor-core'
 import * as ProjectHistoryClient from './helpers/ProjectHistoryClient.js'
 import * as ProjectHistoryApp from './helpers/ProjectHistoryApp.js'
 import latestChunk from '../fixtures/chunks/7-8.json' with { type: 'json' }

@@ -129,7 +129,7 @@ async function treeWait(page: any): Promise<void> {
 async function prep(page: any, pid: string): Promise<void> {
   const ok = await page.evaluate(() => location.protocol === 'http:').catch(() => false)
   if (!ok) await loginRobust(page, ADMIN.email, ADMIN.password)
-  await page.goto('/editor/' + pid, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  await page.goto('/project/' + pid, { waitUntil: 'domcontentloaded', timeout: 60_000 })
   await treeWait(page)
 }
 
@@ -188,7 +188,7 @@ test.describe('editor file-tree CRUD', () => {
     page = p
     await loginRobust(page, ADMIN.email, ADMIN.password)
     pid = await createBlankProject(page)
-    await page.goto('/editor/' + pid, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    await page.goto('/project/' + pid, { waitUntil: 'domcontentloaded', timeout: 60_000 })
     await treeWait(page)
   })
 

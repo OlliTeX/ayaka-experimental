@@ -131,9 +131,9 @@ export async function loginRobust(
 export async function createBlankProject(
   page: import('@playwright/test').Page
 ): Promise<string> {
-  // 2026-10-05 (route-retirement wave): /project is a 404 now (retired
-  // dashboard) — the new-project surface is the hub, so go there directly.
-  await page.goto('/hub')
+  // 2026-12-25 (route-retirement wave, part 2): /hub is retired too — the
+  // ds-nav project list is served at '/'. Go there directly.
+  await page.goto('/')
   const trigger = page
     .locator(
       'button:has-text("New project"), button:has-text("Create a new project"), [aria-label="New project"]'
@@ -146,18 +146,28 @@ export async function createBlankProject(
   //   2. "Blank project" item opens the hub modal (it does NOT create)
   //   3. the hub modal's Create button POSTs /project/new and lands on
   //      /project/<id> (the editor route)
+  // 2026-12-25 (ds-nav project list): the fork's list creates the project
+  // directly on "Blank project" (no modal); the legacy hub modal shape
+  // (name input + Create) is still tolerated when it appears.
   await expect(trigger).toBeVisible({ timeout: 20_000 })
   await trigger.click({ timeout: 15_000 })
   const item = page.locator('text=Blank project').first()
   await expect(item).toBeVisible({ timeout: 15_000 })
   await item.click({ timeout: 15_000 })
-  const nameField = page.locator('label:has-text("Project name") input, #hub-new-project-name').first()
-  await expect(nameField).toBeVisible({ timeout: 20_000 })
-  await nameField.fill('e2e-smoke-project')
-  const createBtn = page
-    .locator('[role="dialog"] button:has-text("Create"), .mantine-Modal-root button:has-text("Create")')
+  const nameField = page
+    .locator('label:has-text("Project name") input, #hub-new-project-name')
     .first()
-  await createBtn.click({ force: true, timeout: 15_000 })
+  const modalAppeared = await nameField
+    .waitFor({ state: 'visible', timeout: 4_000 })
+    .then(() => true)
+    .catch(() => false)
+  if (modalAppeared) {
+    await nameField.fill('e2e-smoke-project')
+    const createBtn = page
+      .locator('[role="dialog"] button:has-text("Create"), .mantine-Modal-root button:has-text("Create")')
+      .first()
+    await createBtn.click({ force: true, timeout: 15_000 })
+  }
   const navigated = await page
     .waitForURL(/\/(project|editor)\/[0-9a-f]{24}/, { timeout: 20_000 })
     .then(() => true)

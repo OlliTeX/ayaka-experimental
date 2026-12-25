@@ -18,7 +18,7 @@ test('focus-mode toggle flips IDE rail visibility', async ({ page }) => {
   const pid = await createBlankProject(page)
   expect(pid, 'project id').toMatch(/^[0-9a-f]{24}$/)
 
-  await page.goto('/editor/' + pid, { waitUntil: 'commit' })
+  await page.goto('/project/' + pid, { waitUntil: 'commit' })
   const cm = page.locator('.cm-editor')
   await expect(cm.first(), 'cm6 editor mounts').toBeVisible({ timeout: 45_000 })
 

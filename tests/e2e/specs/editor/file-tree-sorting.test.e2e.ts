@@ -14,18 +14,45 @@ import { USER } from '../../fixtures/credentials'
 
 test.describe.configure({ mode: 'serial' })
 
-/** Create a root-level doc via the file-tree add (New file) button. */
+/** The fork opens the share-project modal on a freshly created project; it
+ * intercepts pointer events over the file tree. Close buttons/Escape don't
+ * dismiss it reliably, so hide it out of the pointer path with an injected
+ * stylesheet (survives React re-renders; inline styles do not). Only the
+ * share-project modal is hidden — the on-demand "Add files" modal is part of
+ * the flow under test. */
+async function dismissOpenModal(page: any): Promise<void> {
+  await page
+    .addStyleTag({ content: '.modal-link-share.modal.show { display: none !important; }' })
+    .catch(() => {})
+  await page.waitForTimeout(300)
+}
+
+/** Create a root-level doc via the file-tree add control. */
 async function createDoc(page: any, name: string): Promise<void> {
-  const add = page
-    .getByRole('button', { name: /new file/i })
-    .or(page.locator('.file-tree-toolbar button', { hasText: /new file/i }))
-    .first()
-  await expect(add, 'new-file button').toBeVisible({ timeout: 20_000 })
+  // The fork's file-tree toolbar exposes an "Add" button whose menu merges
+  // per-file actions with "New file"/"New folder"/"Upload"; picking "New
+  // file" opens an "Add files" modal whose name field is an <input
+  // placeholder="File Name">.
+  const add = page.locator('[role="tabpanel"]:has-text("File tree") button:has-text("Add")').first()
+  await expect(add, 'file-tree add button').toBeVisible({ timeout: 20_000 })
   await add.click()
-  await page.waitForTimeout(400)
-  const inp = page.locator('input:visible').last()
-  await inp.fill(name, { timeout: 5_000 }).catch(() => {})
+  const menuItem = page.locator('[role="menuitem"]:has-text("New file")').first()
+  await expect(menuItem, 'New file menu item').toBeVisible({ timeout: 5_000 })
+  await menuItem.click({ timeout: 5_000 })
+  const nameInput = page
+    .locator('[role="dialog"] input[placeholder="File Name"], [role="dialog"] input.form-control')
+    .first()
+  await expect(nameInput, 'add-files name input').toBeVisible({ timeout: 5_000 })
+  await nameInput.fill(name)
   await page.keyboard.press('Enter').catch(() => {})
+  await page.waitForTimeout(600)
+  // Enter may not confirm the modal; fall back to its confirm button.
+  if (await page.locator('[role="dialog"].modal.show').count()) {
+    const confirm = page
+      .locator('[role="dialog"] button:has-text("Add"), [role="dialog"] button:has-text("Create")')
+      .first()
+    await confirm.click({ timeout: 5_000 }).catch(() => {})
+  }
   await page.waitForTimeout(900)
 }
 
@@ -42,8 +69,9 @@ test('file-tree sorting: name asc default, file_type regroup, desc reverse', asy
   const pid = await createBlankProject(page)
   expect(pid, 'project id').toMatch(/^[0-9a-f]{24}$/)
 
-  await page.goto('/editor/' + pid, { waitUntil: 'commit' })
+  await page.goto('/project/' + pid, { waitUntil: 'commit' })
   await expect(page.locator('.cm-editor').first(), 'cm6 editor mounts').toBeVisible({ timeout: 45_000 })
+  await dismissOpenModal(page)
 
   // Three docs whose name order differs from their extension order.
   await createDoc(page, 'alpha.tex')

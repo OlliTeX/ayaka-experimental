@@ -40,10 +40,10 @@ async function submitRegister(form: { email: string; first_name: string; last_na
   const page = form.page
   let apiMessage = ''
   await gotoRobust(page, BASE + '/register')
-  await page.waitForSelector('#emailField', { timeout: 15_000 }).catch(() => {})
+  await page.waitForSelector('#emailField, input[name="email"]', { timeout: 15_000 }).catch(() => {})
   await page.fill('#firstNameField', form.first_name)
   await page.fill('#lastNameField', form.last_name)
-  await page.fill('#emailField', form.email)
+  await page.fill('#emailField, input[name="email"]', form.email)
   try {
     const [res] = await Promise.all([
       page.waitForResponse(

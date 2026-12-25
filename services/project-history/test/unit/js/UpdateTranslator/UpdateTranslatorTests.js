@@ -1,7 +1,7 @@
 import sinon from 'sinon'
 import { expect } from 'chai'
 import { strict as esmock } from 'esmock'
-import Core from '@overleaf/editor-core'
+import * as Core from '@overleaf/editor-core'
 
 const MODULE_PATH = '../../../../app/js/UpdateTranslator.js'
 

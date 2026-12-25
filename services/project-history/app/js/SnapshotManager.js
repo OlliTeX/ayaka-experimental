@@ -1,7 +1,7 @@
 // @ts-check
 
 import { callbackify } from 'node:util'
-import Core from '@overleaf/editor-core'
+import * as Core from '@overleaf/editor-core'
 import { Readable as StringStream } from 'node:stream'
 import OError from '@overleaf/o-error'
 import * as HistoryStoreManager from './HistoryStoreManager.js'

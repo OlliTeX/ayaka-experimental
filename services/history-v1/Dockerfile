@@ -62,4 +62,4 @@ ENV NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.
 FROM app
 USER node
 
-CMD ["node", "--expose-gc", "--trace-warnings", "app.js"]
+CMD ["node", "--expose-gc", "--trace-warnings", "app.ts"]
