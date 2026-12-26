@@ -11,6 +11,14 @@ module.exports = {
   databasePoolMax: parseInt(process.env.DATABASE_POOL_MAX || '10', 10),
   persistor: {
     backend: process.env.PERSISTOR_BACKEND || 's3',
+    // filestore's blob routes read project blobs/chunks with
+    // useSubdirectories=true (keys are nested prefixes, e.g.
+    // <format(projectId)>/<hash-slice>/<hash>), and FSPersistor#sendStream
+    // ignores per-call opts -- it only consults this construction-time
+    // setting. Without useSubdirectories:true the fs backend flattens '/'
+    // to '_' on write while the read path expects real subdirectories,
+    // so every blob GET 404s (e.g. uploaded images missing at compile).
+    useSubdirectories: true,
     s3: {
       key: process.env.AWS_ACCESS_KEY_ID,
       secret: process.env.AWS_SECRET_ACCESS_KEY,
