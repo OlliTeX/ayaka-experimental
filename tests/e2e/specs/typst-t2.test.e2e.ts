@@ -25,9 +25,9 @@ async function newTypstProject(
   page: import('@playwright/test').Page,
   opts: { name: string; article?: boolean; example?: boolean }
 ): Promise<void> {
-  // 2026-10-05 (route-retirement wave): the /project dashboard is 404 now —
-  // the new-project menu is served only from the /hub surface.
-  await page.goto('/hub')
+  // 2026-12-26 (route-retirement wave): /hub is dead in the fork — the
+  // project-list dashboard is served from / (see r20-owner-review spec).
+  await page.goto('/')
   await expect(
     page
       .locator(
@@ -43,24 +43,24 @@ async function newTypstProject(
     .first()
   await trigger.click()
 
-  // (1) flag-ON entry exists. 2026-09-10: legacy /project dashboard removed —
-  // "New project" now serves from the hub surface (the redirect target), whose
-  // new-project menu exposes the typst entries directly.
-  const item = page.locator('text=Blank Typst project').first()
+  // (1) flag-ON entry exists. 2026-12-26: the fork's Typst new-project menu
+  // renders `t('blank_typst_project')` = "Typst project" (exact).
+  const item = page.locator('text="Typst project"').first()
   await expect(item).toBeVisible({ timeout: 10_000 })
+  await item.click()
 
-  // pick the entry for the requested template, then the shared hub modal
-  // (name + Create) handles the creation (POST /project/new/typst)
-  if (opts.article) {
-    await page.locator('text=Typst article (bibliography)').first().click()
-  } else if (opts.example) {
-    // (1c) Example template (owner 2026-09-13: TeX example translation)
-    await page.locator('text=Typst example project').first().click()
-  } else {
-    await item.click()
-  }
+  // The fork's Typst creation modal (probed 2026-12-26) offers template
+  // radios #typst-template-basic / -article / -example; select the requested
+  // one before naming the project.
+  const templateId = opts.article
+    ? '#typst-template-article'
+    : opts.example
+      ? '#typst-template-example'
+      : '#typst-template-basic'
+  await expect(page.locator(templateId)).toBeVisible({ timeout: 10_000 })
+  await page.locator(templateId).check({ force: true })
 
-  const nameInput = page.locator('label:has-text("Project name") input, #hub-new-project-name')
+  const nameInput = page.locator('input#typst-project-name')
   await expect(nameInput.first()).toBeVisible({ timeout: 30_000 })
   await nameInput.first().fill(opts.name)
 
@@ -120,7 +120,7 @@ test.describe('typst T2 live matrix', () => {
   test('flag ON: blank typst project appears in the new-project menu', async ({ page, context }) => {
     await login(page, USER)
 
-    await page.goto('/hub')
+    await page.goto('/')
     const trigger = page
       .locator(
         'button:has-text("New project"), button:has-text("Create a new project"), [aria-label="New project"]'
@@ -128,7 +128,9 @@ test.describe('typst T2 live matrix', () => {
       .first()
     await expect(trigger).toBeVisible({ timeout: 20_000 })
     await trigger.click()
-    await expect(page.locator('text=Blank Typst project').first()).toBeVisible({
+    // 2026-12-26: the fork's menu item text is `t('blank_typst_project')` =
+    // "Typst project" (exact), not "Blank Typst project".
+    await expect(page.locator('text="Typst project"').first()).toBeVisible({
       timeout: 10_000,
     })
     // close the menu without creating

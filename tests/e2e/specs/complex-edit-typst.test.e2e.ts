@@ -34,19 +34,27 @@ test.describe.configure({ mode: 'serial' })
 test.setTimeout(900_000)
 
 async function newTypstProject(page: any, opts: { name: string; article?: boolean }): Promise<void> {
-  await page.goto('/hub', { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  // 2026-12-26 (route-retirement wave): /hub is dead in the fork — the
+  // project-list dashboard is served from / (see r20-owner-review spec).
+  await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 60_000 })
   await page.waitForTimeout(700)
   const trigger = page
     .locator('button:has-text("New project"), button:has-text("Create a new project"), [aria-label="New project"]')
     .first()
   await expect(trigger).toBeVisible({ timeout: 20_000 })
   await trigger.click({ timeout: 15_000 })
-  const item = opts.article
-    ? page.locator('text=Typst article (bibliography)').first()
-    : page.locator('text=Blank Typst project').first()
+  // (1) flag-ON entry exists. 2026-12-26: the fork's Typst new-project menu
+  // renders `t('blank_typst_project')` = "Typst project" (exact).
+  const item = page.locator('text="Typst project"').first()
   await expect(item).toBeVisible({ timeout: 10_000 })
   await item.click({ timeout: 10_000 })
-  const nameInput = page.locator('label:has-text("Project name") input, #hub-new-project-name')
+
+  // The fork's Typst creation modal (probed 2026-12-26) offers template
+  // radios #typst-template-basic / -article / -example — T0 wants article.
+  await expect(page.locator('#typst-template-article')).toBeVisible({ timeout: 10_000 })
+  await page.locator('#typst-template-article').check({ force: true })
+
+  const nameInput = page.locator('input#typst-project-name')
   await expect(nameInput.first()).toBeVisible({ timeout: 30_000 })
   await nameInput.first().fill(opts.name)
   await page
@@ -212,9 +220,18 @@ test.describe('complex editing Typst', () => {
   test('T1: upload the ub-logo (file-tree Upload affordance — PNG pair)', async ({ page: p }) => {
     page = p
     await loginRobust(page, ADMIN.email, ADMIN.password)
-    await page.goto('/editor/' + pid, { waitUntil: 'domcontentloaded', timeout: 90_000 })
+    await page.goto('/Project/' + pid, { waitUntil: 'domcontentloaded', timeout: 90_000 })
     await page.waitForSelector('.cm-content', { timeout: 120_000 })
     await page.waitForTimeout(1_500)
+    // The fork's upload affordance lives behind the file-tree "Add" dropdown
+    // (FileTreeAddButton: New file / New folder / Upload items) — open it first.
+    const addBtn = page.locator('#file-tree-add-dropdown-btn').first()
+    if ((await addBtn.count()) > 0) {
+      await addBtn.click({ timeout: 10_000 })
+    } else {
+      await page.locator('button:has-text("Add")').first().click({ timeout: 10_000 })
+    }
+    await page.waitForTimeout(600)
     await page.locator('button', { hasText: 'Upload' }).first().click({ timeout: 10_000 })
     await page.waitForTimeout(1_200)
     const plain = page.locator('input[type="file"]:not([webkitdirectory])').first()
@@ -233,7 +250,7 @@ test.describe('complex editing Typst', () => {
   test('T2: ORCID references through the bib VISUAL EDITOR', async ({ page: p }) => {
     page = p
     await loginRobust(page, ADMIN.email, ADMIN.password)
-    await page.goto('/editor/' + pid, { waitUntil: 'domcontentloaded', timeout: 90_000 })
+    await page.goto('/Project/' + pid, { waitUntil: 'domcontentloaded', timeout: 90_000 })
     await page.waitForSelector('.cm-content', { timeout: 120_000 })
     await page.waitForTimeout(1_500)
     // references.bib: the article template may already ship one (the T0
@@ -272,7 +289,7 @@ test.describe('complex editing Typst', () => {
   test('T3: COMPILE → real PDF with lorem + resolved ORCID references', async ({ page: p }) => {
     page = p
     await loginRobust(page, ADMIN.email, ADMIN.password)
-    await page.goto('/editor/' + pid, { waitUntil: 'domcontentloaded', timeout: 90_000 })
+    await page.goto('/Project/' + pid, { waitUntil: 'domcontentloaded', timeout: 90_000 })
     await page.waitForSelector('.cm-content', { timeout: 120_000 })
     await page.waitForTimeout(2_000)
     const buf = await compileAndFetch(page)
@@ -296,11 +313,15 @@ test.describe('complex editing Typst', () => {
   test('T4: world hygiene — deleted state asserted (soft-delete world truth)', async ({ page: p }) => {
     page = p
     await loginRobust(page, ADMIN.email, ADMIN.password)
-    await page.goto('/hub', { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    // 2026-12-26: /hub is dead in the fork — the dashboard is served from /
+    await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 60_000 })
     await page.waitForTimeout(700)
     await killProject(page, pid).catch((e: any) => console.log('T4 kill: ' + String(e).slice(0, 80)))
     await page.waitForTimeout(2_000)
-    const state = (mongoEval(`var p = db.projects.findOne({ _id: new ObjectId("${pid}") }); print(p ? (p.deletedAt ? 'DELETED' : 'ACTIVE') : 'GONE');`) || '').trim()
+    // 2026-12-26: the fork's trashProject sets the `trashed` ObjectId array
+    // (ProjectDeleter.mjs:181-189), NOT a `deletedAt` field — assert the
+    // fork's actual soft-delete truth (either shape counts).
+    const state = (mongoEval(`var p = db.projects.findOne({ _id: new ObjectId("${pid}") }); print(p ? ((p.deletedAt || (p.trashed && p.trashed.length)) ? 'DELETED' : 'ACTIVE') : 'GONE');`) || '').trim()
     console.log('T4 observation: project state after kill = ' + state)
     expect(state, 'T4 the typst probe project is deleted or gone (got ' + state + ')').toMatch(/DELETED|GONE/)
   })

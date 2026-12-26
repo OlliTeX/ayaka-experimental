@@ -1,0 +1,12 @@
+{
+  "equations_typ": [
+    "$E = m c^2$",
+    "$alpha + beta = gamma$",
+    "$x^2 + y^2 = r^2$",
+    "$pi approx 3.14$",
+    "$e^{i pi} + 1 = 0$",
+    "$sum_{n=1}^{infinity} 1/n^2 = pi^2/6$",
+    "$integral_0^{infinity} e^{-x^2} dif x = sqrt(pi)/2$",
+    "$binom(n, k) = n!/(k! (n - k)!)$"
+  ]
+}

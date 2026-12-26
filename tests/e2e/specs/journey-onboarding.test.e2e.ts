@@ -255,7 +255,7 @@ test.describe.serial('Journey A — onboarding storyline', () => {
     const tok = await pageToken(pU3)
     const cb = (await pU3.request.post(BASE + '/project/' + PID + '/compile', {
       headers: { 'Content-Type': 'application/json', ...(tok ? { 'X-CSRF-Token': tok } : {}) },
-      data: JSON.stringify({ projectId: PID, compileId: 'ja4-' + Date.now(), mainFile: 'main.tex' }), maxRedirects: 0,
+      data: JSON.stringify({ rootResourcePath: 'main.tex' }), maxRedirects: 0,
     })) as any
     expect(cb.status(), 'L4 compile dispatch accepted (got ' + cb.status() + ' ' + (await cb.text().catch(() => '')).slice(0, 80) + ')').toBeLessThan(500)
     let pdfUrl

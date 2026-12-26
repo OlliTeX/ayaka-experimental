@@ -117,7 +117,14 @@ services:
       # Synctex crown jewel (M1): the patched fork (typst 0.15.1+clsi,
       # buildable via `make build-typst` from images/typst-amd64) emits the
       # output.sourcemap.json sidecar the Go resolver consumes.
-      TYPST_IMAGE: ollitex/typst:main
+      # 2026-12-26: `ollitex/typst:main` (the old default, also in
+      # services/clsi-typst settings.defaults.cjs) does NOT exist on Docker
+      # Hub — the fork's own typst runtime image is built by
+      # `make build-typst` as ollitex/ayaka-experimental-typst:<tag> and
+      # carries the `tinymist` binary + `typst` user (uid 33) that
+      # TypstRunner.buildTypstCompileCommand execs. Point at a tag that
+      # exists locally/on the test host.
+      TYPST_IMAGE: ollitex/ayaka-experimental-typst:6.3.4
       # 2026-09-16 (owner #10): tex compiles are SANDBOX-MANDATORY (clsi
       # DockerRunner; LocalCommandRunner removed). SAME-PATH contract: the
       # texlive/texlive:latest-full image (uid 33) bind-mounts these host

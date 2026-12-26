@@ -208,9 +208,8 @@ test.describe('downloads & export', () => {
   test('PDF export: compile → outputFiles output.pdf → 200 %PDF', async ({ page, context }) => {
     await loginRobust(page, USER.email, USER.password)
     const c = await authFetch(page.context(), page, 'POST', `/project/${PID}/compile`, {
-      projectId: PID,
-      compileId: 'dlexport-' + Date.now(),
-      mainFile: 'main.tex',
+      // schema-valid body: strictObject + REQ_VALIDATION_MODE=enforce-log 400s unrecognized keys
+      rootResourcePath: 'main.tex',
     })
     const cs = c.status()
     expect(cs, 'compile dispatch < 500 (got ' + cs + ')').toBeLessThan(500)

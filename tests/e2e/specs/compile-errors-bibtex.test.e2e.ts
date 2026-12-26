@@ -59,18 +59,30 @@ async function editAndClose(browser: any, lines: string[], file?: 'references.bi
   await p.waitForTimeout(300)
   await p.keyboard.type(lines.join('\n'), { delay: 4 })
   await p.waitForTimeout(2_500)
-  const last = (lines.slice().reverse().find((l: string) => l.trim().length > 0) || '').trim()
-  // flush gate on the LIVE read plane (docdl) before we rely on the persist
-  if (last) {
-    const did = file === 'references.bib' ? bibDidOf() : D_MAIN
-    for (let i = 0; i < 25 && i >= 0; i++) {
-      const r = await p.request.get(`${B}/project/${PID}/doc/${did}/download`)
-      if (r.status() === 200 && (await r.text()).includes(last)) break
-      await p.waitForTimeout(500)
+  // Deterministic freshness: the BUILD reads the Go docstore, which is
+  // synced from the Yjs room when the editing session disconnects. Leave
+  // the project to trigger that persist, then poll the doc read plane
+  // until EVERY typed line is present. The template main.tex contains
+  // some of the same lines (e.g. \end{document}), so requiring all of
+  // them — the unique ones like the undefined-cmd line — is what makes
+  // the wait real. Fail loudly rather than compile stale content.
+  await p.goto(B + '/', { waitUntil: 'commit' })
+  const did = file === 'references.bib' ? bibDidOf() : D_MAIN
+  const required = lines.filter((l: string) => l.trim().length > 0)
+  let synced = false
+  for (let i = 0; i < 120; i++) {
+    const r = await p.request.get(`${B}/project/${PID}/doc/${did}/download`)
+    if (r.status() === 200) {
+      const text = await r.text()
+      if (required.every((l: string) => text.includes(l))) {
+        synced = true
+        break
+      }
     }
+    await p.waitForTimeout(500)
   }
-  await c.close() // ← room disconnect → docstore persist (THE sync trigger)
-  await new Promise((res) => setTimeout(res, 1_500))
+  expect(synced, 'edited content reached the doc read plane').toBe(true)
+  await c.close()
 }
 
 let BIB_DID = ''
@@ -102,7 +114,10 @@ async function compileClosed(browser: any, tag: string) {
   const p = await c.newPage()
   await loginRobust(p, USER.email, USER.password)
   const r = await authFetch(p.context(), p, 'POST', `/project/${PID}/compile`, {
-    projectId: PID, compileId: 'cbx-' + tag + '-' + Date.now(), mainFile: 'main.tex',
+    // schema-valid body: web's compileSchema body is a strictObject and the
+    // monolith image bakes REQ_VALIDATION_MODE=enforce-log, so unrecognized
+    // keys (projectId/compileId/mainFile) 400 the dispatch
+    rootResourcePath: 'main.tex',
   })
   let j: any = {}
   try { j = await r.json() } catch { /* non-json */ }
@@ -167,11 +182,11 @@ test.describe('compile failure + bibtex references (disconnected-session builds)
     ])
     const { status, j, log, pdfUrl } = await compileClosed(browser, 'broken')
     expect(status, 'dispatch <500').toBeLessThan(500)
+    // capture the honest shape (rolling outputs / status) as evidence BEFORE
+    // the pins, so the shape is visible even when a pin fails
+    console.log('T1_SHAPE status=' + j?.status + ' http=' + status + ' output.pdf=' + (pdfUrl || 'none') + ' files=' + JSON.stringify((j?.outputFiles || []).map((f: any) => f.path)).slice(0, 220))
     // DETERMINISTIC pin: the error is in the build log.
     expect(log, 'log carries the undefined control sequence error').toMatch(/Undefined control sequence|undefinedcm/i)
-    // capture the honest shape (rolling outputs / status) as evidence — not
-    // asserted brittle, so the pin survives an ae4d9982-style fix.
-    console.log('T1_SHAPE status=' + j?.status + ' http=' + status + ' output.pdf=' + (pdfUrl || 'none') + ' files=' + JSON.stringify((j?.outputFiles || []).map((f: any) => f.path)).slice(0, 220))
   })
 
   test('T1b FRESHNESS (board ae4d9982): OPEN-session build may be stale (recorded); CLOSED-session build is deterministically fresh', async ({ browser }) => {
@@ -193,7 +208,8 @@ test.describe('compile failure + bibtex references (disconnected-session builds)
     await p.keyboard.type('\\documentclass{article}\n\\begin{document}\n\\undefinedcmd_gap x\n\\end{document}', { delay: 4 })
     await p.waitForTimeout(2_000)
     const r = await authFetch(p.context(), p, 'POST', `/project/${PID}/compile`, {
-      projectId: PID, compileId: 'gap-open-' + Date.now(), mainFile: 'main.tex',
+      // schema-valid body (see compileClosed above)
+      rootResourcePath: 'main.tex',
     })
     let j: any = {}
     try { j = await r.json() } catch { /* */ }

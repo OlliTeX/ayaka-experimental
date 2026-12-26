@@ -116,10 +116,15 @@ export async function mkProject(p: any, name: string) {
 /** Soft-delete + hard-purge a throwaway project (admin rights required). */
 export async function killProject(p: any, pid: string) {
   try {
-    await api(p, 'POST', `/admin/project/${pid}/trash`, { userId: 'null' })
-    await api(p, 'DELETE', `/admin/project/${pid}`)
-    await api(p, 'DELETE', `/admin/project/${pid}/purge`)
-  } catch { /* best effort cleanup */ }
+    // 2026-12-26: the fork serves project trash/delete at
+    // POST /project/:id/trash (soft) and DELETE /Project/:id (capital P,
+    // admin-gated) — see services/web/app/src/router.mjs:755-772. The old
+    // /admin/project/... paths 404'd and the catch below swallowed it,
+    // leaving projects ACTIVE after "cleanup".
+    const r1 = await api(p, 'POST', `/project/${pid}/trash`, { userId: 'null' })
+    const r2 = await api(p, 'DELETE', `/Project/${pid}`)
+    console.log('killProject: trash=' + r1.status() + ' delete=' + r2.status())
+  } catch (e: any) { console.log('killProject threw: ' + String(e).slice(0, 80)) }
 }
 
 /**

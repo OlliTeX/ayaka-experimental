@@ -23,9 +23,8 @@ test('A5 smoke: login + create + editor + compile-route on the recycled image', 
   await expect(page.locator('.cm-editor').first()).toBeVisible({ timeout: 90_000 })
 
   const c = await authFetch(context, page, 'POST', `/project/${pid}/compile`, {
-    projectId: pid,
-    compileId: 'a5smoke',
-    mainFile: 'main.tex',
+    // schema-valid body: strictObject + REQ_VALIDATION_MODE=enforce-log 400s unrecognized keys
+    rootResourcePath: 'main.tex',
   })
   const cs = c.status()
   expect(cs < 500, 'compile route healthy (got ' + cs + ')').toBeTruthy()
