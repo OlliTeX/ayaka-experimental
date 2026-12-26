@@ -85,7 +85,14 @@ export default {
           githubSyncOAuthLink: Boolean(Settings.githubSync?.oauthLinkEnabled),
           gitlabSyncOAuthLink: Boolean(Settings.gitlabSync?.oauthLinkEnabled),
           giteaSyncOAuthLink: Boolean(Settings.giteaSync?.oauthLinkEnabled),
-          dropbox: Boolean(Settings.dropbox) && isFeatureOn(user, 'dropbox'),
+          // owner r21 (C1): like zotero/mendeley, Dropbox is gated on the
+          // server-wide app id + app secret being present, not merely on the
+          // module being enabled — an empty key must read as "not configured"
+          // so the entry stays hidden until real credentials are seeded.
+          dropbox:
+            Boolean(
+              Settings.dropbox?.appKey && Settings.dropbox?.appSecret
+            ) && isFeatureOn(user, 'dropbox'),
           webdav: Boolean(Settings.webdav),
           ...referenceManagerFeatureFlags({
             zoteroCredentials:

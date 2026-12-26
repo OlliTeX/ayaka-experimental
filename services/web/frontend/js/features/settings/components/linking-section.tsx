@@ -165,6 +165,11 @@ export function ProjectSynchronisationSection() {
   const projectSyncErrorMessage = getMeta('ol-projectSyncErrorMessage')
   const nextcloudSyncEnabled = getMeta('ol-ExposedSettings').nextcloudSyncEnabled
 
+  // owner r21 (C2): Dropbox must depend on the server-wide app id/secret.
+  // useInstanceFeatures().dropbox is false until Settings.dropbox carries real
+  // credentials, so the (dead) rail entry + widget are filtered out here —
+  // same pattern as the wakatime/nextcloud/webdav gates below.
+  const { dropbox } = useInstanceFeatures()
   const webdavEnabled = getMeta('ol-ExposedSettings').webdavEnabled
   const integrationLinkingWidgets = getMeta('ol-hideLinkingWidgets')
     ? []
@@ -174,7 +179,8 @@ export function ProjectSynchronisationSection() {
           (nextcloudSyncEnabled || !path.includes('nextcloud-sync')) &&
           // audit 2026-12-22 r4: the webdav router is env-gated (WEBDAV_ENABLED);
           // without it the widget would fetch /user/webdav/status and 404
-          (webdavEnabled || !path.includes('modules/webdav/'))
+          (webdavEnabled || !path.includes('modules/webdav/')) &&
+          (dropbox || !path.includes('modules/dropbox/'))
       )
   const oauth2ServerComponents = importOverleafModules('oauth2Server') as {
     import: { default: ElementType }
@@ -240,9 +246,18 @@ export function ReferenceManagersSection() {
   const { zotero: zoteroEnabled, mendeley: mendeleyEnabled } =
     useInstanceFeatures()
   const referenceLinkingErrorMessage = getMeta('ol-referenceLinkingErrorMessage')
+  // owner r21 (C2): a reference manager is offered only when its server-wide
+  // OAuth client id/secret is configured. Filtering the widget list (the source
+  // for groups -> rail entries -> content) removes the dead rail entry that
+  // useRailSwitcherEntries would otherwise publish before the early return.
   const referenceLinkingWidgets = getMeta('ol-hideLinkingWidgets')
     ? []
-    : availableReferenceLinkingWidgets
+    : availableReferenceLinkingWidgets.filter(w => {
+        const g = widgetGroupLabel(w.path)
+        if (g === 'Zotero') return zoteroEnabled
+        if (g === 'Mendeley') return mendeleyEnabled
+        return true
+      })
 
   // owner review 2026-12-22 r4: rail switcher per reference manager
   const groups = groupLabels(referenceLinkingWidgets)

@@ -8,6 +8,7 @@ import NavDropdownLinkItem from './nav-dropdown-link-item'
 import { useDsNavStyle } from '@/features/project-list/components/use-is-ds-nav'
 import { SignOut } from '@phosphor-icons/react'
 import ThemeToggle from '@/features/project-list/components/sidebar/theme-toggle'
+import useInstanceFeatures from '@modules/instance-features/frontend/js/use-instance-features'
 import { OfflineDocBackup } from '@/features/ide-react/editor/offline-doc-backup'
 import { ConnectionOutageTracker } from '@/features/ide-react/editor/connection-outage-tracker'
 
@@ -25,6 +26,10 @@ export function AccountMenuItems({
   const dsNavStyle = useDsNavStyle()
   const hasOverallThemes = Boolean(getMeta('ol-overallThemes'))
   const wakaTimeEnabled = Boolean(getMeta('ol-ExposedSettings')?.wakaTimeEnabled)
+  // owner r21 (C2): the Reference managers page only makes sense when at
+  // least one reference-manager connector has server-wide credentials; hide
+  // the account-menu link otherwise (matches ReferenceManagersSection).
+  const { zotero, mendeley } = useInstanceFeatures()
 
   return (
     <>
@@ -38,9 +43,11 @@ export function AccountMenuItems({
       <NavDropdownLinkItem href="/user/project-synchronisation">
         {t('project_synchronisation')}
       </NavDropdownLinkItem>
-      <NavDropdownLinkItem href="/user/reference-managers">
-        {t('reference_managers')}
-      </NavDropdownLinkItem>
+      {(zotero || mendeley) ? (
+        <NavDropdownLinkItem href="/user/reference-managers">
+          {t('reference_managers')}
+        </NavDropdownLinkItem>
+      ) : null}
       <NavDropdownLinkItem href="/user/highlight">
         {t('highlight')}
       </NavDropdownLinkItem>

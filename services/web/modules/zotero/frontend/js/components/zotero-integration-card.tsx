@@ -5,18 +5,25 @@ import { getJSON } from '@/infrastructure/fetch-json'
 import { debugConsole } from '@/utils/debugging'
 import ZoteroLogo from '@/shared/svgs/zotero-logo'
 import IntegrationCard from '@/features/integrations-panel/integration-card'
+import useInstanceFeatures from '@modules/instance-features/frontend/js/use-instance-features'
 import ZoteroLinkInfoModal from './zotero-link-info-modal'
 
 const ZoteroLinkCard = () => {
   const { t } = useTranslation()
+  // owner r21 (C1): hide the card when the instance has no Zotero OAuth
+  // client id/secret configured — same rule as the dropbox/mendeley cards.
+  const { zotero } = useInstanceFeatures()
 
   const [showModal, setShowModal] = useState(false)
-
   const {
     isError,
     runAsync,
     isLoading
   } = useAsync<boolean>()
+
+  if (!zotero) {
+    return null
+  }
 
   const handleClick = () => {
     if (isLoading) return
