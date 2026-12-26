@@ -5,7 +5,7 @@
   "idleTimeout": 30000,
   "rootGitDirectory": "/data/git-bridge",
   "allowedCorsOrigins": "https://localhost",
-  "apiBaseUrl": "http://overleaf:3000/api/v0/",
+  "apiBaseUrl": "http://overleaf:4000/api/v0/",
   "postbackBaseUrl": "http://git-bridge:8000",
   "serviceName": "Overleaf",
   "oauth2Server": "http://overleaf",

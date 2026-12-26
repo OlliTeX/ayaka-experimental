@@ -42,16 +42,25 @@ texpreview cycle stack 2026-12-23 (peer agent report) and on the develop stack.
 
 ## Image build contract
 
-- **Topology**: the `ayaka-experimental-main` image is web-only by contract
-  (`CMD node app.mjs`); its Yarn PnP map is focused on `@overleaf/web`, so
-  companion services (chat, clsi, clsi-typst, docstore, document-updater,
-  filestore, history-v1, linked-url-proxy, notifications, project-history,
-  real-time, third-party-datastore) must run from their OWN per-service
-  images (`services/<name>/Dockerfile`), exactly as
-  `develop/docker-compose.yml` does. Running companions from the web image
-  fails PnP declaration checks ("@overleaf/metrics isn't declared in your
-  dependencies", peer-observed 2026-12-23). The supported single-container
-  topology is the `server-ce` lineage image (runit `my_init` tree).
+- **Topology (owner directive 2026-12-26): SINGLE-CONTAINER IS PERMANENT.**
+  The standard deployment image is the `server-ce`-lineage monolith
+  (`ollitex/ayaka-experimental-main`, runit `my_init` tree): ONE app
+  container runs web + every companion service (chat, clsi, clsi-typst,
+  docstore, document-updater, filestore, history-v1, linked-url-proxy,
+  notifications, project-history, real-time, third-party-datastore) as
+  runit services; the in-image nginx serves pages on `:80` (→ web-api
+  `:4000`), while `:3000` is the metrics-only router. Deployments must NOT
+  regress to a split companion set (owner saw split companions in
+  `docker ps` on 2026-12-26 and rejected them). The per-service images
+  (`services/<name>/Dockerfile`) exist ONLY for the develop dev stack's
+  fast iteration loop (bind-mounted sources, per-service restart) — that
+  stack is a dev harness, not a deployment topology. Historical note: an
+  earlier "main is web-only by contract" arrangement (companions run from
+  their own images; PnP declaration failures when running companions from
+  the web-only image, peer-observed 2026-12-23) is superseded — the
+  monolith's PnP map covers every companion (boot-gate verified 2026-12-26:
+  project-history :3054, history-v1 :3100, real-time :3026 all up inside
+  the one container).
 
 - The final web image stage ships **all** `libraries/` and `services/` sources
   (`COPY libraries/`, `COPY services/`). The deps stage copies only workspace
@@ -147,3 +156,36 @@ service:
 Build: `make build-git-bridge` from `server-ce/` (context = monorepo root).
 Develop stack: `develop/docker-compose.yml` builds it from the root context and
 mounts `develop/gitbridge-runtime.json`.
+
+### Canonical git-bridge compose snippet (single-container deployments)
+
+```yaml
+  git-bridge:
+    image: ollitex/ayaka-experimental-git-bridge:6.4.2  # or :latest / per-SHA
+    # The Go image's CMD is `git_bridge serve /conf/runtime.json` — do NOT
+    # override command with the old Java /server-pro-start.sh.
+    expose:
+      - "8000"                    # public smart-HTTP + gated observability
+    ports:
+      - "127.0.0.1:8000:8000"     # host exposure optional; 8001 is NEVER
+                                   # published (internal metrics/diags only)
+    volumes:
+      - ./gitbridge-runtime.json:/conf/runtime.json:ro
+      - ./data/git-bridge:/data/git-bridge
+```
+
+runtime.json keys that deployments get wrong (verified 2026-12-26):
+
+- `apiBaseUrl` — the WEB API base the bridge dials for the snapshot/sync
+  flow (`snapshot.SetAPIBaseURL`). In the SINGLE-CONTAINER monolith layout
+  that is `http://overleafserver:4000/api/v0/` (web-api), **not** `:3000`
+  (metrics-only router; probed: `:3000/api/v0/user/details` → 404, `:4000/...`
+  → 302). The develop split stack differs: its web app runs on `:3000`, so
+  `http://web:3000/api/v0/` is correct THERE.
+- `oauth2Server` — the PUBLIC base URL users' git clients are redirected to
+  (e.g. `https://texpreview.neuro.uni-bremen.de`), not an internal address.
+- `postbackBaseUrl` — how the bridge reaches ITSELF for postbacks
+  (`http://git-bridge:8000` on the compose network).
+- `internalPort` (default 8001) — keep internal: compose `expose` only,
+  never `ports:`; git-bridge 6.4.1 release notes require 8001 reachable from
+  the Server Pro container for postbacks, which the compose network provides.
