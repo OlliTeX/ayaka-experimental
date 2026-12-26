@@ -201,6 +201,12 @@ async function compileOrJoinBuild(request, stats, timings, signal) {
     // Create the dir under the lock, a cleanup may have removed it meanwhile.
     request.isInitialCompile =
       (await fsPromises.mkdir(compileDir, { recursive: true })) === compileDir
+    // The sandbox container runs as Settings.clsi.docker.user (default
+    // 'tex', uid 1000), which need not be CLSI's uid (33 in the monolith
+    // image); with CapDrop:['ALL'] even root loses the DAC override, so a
+    // 0755 dir owned by CLSI rejects the sandbox user ("Cannot write file
+    // 'output.aux'"). 0777 keeps every sandbox user able to write it.
+    await fsPromises.chmod(compileDir, 0o777)
     prepared = await prepareCompile(request, stats, timings)
   } catch (error) {
     try {
