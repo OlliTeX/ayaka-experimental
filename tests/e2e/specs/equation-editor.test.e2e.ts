@@ -14,8 +14,10 @@
  * open-document name (useEditorOpenDocContext().openDocName).
  *
  * Coverage:
- *   1. /editor  — toolbar shows the "Equation Editor" button (ƒ icon)
- *   2. /Project — same on the legacy route (dual-route invariant)
+ *   1. /Project/:pid — toolbar shows the "Equation Editor" button (ƒ icon)
+ *      (the editor route is /Project/:pid per router.mjs; the old /editor/
+ *      route family is gone — 404. Pinned 2026-12-26 Z-round Z11 audit.)
+ *   2. anonymous /Project/:pid — login wall (never a 200 editor shell)
  *   3. round-trip — click → floating window opens → MathLive math-field
  *      (wasm + bundled fonts, no CDN) mounts → type `x+y=2` →
  *      "Export equation to cursor in document" → the document gains
@@ -47,8 +49,8 @@ test.describe('equation editor (MathLive)', () => {
     await c.close().catch(() => {})
   })
 
-  test('/editor: Equation Editor button visible in source toolbar', async () => {
-    await page.goto(B + '/editor/' + pid, { waitUntil: 'load' })
+  test('/Project: Equation Editor button visible in source toolbar', async () => {
+    await page.goto(B + '/Project/' + pid, { waitUntil: 'load' })
     await page.waitForSelector('.cm-content', { timeout: 25000 })
     await page.waitForTimeout(2500)
     const btn = page.locator('[aria-label="Equation Editor"]').first()
@@ -61,13 +63,11 @@ test.describe('equation editor (MathLive)', () => {
     expect(pageErrors, 'no pageerrors: ' + pageErrors.join(' | ')).toEqual([])
   })
 
-  test('/Project (legacy route): RETIRED — login-wall/404 pin (2026-11-16 drift triage)', async ({ request }) => {
-    // the whole legacy /project* route family is retired live (/editor is the
-    // only editor route) — pin the retirement so the next auditor doesn't chase
-    // the dead route. 2026-11-16 (9b142051): verified live — an ANONYMOUS
-    // request context gets the login wall (302 → /login) and a LOGGED-IN
-    // context gets a flat 404; both shapes mean "retired" (never 200, never a
-    // hub redirect).
+  test('/Project (editor route): anonymous gets the login wall', async ({ request }) => {
+    // /Project/:pid IS the editor route (router.mjs); an ANONYMOUS request
+    // must hit the login wall (302 → /login), never a 200 editor shell.
+    // (2026-12-26 Z-round Z11 audit: the old /editor/ route family is
+    // retired — 404 — and this spec's routes were stale.)
     const r = await request.get(B + '/Project/' + pid, { maxRedirects: 0 })
     expect([302, 404].includes(r.status()), '/Project/:pid → RETIRED (got ' + r.status() + ')').toBeTruthy()
     expect(r.status()).not.toBe(200)
@@ -77,7 +77,7 @@ test.describe('equation editor (MathLive)', () => {
   })
 
   test('round-trip: open window, MathLive input, export inserts $...$', async () => {
-    await page.goto(B + '/editor/' + pid, { waitUntil: 'load' })
+    await page.goto(B + '/Project/' + pid, { waitUntil: 'load' })
     await page.waitForSelector('.cm-content', { timeout: 25000 })
     await page.waitForTimeout(2500)
     const before = ((await page.locator('.cm-content').first().textContent()) || '').trim()

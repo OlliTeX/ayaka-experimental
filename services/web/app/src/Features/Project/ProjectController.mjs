@@ -1395,6 +1395,10 @@ const _ProjectController = {
         debugPdfDetach,
         showSymbolPalette,
         symbolPaletteAvailable: Features.hasFeature('symbol-palette'),
+        // Equation Editor toolbar button gate (Z-round Z11 audit): without
+        // this local the editor _meta.pug renders an empty
+        // ol-latexEditorAvailable and the button never shows.
+        latexEditorAvailable: Features.hasFeature('latex-editor'),
         userRestrictions: Array.from(req.userRestrictions || []),
         showAiFeatures,
         showAiFeaturesDisabled,
