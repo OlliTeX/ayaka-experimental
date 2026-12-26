@@ -1,7 +1,8 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as eventTracking from '../../../../infrastructure/event-tracking'
 import { useProjectContext } from '@/shared/context/project-context'
+import getMeta from '@/utils/meta'
 
 import {
   OLDropdownDivider,
@@ -15,6 +16,11 @@ import { useEditorManagerContext } from '@/features/ide-react/context/editor-man
 import { downloadFileFromUrl } from '@/utils/download-file'
 import { useFileTreePathContext } from '../../contexts/file-tree-path'
 import { debugConsole } from '@/utils/debugging'
+import { duplicateFile } from '../../util/duplicate-file'
+import {
+  showFileDuplicated,
+  showFileDuplicateError,
+} from '../file-tree-duplicate-toasts'
 
 // How long to give the ops the client is holding before downloading anyway: the
 // same as a compile waits for them. A download of what the server has is worth
@@ -37,6 +43,8 @@ function FileTreeItemMenuItems() {
     downloadFromSnapshot,
     downloadFromSnapshotNeedsNetwork,
     selectedEntity,
+    parentFolderId,
+    isDuplicate,
     canSetRootDocId,
     setRootDocId,
   } = useFileTreeActionable()
@@ -44,7 +52,7 @@ function FileTreeItemMenuItems() {
 
   const { pathInFolder } = useFileTreePathContext()
 
-  const { project } = useProjectContext()
+  const { projectId, project } = useProjectContext()
   const projectOwner = project?.owner?._id
   const { openDocs } = useEditorManagerContext()
 
@@ -82,6 +90,56 @@ function FileTreeItemMenuItems() {
     if (!path) return
     navigator.clipboard.writeText(path).catch(debugConsole.error)
   }, [pathInFolder, selectedEntity])
+
+  // Duplicate is offered for real file content: binary file refs and
+  // ordinary text documents (LaTeX / .bib, ...). Excluded: folders, and
+  // linked-file documents whose content is owned by an external provider
+  // (Zotero / Mendeley / linked project files) — copying their cached
+  // content is not meaningful.
+  const selectedDocEntity =
+    selectedEntity?.type === 'doc' ? selectedEntity.entity : null
+  const isLinkedFileDoc = !!(
+    (selectedDocEntity as { linkedFileData?: { provider?: string } })
+      ?.linkedFileData?.provider
+  )
+
+  const canDuplicate =
+    canCreate &&
+    (selectedEntity?.type === 'fileRef' ||
+      (selectedEntity?.type === 'doc' && !isLinkedFileDoc)) &&
+    !!downloadPath &&
+    !!selectedFileName
+
+  const [duplicating, setDuplicating] = useState(false)
+  const duplicate = useCallback(() => {
+    if (duplicating || !downloadPath || !selectedFileName) {
+      return
+    }
+    setDuplicating(true)
+    duplicateFile({
+      projectId,
+      downloadPath,
+      folderId: parentFolderId ?? '',
+      sourceName: selectedFileName,
+      exists: name => isDuplicate(parentFolderId ?? '', name),
+      csrfToken: (getMeta('ol-csrfToken') as string) || '',
+    })
+      .then(result => {
+        if (result.ok) {
+          showFileDuplicated(result.name)
+        } else {
+          showFileDuplicateError(result.error)
+        }
+      })
+      .finally(() => setDuplicating(false))
+  }, [
+    duplicating,
+    downloadPath,
+    selectedFileName,
+    projectId,
+    parentFolderId,
+    isDuplicate,
+  ])
 
   const createWithAnalytics = useCallback(() => {
     eventTracking.sendMB('new-file-click', { location: 'file-menu' })
@@ -143,6 +201,16 @@ function FileTreeItemMenuItems() {
             }
           >
             {t('download')}
+          </OLDropdownItem>
+        </li>
+      ) : null}
+      {canDuplicate ? (
+        <li role="none">
+          <OLDropdownItem
+            onClick={duplicate}
+            disabled={isWriteDisabledDueToNetworkStall || duplicating}
+          >
+            {t('duplicate')}
           </OLDropdownItem>
         </li>
       ) : null}
