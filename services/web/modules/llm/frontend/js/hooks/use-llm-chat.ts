@@ -194,6 +194,19 @@ export const useLLMChat = (
         fetchModels()
     }, [projectId])
 
+    // owner r21-B: mirror the AI Assistant button's hiding rule onto the rail.
+    // The toolbar button hides itself when the models list loads successfully
+    // but is empty ("no AI configured"); the AI check rail tab uses the same
+    // signal via body[data-llm-models] (see llm-ui.scss and the rail entry's
+    // hide()). Errors deliberately leave the flag untouched so the tab stays
+    // visible, matching the button's "keep visible on errors" behaviour.
+    useEffect(() => {
+        if (modelsLoaded && !modelsError) {
+            document.body.dataset.llmModels =
+                models.length === 0 ? 'empty' : 'available'
+        }
+    }, [modelsLoaded, modelsError, models.length])
+
     // overleaf-lab (issue #119): derived list metadata for the UI (no bodies).
     const refreshMeta = useCallback((): void => {
         setConversations(

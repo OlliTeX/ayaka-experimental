@@ -74,7 +74,13 @@ const llmRailEntry: RailElement = {
     icon: 'smart_toy',
     title: 'AI check',
     component: <LLMPane />,
-    hide: () => !(getMeta('ol-ExposedSettings') as any)?.llmEnabled,
+    hide: () =>
+        !(getMeta('ol-ExposedSettings') as any)?.llmEnabled ||
+        // owner r21-B: also hide when no AI is configured (empty models list),
+        // mirroring the AI Assistant toolbar button. useLLMChat flags the body;
+        // llm-ui.scss hides the tab immediately via the same attribute so the
+        // tab disappears without waiting for a rail re-render.
+        document.body.dataset.llmModels === 'empty',
 }
 
 export default llmRailEntry

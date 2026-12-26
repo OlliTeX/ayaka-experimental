@@ -612,3 +612,15 @@
   resize: none;
   font-size: 0.9em;
 }
+
+// owner r21-B: the AI check rail tab must not be visible when no AI is
+// configured — the same rule the AI Assistant toolbar button applies (it
+// hides itself once the models list loads successfully but empty). useLLMChat
+// flags the body; hiding via CSS needs no rail re-render, so the tab vanishes
+// as soon as the models list resolves. The id is react-bootstrap's stable
+// per-eventKey tab id (Nav id + "-tab-" + eventKey).
+body[data-llm-models='empty'] {
+    #ide-rail-tabs-tab-llm-chat {
+        display: none;
+    }
+}
