@@ -1,4 +1,4 @@
-exports.up = async function (knex) {
+export const up = async function (knex) {
   await knex.raw(`
     ALTER TABLE chunks ADD COLUMN start_version integer
   `)
@@ -10,7 +10,7 @@ exports.up = async function (knex) {
   `)
 }
 
-exports.down = async function (knex) {
+export const down = async function (knex) {
   await knex.raw(`
     ALTER TABLE chunks DROP COLUMN start_version
   `)

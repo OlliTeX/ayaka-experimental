@@ -1,7 +1,7 @@
-exports.up = async function (knex) {
+export const up = async function (knex) {
   await knex.raw(`DROP TABLE IF EXISTS blobs`)
 }
 
-exports.down = function (knex) {
+export const down = function (knex) {
   // Not reversible
 }

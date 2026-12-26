@@ -3,7 +3,7 @@
  * history database. If tables already exist, this migration is a noop.
  */
 
-exports.up = async function (knex) {
+export const up = async function (knex) {
   await knex.raw(`
     CREATE TABLE IF NOT EXISTS chunks (
       id SERIAL,
@@ -75,6 +75,6 @@ exports.up = async function (knex) {
   await knex.raw(`CREATE SEQUENCE IF NOT EXISTS docs_id_seq`)
 }
 
-exports.down = async function (knex) {
+export const down = async function (knex) {
   // Don't do anything on the down migration
 }

@@ -1,11 +1,11 @@
-exports.config = {
+export const config = {
   // CREATE INDEX CONCURRENTLY can't be run inside a transaction
   // If this migration fails in the middle, indexes and constraints will have
   // to be cleaned up manually.
   transaction: false,
 }
 
-exports.up = async function (knex) {
+export const up = async function (knex) {
   await knex.raw(`
     ALTER TABLE chunks
     ADD CONSTRAINT chunks_start_version_non_negative
@@ -26,7 +26,7 @@ exports.up = async function (knex) {
   `)
 }
 
-exports.down = async function (knex) {
+export const down = async function (knex) {
   await knex.raw(`
     ALTER TABLE chunks
     DROP CONSTRAINT IF EXISTS index_chunks_on_doc_id_and_start_version

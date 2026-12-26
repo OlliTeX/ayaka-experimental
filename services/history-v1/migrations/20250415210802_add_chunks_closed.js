@@ -8,7 +8,7 @@
  * @param { Knex } knex
  * @returns { Promise<void> }
  */
-exports.up = async function (knex) {
+export const up = async function (knex) {
   await knex.raw(`
     ALTER TABLE chunks
     ADD COLUMN closed BOOLEAN NOT NULL DEFAULT FALSE
@@ -19,7 +19,7 @@ exports.up = async function (knex) {
  * @param { Knex } knex
  * @returns { Promise<void> }
  */
-exports.down = async function (knex) {
+export const down = async function (knex) {
   await knex.raw(`
     ALTER TABLE chunks
     DROP COLUMN closed
