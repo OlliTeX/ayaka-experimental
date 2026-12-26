@@ -89,7 +89,7 @@ describe('ResourceStateManager', () => {
       beforeEach(ctx => {
         ctx.SafeReader.readFile = sinon
           .stub()
-          .callsArgWith(3, null, ctx.resourceFileContents)
+          .callsArgWith(4, null, ctx.resourceFileContents)
         ctx.ResourceStateManager.checkProjectStateMatches(
           ctx.state,
           ctx.basePath,
@@ -99,7 +99,13 @@ describe('ResourceStateManager', () => {
 
       it('should read the resource file', ctx => {
         ctx.SafeReader.readFile
-          .calledWith(ctx.resourceFileName)
+          .calledWith(
+            ctx.basePath,
+            '.project-sync-state',
+            sinon.match.number,
+            'utf8',
+            sinon.match.func
+          )
           .should.equal(true)
       })
 
@@ -110,7 +116,7 @@ describe('ResourceStateManager', () => {
 
     describe('when the state file is not present', () => {
       beforeEach(ctx => {
-        ctx.SafeReader.readFile = sinon.stub().callsArg(3)
+        ctx.SafeReader.readFile = sinon.stub().callsArg(4)
         ctx.ResourceStateManager.checkProjectStateMatches(
           ctx.state,
           ctx.basePath,
@@ -120,7 +126,13 @@ describe('ResourceStateManager', () => {
 
       it('should read the resource file', ctx => {
         ctx.SafeReader.readFile
-          .calledWith(ctx.resourceFileName)
+          .calledWith(
+            ctx.basePath,
+            '.project-sync-state',
+            sinon.match.number,
+            'utf8',
+            sinon.match.func
+          )
           .should.equal(true)
       })
 
@@ -138,7 +150,7 @@ describe('ResourceStateManager', () => {
       beforeEach(ctx => {
         ctx.SafeReader.readFile = sinon
           .stub()
-          .callsArgWith(3, null, ctx.resourceFileContents)
+          .callsArgWith(4, null, ctx.resourceFileContents)
         ctx.ResourceStateManager.checkProjectStateMatches(
           'not-the-original-state',
           ctx.basePath,

@@ -49,7 +49,8 @@ export default {
     const stateFile = Path.join(basePath, this.SYNC_STATE_FILE)
     const size = this.SYNC_STATE_MAX_SIZE
     SafeReader.readFile(
-      stateFile,
+      basePath,
+      this.SYNC_STATE_FILE,
       size,
       'utf8',
       function (err, result, bytesRead) {
