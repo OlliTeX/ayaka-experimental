@@ -404,14 +404,18 @@ async function _createFile(project, projectPath, fsPath) {
     throw new OError('missing history id')
   }
   const fileName = Path.basename(projectPath)
-  const { fileRef } =
+  // createdBlob is true once FileStoreHandler._uploadToHistory has PUT the
+  // blob into history-v1; project-history's strict add-file predicate
+  // (UpdateTranslator._isAddFileUpdate) requires it, so it must ride along
+  // on the entity all the way to DocumentUpdaterHandler._getUpdates.
+  const { createdBlob, fileRef } =
     await FileStoreHandler.promises.uploadFileFromDiskWithHistoryId(
       projectId,
       historyId,
       { name: fileName },
       fsPath
     )
-  return { file: fileRef, path: projectPath }
+  return { createdBlob, file: fileRef, path: projectPath }
 }
 
 async function _notifyStructureChanged(project, userId, changes) {

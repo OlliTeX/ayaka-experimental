@@ -123,6 +123,10 @@ const ProjectHistoryRedisManager = {
       hash: projectUpdate.hash,
       metadata: projectUpdate.metadata,
       projectHistoryId,
+      // project-history's strict add-file predicate requires a truthy
+      // createdBlob (or a url); default false for add-doc updates, which
+      // never consult the flag. Pass web's value through for add-file.
+      createdBlob: projectUpdate.createdBlob ?? false,
     }
     if (ranges) {
       projectUpdate.ranges = ranges

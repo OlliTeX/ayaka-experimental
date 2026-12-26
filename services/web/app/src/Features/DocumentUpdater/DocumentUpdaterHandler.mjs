@@ -540,6 +540,10 @@ async function resyncProjectHistory(
     file: file.file._id,
     path: file.path,
     _hash: file.file.hash,
+    // project-history's strict add-file predicate requires a truthy
+    // createdBlob (or a url); the blob for these files was PUT into
+    // history-v1 by FileStoreHandler._uploadToHistory at upload time.
+    createdBlob: true,
     metadata: buildFileMetadataForHistory(file.file),
   }))
 
@@ -732,6 +736,14 @@ function _getUpdates(
           pathname: newEntity.path,
           hash: newEntity.file.hash,
           metadata: buildFileMetadataForHistory(newEntity.file),
+          // project-history's strict add-file predicate
+          // (UpdateTranslator._isAddFileUpdate) only accepts an add-file
+          // update with a truthy createdBlob or a url; the blob itself was
+          // PUT into history-v1 by FileStoreHandler._uploadToHistory, and
+          // project-history verifies it via _checkBlobExists before using
+          // update.hash. Without this flag every file addition died with
+          // UpdateWithUnknownFormatError (500 on flush/resync/delete).
+          createdBlob: true,
         })
       }
     } else if (newEntity.path !== oldEntity.path) {
