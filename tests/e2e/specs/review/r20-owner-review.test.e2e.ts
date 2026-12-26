@@ -127,7 +127,6 @@ test('mobile: dropdowns are exclusive, toggle reflects state, light dropdown rea
       ),
       anyMenuShow: document.querySelectorAll('.dropdown-menu.show').length,
     }))
-    // eslint-disable-next-line no-console
     console.log('RADIO-DUMP ' + JSON.stringify(dump))
   }
   expect(clicked, 'a light theme radio exists').toBeTruthy()
@@ -147,7 +146,6 @@ test('mobile: dropdowns are exclusive, toggle reflects state, light dropdown rea
   if (await disabledItem.isVisible().catch(() => false)) {
     const dColor = await disabledItem.evaluate(el => getComputedStyle(el).color)
     const dCr = ratio(dColor, menuBg)
-    // eslint-disable-next-line no-console
     console.log(`DISABLED-ITEM contrast ${dColor} on ${menuBg} = ${dCr.toFixed(2)}`)
   }
 
@@ -204,7 +202,6 @@ test('editor: Integrations lives in the menu bar, not the rail', async ({ page }
   })()
   await page.goto('/project/' + pid, { waitUntil: 'commit' })
   await expect(page.locator('.cm-editor').first(), 'editor mounts').toBeVisible({ timeout: 45_000 })
-  const bar = page.locator('.toolbar-menu-bar, [class*="menu-bar"]').first()
   const menuBtns = page.locator('button:has-text("Integrations"), [id*="integrations"]')
   expect(await menuBtns.count(), 'integrations menu present in toolbar').toBeGreaterThan(0)
   const rail = page.locator('.ide-rail')
