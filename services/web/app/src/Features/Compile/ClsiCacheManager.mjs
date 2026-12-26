@@ -14,10 +14,73 @@ import ClsiManager from './ClsiManager.mjs'
 import Crypto from 'node:crypto'
 import ClsiCookieManagerFactory from './ClsiCookieManager.mjs'
 import { ObjectId } from '../../infrastructure/mongodb.mjs'
+import historyClient from '../History/HistoryV1Client.mjs'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
+
+/**
+ * @import { RawSnapshot } from '@overleaf/editor-core/lib/types'
+ */
 
 const ClsiCookieManager = ClsiCookieManagerFactory(
   Settings.apis.clsi?.backendGroupName
 )
+
+/**
+ * Get what a cached build is checked against: the project's compile settings,
+ * and either its last update time or, if its file tree is in history, its
+ * history version. Edits to such projects bypass mongo and the document
+ * updater, so their last update time is not reliable.
+ *
+ * @param {string} projectId
+ * @param {AbortSignal} [signal]
+ * @return {Promise<{lastUpdated: Date|undefined, historyVersion: number|undefined,
+ *   imageName: string|undefined, compiler: string}>}
+ */
+async function getProjectCompileState(projectId, signal) {
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    lastUpdated: 1,
+    imageName: 1,
+    compiler: 1,
+    'overleaf.history.id': 1,
+    'overleaf.history.otMigrationStage': 1,
+  })
+  if (!project) {
+    throw new NotFoundError('project not found', { projectId })
+  }
+  const {
+    lastUpdated: lastUpdatedInMongo,
+    imageName: fullImageName,
+    compiler,
+  } = project
+  // fullImageName is unset for projects outside SaaS (no
+  // Settings.currentImageName to default from on creation)
+  const imageName = fullImageName ? Path.basename(fullImageName) : undefined
+
+  if (fileTreeIsInHistory(project)) {
+    const { version } = await historyClient.getHeadVersion(
+      project.overleaf.history.id.toString(),
+      { signal }
+    )
+    return {
+      lastUpdated: undefined,
+      historyVersion: version,
+      imageName,
+      compiler,
+    }
+  }
+
+  const lastUpdatedInRedis =
+    await DocumentUpdaterHandler.promises.getProjectLastUpdatedAt(projectId)
+  return {
+    lastUpdated:
+      lastUpdatedInRedis > lastUpdatedInMongo
+        ? lastUpdatedInRedis
+        : lastUpdatedInMongo,
+    historyVersion: undefined,
+    imageName,
+    compiler,
+  }
+}
 
 /**
  * Get the most recent build and metadata
@@ -28,37 +91,38 @@ const ClsiCookieManager = ClsiCookieManagerFactory(
  * @param userId
  * @param filename
  * @param signal
- * @return {Promise<{internal: {location: string, imageName: string, compiler: string}, external: {zone: string, shard: string, isUpToDate: boolean, lastUpdated: Date, size: number, allFiles: string[]}}>}
+ * @return {Promise<{internal: {location: string, imageName: string|undefined, compiler: string, historyVersion: number|undefined}, external: {zone: string, shard: string, isUpToDate: boolean, lastUpdated: Date|undefined, size: number, allFiles: string[]}}>}
  */
 async function getLatestBuildFromCache(projectId, userId, filename, signal) {
   const [
-    { location, lastModified: lastCompiled, zone, shard, size, allFiles },
-    lastUpdatedInRedis,
-    { lastUpdated: lastUpdatedInMongo, imageName: fullImageName, compiler },
+    {
+      location,
+      lastModified: lastCompiled,
+      historyVersion: compiledAtVersion,
+      zone,
+      shard,
+      size,
+      allFiles,
+    },
+    { lastUpdated, historyVersion, imageName, compiler },
   ] = await Promise.all([
     ClsiCacheHandler.getLatestOutputFile(projectId, userId, filename, signal),
-    DocumentUpdaterHandler.promises.getProjectLastUpdatedAt(projectId),
-    ProjectGetter.promises.getProject(projectId, {
-      lastUpdated: 1,
-      imageName: 1,
-      compiler: 1,
-    }),
+    getProjectCompileState(projectId, signal),
   ])
 
-  const lastUpdated =
-    lastUpdatedInRedis > lastUpdatedInMongo
-      ? lastUpdatedInRedis
-      : lastUpdatedInMongo
-  const isUpToDate = lastCompiled >= lastUpdated
-  // fullImageName is unset for projects outside SaaS (no
-  // Settings.currentImageName to default from on creation)
-  const imageName = fullImageName ? Path.basename(fullImageName) : undefined
+  // A build without a recorded version is never up to date for a project
+  // with its file tree in history.
+  const isUpToDate =
+    historyVersion === undefined
+      ? lastCompiled >= lastUpdated
+      : compiledAtVersion === historyVersion
 
   return {
     internal: {
       location,
       imageName,
       compiler,
+      historyVersion,
     },
     external: {
       isUpToDate,
@@ -199,24 +263,27 @@ async function tryGetLatestCompileResult(projectId, userId, signal) {
  * @param sourceProjectId
  * @param templateVersionId
  * @param imageName
+ * @param historyVersion - this project's history version, if its file tree is
+ *   in history, to record on the copied build
  * @return {Promise<boolean|undefined>}
  */
 async function prepareClsiCache(
   projectId,
   userId,
-  { sourceProjectId, templateVersionId, imageName }
+  { sourceProjectId, templateVersionId, imageName, historyVersion }
 ) {
   if (!Features.hasFeature('saas')) return undefined
   const features = await UserGetter.promises.getUserFeatures(userId)
   if (features.compileGroup !== 'priority') return undefined
 
   const signal = AbortSignal.timeout(ClsiCacheHandler.TIMEOUT)
-  let lastUpdated
+  let lastUpdated, sourceHistoryVersion
   let shard = _.shuffle(Settings.apis.clsiCache.instances)[0].shard
   if (sourceProjectId) {
     try {
       ;({
         external: { lastUpdated, shard },
+        internal: { historyVersion: sourceHistoryVersion },
       } = await getLatestBuildFromCache(
         sourceProjectId,
         userId,
@@ -235,6 +302,8 @@ async function prepareClsiCache(
       imageName,
       shard,
       lastUpdated,
+      sourceHistoryVersion,
+      historyVersion,
       signal,
     })
   } catch (err) {
@@ -244,17 +313,18 @@ async function prepareClsiCache(
   return true
 }
 
-async function createTemplateClsiCache({
-  templateVersionId,
+/**
+ * Build the createTemplateClsiCache inputs for a project with its file tree
+ * in mongo.
+ *
+ * @param {any} project
+ * @param {{fileEntries: any[], docEntries: any[]}} entries
+ * @return {{rawSnapshot: RawSnapshot, rootResourcePath: string}}
+ */
+function templateCompileInputsFromEntities(
   project,
-  fileEntries,
-  docEntries,
-}) {
-  const compileGroup = Settings.defaultFeatures.compileGroup
-  const compileBackendClass = Settings.apis.clsi.submissionCompileBackendClass
-  const submissionId = new ObjectId().toString()
-  const editorId = Crypto.randomUUID()
-  const historyId = project.overleaf.history.id
+  { fileEntries, docEntries }
+) {
   const rawSnapshot = {
     files: Object.fromEntries(
       docEntries
@@ -267,8 +337,6 @@ async function createTemplateClsiCache({
         )
     ),
   }
-  const globalBlobs = new Set()
-  ClsiManager.collectGlobalBlobsFromRawSnapshot(rawSnapshot, globalBlobs)
   let rootResourcePath
   for (const doc of docEntries) {
     if (project.rootDoc_id.equals(doc.doc._id)) {
@@ -276,6 +344,29 @@ async function createTemplateClsiCache({
       break
     }
   }
+  return { rawSnapshot, rootResourcePath }
+}
+
+/**
+ * @param {object} opts
+ * @param {string} opts.templateVersionId
+ * @param {any} opts.project
+ * @param {RawSnapshot} opts.rawSnapshot
+ * @param {string} opts.rootResourcePath
+ */
+async function createTemplateClsiCache({
+  templateVersionId,
+  project,
+  rawSnapshot,
+  rootResourcePath,
+}) {
+  const compileGroup = Settings.defaultFeatures.compileGroup
+  const compileBackendClass = Settings.apis.clsi.submissionCompileBackendClass
+  const submissionId = new ObjectId().toString()
+  const editorId = Crypto.randomUUID()
+  const historyId = project.overleaf.history.id
+  const globalBlobs = new Set()
+  ClsiManager.collectGlobalBlobsFromRawSnapshot(rawSnapshot, globalBlobs)
   const options = {
     editorId,
     compileGroup,
@@ -304,7 +395,7 @@ async function createTemplateClsiCache({
   )
   let clsiServerId = await ClsiCookieManager.promises.getServerId(
     submissionId,
-    undefined,
+    null,
     compileGroup,
     compileBackendClass
   )
@@ -349,5 +440,6 @@ export default {
   getLatestBuildFromCache,
   getLatestCompileResult,
   prepareClsiCache,
+  templateCompileInputsFromEntities,
   createTemplateClsiCache,
 }

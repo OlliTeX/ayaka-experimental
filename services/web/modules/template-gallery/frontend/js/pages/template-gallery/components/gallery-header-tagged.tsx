@@ -2,7 +2,7 @@ import getMeta from '@/utils/meta'
 import MaterialIcon from '@/shared/components/material-icon'
 import OLCol from '@/shared/components/ol/ol-col'
 import OLRow from '@/shared/components/ol/ol-row'
-import GallerySearchSortHeader from './gallery-search-sort-header'
+import { GallerySearchRow, GallerySortRow } from './gallery-search-sort-header'
 
 export default function GalleryHeaderTagged({ category }) {
   const title = getMeta('og:title')
@@ -30,9 +30,8 @@ export default function GalleryHeaderTagged({ category }) {
           </OLRow>
         </>
       )}
-      <GallerySearchSortHeader
-        gotoAllLink={gotoAllLink}
-      />
+      <GallerySearchRow />
+      <GallerySortRow gotoAllLink={gotoAllLink} />
     </div>
   )
 }

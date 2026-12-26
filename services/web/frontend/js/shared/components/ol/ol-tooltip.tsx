@@ -13,7 +13,7 @@ import {
 } from 'react-bootstrap'
 import { callFnsInSequence } from '@/utils/functions'
 
-const DEFAULT_DELAY_SHOW = 300
+export const DEFAULT_DELAY_SHOW = 300
 // Slightly lower value avoids flickering when an adjacent tooltip is shown before the previous one hides
 const DEFAULT_DELAY_HIDE = 290
 

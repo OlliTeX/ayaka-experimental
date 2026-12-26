@@ -5,6 +5,16 @@ export function downloadFileContent(content: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
+export function downloadFileBytes(
+  bytes: Uint8Array | ArrayBuffer,
+  filename: string
+) {
+  const blob = new Blob([bytes], { type: 'application/octet-stream' })
+  const url = URL.createObjectURL(blob)
+  clickDownloadLink(url, filename)
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
 export function downloadFileFromUrl(url: string, filename: string) {
   clickDownloadLink(url, filename)
 }

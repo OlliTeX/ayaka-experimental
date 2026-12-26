@@ -22,7 +22,7 @@ import {
   zz,
 } from '@overleaf/validation-tools'
 import { Blob } from '@overleaf/editor-core'
-import editorCoreSchemas from '@overleaf/editor-core/lib/schemas.js'
+import * as editorCoreSchemas from '@overleaf/editor-core/lib/schemas.js'
 import { loadGlobalBlobs } from './storage/lib/blob_store/index.js'
 import { EventEmitter } from 'node:events'
 import {
