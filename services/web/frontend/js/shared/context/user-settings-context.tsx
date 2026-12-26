@@ -6,6 +6,7 @@ import {
   SetStateAction,
   FC,
   useState,
+  useEffect,
 } from 'react'
 import { UserSettings } from '../../../../types/user-settings'
 import getMeta from '@/utils/meta'
@@ -65,12 +66,31 @@ export const UserSettingsContext = createContext<
   UserSettingsContextValue | undefined
 >(undefined)
 
+// Every UserSettingsProvider seeds its state from the ol-userSettings meta tag
+// exactly once (at mount). Pages that mount more than one provider — e.g. the
+// project-list page mounts the drawer's own provider inside DsNavDrawer on top
+// of the page-level one — can therefore diverge: changing the overall theme via
+// one instance leaves the others showing a stale selection. useSetOverallTheme
+// broadcasts this event so every mounted instance converges on the new value.
+export const OVERALL_THEME_SYNC_EVENT = 'ol-user-settings-overall-theme'
+
 export const UserSettingsProvider: FC<React.PropsWithChildren> = ({
   children,
 }) => {
   const [userSettings, setUserSettings] = useState<UserSettings>(
     () => getMeta('ol-userSettings') || defaultSettings
   )
+
+  useEffect(() => {
+    const listener = (event: Event) => {
+      const { overallTheme } = (
+        event as CustomEvent<{ overallTheme: UserSettings['overallTheme'] }>
+      ).detail
+      setUserSettings(prev => ({ ...prev, overallTheme }))
+    }
+    window.addEventListener(OVERALL_THEME_SYNC_EVENT, listener)
+    return () => window.removeEventListener(OVERALL_THEME_SYNC_EVENT, listener)
+  }, [])
 
   const value = useMemo<UserSettingsContextValue>(
     () => ({
