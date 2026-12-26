@@ -25,6 +25,15 @@ export default function RailHelpDropdown() {
       <OLDropdownItem onClick={openKeyboardShortcutsModal}>
         {t('keyboard_shortcuts')}
       </OLDropdownItem>
+      <OLDropdownItem href="/user/keybind" role="menuitem" target="_blank" rel="noreferrer">
+        {t('keybindings')}
+      </OLDropdownItem>
+      <OLDropdownItem href="/user/highlight" role="menuitem" target="_blank" rel="noreferrer">
+        {t('highlight')}
+      </OLDropdownItem>
+      <OLDropdownItem href="/user/symbol-palette" role="menuitem" target="_blank" rel="noreferrer">
+        {t('symbol_palette')}
+      </OLDropdownItem>
       {showDocumentation && (
         <OLDropdownItem
           href="/learn"
