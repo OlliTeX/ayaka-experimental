@@ -272,7 +272,15 @@ const DockerRunner = {
       Image: image,
       WorkingDir: cwd ? Path.posix.join('/compile', cwd) : '/compile',
       NetworkDisabled: true,
-      User: Settings.clsi.docker.user,
+      // Fork deviation: do not force a container user by default. The
+      // compiles/output dirs are created by CLSI under its own uid (33 in
+      // the monolith image, 1000 in develop), while the sandbox image's
+      // 'tex' user is uid 1000 — forcing User: 'tex' makes every sandboxed
+      // compile fail with "Cannot write file 'output.aux'" wherever the two
+      // uids differ. The image default user can write the bind mount in
+      // every deployment; the docker container itself is the isolation
+      // boundary. Set TEXLIVE_IMAGE_USER to force a non-root sandbox user.
+      User: Settings.clsi.docker.user || undefined,
       Env: Object.entries(env).map(([key, value]) => `${key}=${value}`),
       HostConfig: {
         // Memory only takes effect inside HostConfig

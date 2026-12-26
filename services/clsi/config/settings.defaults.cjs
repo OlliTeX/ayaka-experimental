@@ -223,7 +223,11 @@ if (SANDBOXED_COMPILES_ENABLED) {
         CLSI: 1,
       },
       socketPath: '/var/run/docker.sock',
-      user: process.env.TEXLIVE_IMAGE_USER || 'tex',
+      // Empty default = image default user (root), which can write the
+      // CLSI-owned compiles bind mount in every deployment. Force a named
+      // sandbox user only via TEXLIVE_IMAGE_USER when its uid is arranged
+      // to match the CLSI-owned dirs (see DockerRunner.mjs comment).
+      user: process.env.TEXLIVE_IMAGE_USER || '',
       memoryLimitBytes:
         parseInt(process.env.COMPILE_MEMORY_LIMIT_BYTES, 10) ||
         10 * 1024 * 1024 * 1024, // 10 GiB
