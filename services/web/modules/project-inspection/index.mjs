@@ -8,7 +8,11 @@ function parsePositiveInteger(value, fallback) {
 
 let ProjectInspectionModule = {}
 
-if (process.env.PROJECT_INSPECTION_ENABLED?.toLowerCase() === 'true') {
+// Project inspection is ON by default (matches the pre-gating behaviour of
+// the feature: the rail window was always present). Set
+// PROJECT_INSPECTION_ENABLED=false to disable it instance-wide (routes and
+// the editor rail tab disappear together).
+if (process.env.PROJECT_INSPECTION_ENABLED?.toLowerCase() !== 'false') {
   logger.debug({}, 'Enabling project inspection module')
 
   Settings.projectInspection = {
