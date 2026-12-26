@@ -61,6 +61,26 @@ texpreview cycle stack 2026-12-23 (peer agent report) and on the develop stack.
   reintroduce curated per-package COPY lists or upstream's
   `rm -rf modules/server-ce-scripts` line.
 
+## Data-dir bind mounts (www-data EACCES on the monolith)
+
+The single-container monolith's internal services run as `www-data` and
+`mkdir` their data dirs at boot (web data/uploads, clsi + clsi-typst
+compiles/output/cache). If those paths are not www-data-writable in the
+deployment layout, boot or first compile fails EACCES. Mount host dirs over
+them — texpreview 2026-12-26 (peer report) needed exactly these two families
+on the cycle stack:
+
+| host dir | container path(s) | contents |
+|---|---|---|
+| `./webdata` | `/overleaf/services/web/data` | web data / user uploads |
+| `./clsidata` | clsi data paths (compiles/output/cache) | TeX compile state |
+| `./clitypstdata` | clsi-typst data paths | Typst compile state |
+
+The develop stack mounts equivalents (`develop/docker-compose.yml`):
+`web-data` named volume → `/overleaf/services/web/data`,
+`${PWD}/compiles` + `${PWD}/output` → clsi and clsi-typst compile/output
+dirs, `filestore-uploads` named volume → `/overleaf/services/filestore/uploads`.
+
 ## Feedback delivery
 
 - The feedback form (settings rail entry + section) delivers **email only** to

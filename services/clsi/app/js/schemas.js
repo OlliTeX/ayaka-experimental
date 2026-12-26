@@ -25,6 +25,7 @@
 // be modeled, and nothing sends or reads this one.
 import { z, zz } from '@overleaf/validation-tools'
 import * as editorCoreSchemas from '@overleaf/editor-core/lib/schemas.js'
+import Modules from './Modules.js'
 
 // Kept in sync explicitly with RequestParser's VALID_COMPILERS: importing it
 // from there isn't viable, as many unit tests mock the RequestParser module
@@ -58,7 +59,7 @@ const VALID_CLSI_PERF_VARIANTS = [
 // options.historyId?.toString() either way, so it is never a JSON number.
 const historyIdSchema = zz.projectHistoryId()
 
-const compileOptionsSchema = z.strictObject({
+const coreCompileOptionsSchema = z.strictObject({
   metricsPath: z.string().optional(),
   metricsMethod: z.string().optional(),
   compiler: z.enum(VALID_COMPILERS).optional(),
@@ -66,7 +67,6 @@ const compileOptionsSchema = z.strictObject({
   populateClsiCache: z.boolean().optional(),
   enablePdfCaching: z.boolean().optional(),
   pdfCachingMinChunkSize: z.number().optional(),
-  enableCheckpoint: z.boolean().optional(),
   timeout: z.number().optional(),
   // Unlike compiler/buildId/editorId/historyId, imageName has no fixed
   // vocabulary: it is checked against settings.clsi.docker.allowedImages,
@@ -78,6 +78,12 @@ const compileOptionsSchema = z.strictObject({
   draft: z.boolean().optional(),
   png2pdf: z.boolean().optional(),
   stopOnFirstError: z.boolean().optional(),
+  async: z.boolean().optional(),
+  // opaque to clsi
+  asyncContext: z.record(z.string(), z.json()).optional(),
+  // for tests: the build waits this long before it queues to run, see
+  // CompileManager.startCompile
+  waitOverrideMs: z.number().int().min(0).max(60_000).optional(),
   check: z.string().optional(),
   // wire reality: web (ClsiManager.mjs) always sends an array of flag
   // strings; RequestParser's own check merely requires typeof === 'object'.
@@ -89,7 +95,20 @@ const compileOptionsSchema = z.strictObject({
   editorId: z.uuid().optional(),
   buildId: zz.buildId().optional(),
   clsiPerfVariant: z.enum(VALID_CLSI_PERF_VARIANTS).optional(),
+  editorFile: zz.filepath().optional(),
+  editorOffset: z.number().int().nonnegative().optional(),
 })
+
+// Options declared by the loaded CLSI modules (see Modules.js) are part of
+// the schema only while the module is loaded: without it they are rejected.
+// `?? {}` because unit tests mock Modules down to an empty object.
+const moduleOptionsShape = Modules.optionsSchemaShape ?? {}
+for (const key of Object.keys(moduleOptionsShape)) {
+  if (key in coreCompileOptionsSchema.shape) {
+    throw new Error(`module option ${key} clashes with a core compile option`)
+  }
+}
+const compileOptionsSchema = coreCompileOptionsSchema.extend(moduleOptionsShape)
 
 const resourceSchema = z.strictObject({
   path: zz.filepath(),

@@ -25,6 +25,48 @@ describe('schemas', function () {
     })
   })
 
+  describe('compileRequestBodySchema async compile-from-history', function () {
+    // web (ClsiManager.mjs) sends these whenever a compile joins an
+    // in-progress build (body.async && compileFromHistory); the strict
+    // schema must declare them or every such compile 500s with
+    // unrecognized_keys (texpreview 2026-12-26).
+    it('accepts async/asyncContext/waitOverrideMs', function () {
+      const result = compileRequestBodySchema.safeParse({
+        compile: {
+          options: {
+            async: true,
+            asyncContext: { foo: 'bar', limits: { timeout: 1000 } },
+            waitOverrideMs: 5000,
+          },
+        },
+      })
+      expect(result.success).to.equal(true)
+    })
+
+    it('rejects a non-boolean async', function () {
+      const result = compileRequestBodySchema.safeParse({
+        compile: { options: { async: 'yes' } },
+      })
+      expect(result.success).to.equal(false)
+    })
+
+    it('rejects an out-of-range waitOverrideMs', function () {
+      const result = compileRequestBodySchema.safeParse({
+        compile: { options: { waitOverrideMs: 60001 } },
+      })
+      expect(result.success).to.equal(false)
+    })
+
+    it('accepts the editor-position hint pair', function () {
+      const result = compileRequestBodySchema.safeParse({
+        compile: {
+          options: { editorFile: 'main.tex', editorOffset: 42 },
+        },
+      })
+      expect(result.success).to.equal(true)
+    })
+  })
+
   describe('compileRequestBodySchema globalBlobs', function () {
     it('accepts an array of valid blob hashes', function () {
       const result = compileRequestBodySchema.safeParse({

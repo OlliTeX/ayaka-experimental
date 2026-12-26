@@ -78,6 +78,12 @@ const compileOptionsSchema = z.strictObject({
   draft: z.boolean().optional(),
   png2pdf: z.boolean().optional(),
   stopOnFirstError: z.boolean().optional(),
+  async: z.boolean().optional(),
+  // opaque to clsi
+  asyncContext: z.record(z.string(), z.json()).optional(),
+  // for tests: the build waits this long before it queues to run, see
+  // CompileManager.startCompile
+  waitOverrideMs: z.number().int().min(0).max(60_000).optional(),
   check: z.string().optional(),
   // wire reality: web (ClsiManager.mjs) always sends an array of flag
   // strings; RequestParser's own check merely requires typeof === 'object'.
@@ -89,6 +95,8 @@ const compileOptionsSchema = z.strictObject({
   editorId: z.uuid().optional(),
   buildId: zz.buildId().optional(),
   clsiPerfVariant: z.enum(VALID_CLSI_PERF_VARIANTS).optional(),
+  editorFile: zz.filepath().optional(),
+  editorOffset: z.number().int().nonnegative().optional(),
 })
 
 const resourceSchema = z.strictObject({

@@ -16,7 +16,7 @@ export BRANCH_NAME_TAG_SAFE ?= $(subst /,--,$(BRANCH_NAME))
 #   make all IMAGE_TAG=6.3.5
 #   IMAGE_TAG=2026.12.1 make all
 # ---------------------------------------------------------------------------
-export IMAGE_TAG ?= 6.3.4
+export IMAGE_TAG ?= 6.4.2
 export IMAGE_TAG_REV ?= $(IMAGE_TAG)-$(MONOREPO_REVISION)
 export OVERLEAF_BASE_BRANCH ?= ollitex/ayaka-experimental-base:$(IMAGE_TAG)
 export OVERLEAF_BASE_LATEST ?= ollitex/ayaka-experimental-base:latest
