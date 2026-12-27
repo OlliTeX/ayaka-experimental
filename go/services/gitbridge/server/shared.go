@@ -19,6 +19,7 @@ package server
 
 import (
 	"net/http"
+	"strings"
 
 	"ollitex/go/services/gitbridge/bridge"
 	"ollitex/go/services/gitbridge/config"
@@ -109,10 +110,16 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 	// Bare "/api": the Java oauth2 filter gates it like every other context
 	// path (anon 401, credentialed falls through to the 404 grid) — no 301.
 	// Falling through here lets handleGitCtx → handleOauth2 apply that gate.
-	// /api context: the Java filter protects the WHOLE context (anon 401),
-	// not just the handlers we port; gate before routing so unknown /api/*
-	// paths match the live grid's 401-anon shape.
+	// /api context. File downloads and postbacks are capability-protected by
+	// the postback key, just as in Java's initApiHandler (which has no
+	// Oauth2Filter). Do not fall through to the git OAuth filter for these
+	// routes: Overleaf deliberately sends no Authorization header.
 	if len(r.URL.Path) > 4 && r.URL.Path[:5] == "/api/" {
+		if isPostbackCapabilityRequest(r) {
+			s.handleApiCtx(w, r)
+			return
+		}
+		// Other /api paths retain the public-listener credential gate.
 		if _, _, res := parseBasicAuth(r); res == credNone {
 			sendNoAuth(w)
 			return
@@ -135,6 +142,27 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 	// gitCtx catch-all (Java ServletContextHandler /*, with its
 	// ProductionErrorHandler — a panic here becomes the 500 28B grid cell).
 	s.handleGitCtx(w, r)
+}
+
+// isPostbackCapabilityRequest identifies the two internal API routes whose
+// authorization is the postback key, rather than a Git OAuth credential.
+// FileHandler only accepts GET paths matching ^/(\w+)/.+$ with a key query;
+// PostbackHandler accepts POST paths ending in "postback". Keep the route
+// shape here even when the key is invalid so the Java handlers can produce
+// their normal 404/409 responses instead of a Basic-auth challenge. A missing
+// file key remains behind the existing public-listener gate.
+func isPostbackCapabilityRequest(r *http.Request) bool {
+	if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "postback") {
+		return true
+	}
+	if r.Method != http.MethodGet {
+		return false
+	}
+	if r.URL.Query().Get("key") == "" {
+		return false
+	}
+	inContext := strings.TrimPrefix(r.URL.Path, "/api")
+	return fileHandlerDocKeyRe.MatchString(inContext)
 }
 
 // handleApiCtx dispatches within the /api context.
