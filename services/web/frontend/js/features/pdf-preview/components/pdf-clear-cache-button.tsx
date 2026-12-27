@@ -15,7 +15,7 @@ function PdfClearCacheButton() {
       className="logs-pane-actions-clear-cache"
       onClick={() => clearCache()}
       isLoading={clearingCache}
-      disabled={clearingCache || compiling}
+      disabled={compiling}
       leadingIcon="delete"
       loadingLabel={t('clear_cached_files')}
     >

@@ -81,18 +81,18 @@ function timeSinceLastSuccessfulCompile() {
 function getBuild(request) {
   if (!request.async) return null
   const {
-    _async,
-    _buildId,
-    _editorId,
-    _metricsOpts,
-    _asyncContext,
-    _compileFromClsiCache,
-    _syncType,
-    _syncState,
+    async: _async,
+    buildId: _buildId,
+    editorId: _editorId,
+    metricsOpts: _metricsOpts,
+    asyncContext: _asyncContext,
+    compileFromClsiCache: _compileFromClsiCache,
+    syncType: _syncType,
+    syncState: _syncState,
     baseHistoryVersion,
-    _rawSnapshot,
+    rawSnapshot: _rawSnapshot,
     rawChangeOperations,
-    _globalBlobs,
+    globalBlobs: _globalBlobs,
     ...options
   } = request
   return JSON.parse(

@@ -1,14 +1,17 @@
 meta(name="ol-project_id" content=project_id)
 meta(name="ol-projectName" content=projectName)
 meta(name="ol-canUseClsiCache" data-type="boolean" content=canUseClsiCache)
-meta(name="ol-canUsePng2Pdf" data-type="boolean" content=canUsePng2Pdf)
+meta(name="ol-canUseOptimizedCompiles" data-type="boolean" content=canUseOptimizedCompiles)
 meta(name="ol-user" data-type="json" content=user)
 meta(name="ol-learnedWords" data-type="json" content=learnedWords)
 meta(name="ol-anonymous" data-type="boolean" content=anonymous)
 meta(name="ol-brandVariation" data-type="json" content=brandVariation)
 meta(name="ol-isTokenMember" data-type="boolean" content=isTokenMember)
 meta(name="ol-isRestrictedTokenMember" data-type="boolean" content=isRestrictedTokenMember)
-meta(name="ol-ownerHasSharingUpdates" data-type="boolean" content=ownerHasSharingUpdates)
+meta(name="ol-checkpointingImageNames" data-type="json" content=checkpointingImageNames)
+meta(name="ol-isLinkSharingDowngraded" data-type="boolean" content=isLinkSharingDowngraded)
+if sharingPolicy
+  meta(name="ol-sharingPolicy" data-type="json" content=sharingPolicy)
 meta(name="ol-maxDocLength" data-type="number" content=maxDocLength)
 meta(name="ol-maxReconnectGracefullyIntervalMs" data-type="number" content=maxReconnectGracefullyIntervalMs)
 meta(name="ol-wikiEnabled" data-type="boolean" content=settings.proxyLearn)
@@ -42,20 +45,14 @@ meta(name="ol-hasTrackChangesFeature" data-type="boolean" content=hasTrackChange
 meta(name="ol-otMigrationStage" data-type="number" content=otMigrationStage)
 meta(name="ol-inactiveTutorials" data-type="json" content=user.inactiveTutorials)
 meta(name="ol-projectTags" data-type="json" content=projectTags)
+meta(name="ol-workspaces" data-type="json" content=workspaces)
 meta(name="ol-ro-mirror-on-client-no-local-storage" data-type="boolean" content=roMirrorOnClientNoLocalStorage)
 meta(name="ol-isSaas" data-type="boolean" content=isSaas)
-meta(name="ol-shouldLoadHotjar" data-type="boolean" content=shouldLoadHotjar)
 meta(name='ol-customerIoEnabled' data-type="boolean" content=customerIoEnabled)
 meta(name='ol-compileSettings' data-type="json" content=compileSettings)
-if (standardPlanPricing)
-	meta(
-		name='ol-recommendedCurrency'
-		data-type='string'
-		content=recommendedCurrency
-	)
-	meta(name="ol-standardPlanPricing" data-type="json" content=standardPlanPricing)
 // translations for the loading page, before i18n has loaded in the client
 meta(name="ol-loadingText" data-type="string" content=translate("loading"))
+meta(name="ol-loadingOfflineModeText" data-type="string" content=translate("setting_up_offline_mode"))
 meta(name="ol-translationIoNotLoaded" data-type="string" content=translate("could_not_connect_to_websocket_server"))
 meta(name="ol-translationLoadErrorMessage" data-type="string" content=translate("could_not_load_translations"))
 meta(name="ol-translationUnableToJoin" data-type="string" content=translate("could_not_connect_to_collaboration_server"))

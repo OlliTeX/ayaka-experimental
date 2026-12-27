@@ -28,7 +28,7 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
     compiling: _compiling,
     deliveryLatencies: _deliveryLatencies,
     draft: _draft,
-    png2pdf: _png2pdf,
+    optimizedCompiles: _optimizedCompiles,
     editedSinceCompileStarted: _editedSinceCompileStarted,
     error: _error,
     fileList: _fileList,
@@ -67,6 +67,24 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
     recompileFromScratch: _recompileFromScratch,
     setCompiling: _setCompiling,
     startCompile: _startCompile,
+    compileVisibleRegion: _compileVisibleRegion,
+    canCompileVisibleRegion: _canCompileVisibleRegion,
+    canChooseVisibleRegionMode: _canChooseVisibleRegionMode,
+    rootDocInFolder: _rootDocInFolder,
+    setVisibleRegionMode: _setVisibleRegionMode,
+    isPartialPdf: _isPartialPdf,
+    referenceUpdateStatus: _referenceUpdateStatus,
+    hasVisibleRegionChain: _hasVisibleRegionChain,
+    showFullCompileReadyStatus: _showFullCompileReadyStatus,
+    regionCompileRequested: _regionCompileRequested,
+    manualCompileRequested: _manualCompileRequested,
+    compileTrigger: _compileTrigger,
+    pdfViewerPage: _pdfViewerPage,
+    setPdfViewerPage: _setPdfViewerPage,
+    pdfViewerFirstVisiblePage: _pdfViewerFirstVisiblePage,
+    setPdfViewerFirstVisiblePage: _setPdfViewerFirstVisiblePage,
+    pdfViewerLastVisiblePage: _pdfViewerLastVisiblePage,
+    setPdfViewerLastVisiblePage: _setPdfViewerLastVisiblePage,
     stopCompile: _stopCompile,
     setChangedAt: _setChangedAt,
     clearCache: _clearCache,
@@ -121,9 +139,87 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
     'detached'
   )
   const [draft] = useDetachStateWatcher('draft', _draft, 'detacher', 'detached')
-  const [png2pdf] = useDetachStateWatcher(
-    'png2pdf',
-    _png2pdf,
+  const [canCompileVisibleRegion] = useDetachStateWatcher(
+    'canCompileVisibleRegion',
+    _canCompileVisibleRegion,
+    'detacher',
+    'detached'
+  )
+  const [canChooseVisibleRegionMode] = useDetachStateWatcher(
+    'canChooseVisibleRegionMode',
+    _canChooseVisibleRegionMode,
+    'detacher',
+    'detached'
+  )
+  const [rootDocInFolder] = useDetachStateWatcher(
+    'rootDocInFolder',
+    _rootDocInFolder,
+    'detacher',
+    'detached'
+  )
+  const [regionCompileRequested] = useDetachStateWatcher(
+    'regionCompileRequested',
+    _regionCompileRequested,
+    'detacher',
+    'detached'
+  )
+  const [manualCompileRequested] = useDetachStateWatcher(
+    'manualCompileRequested',
+    _manualCompileRequested,
+    'detacher',
+    'detached'
+  )
+  const [compileTrigger] = useDetachStateWatcher(
+    'compileTrigger',
+    _compileTrigger,
+    'detacher',
+    'detached'
+  )
+  const [isPartialPdf] = useDetachStateWatcher(
+    'isPartialPdf',
+    _isPartialPdf,
+    'detacher',
+    'detached'
+  )
+  const [referenceUpdateStatus] = useDetachStateWatcher(
+    'referenceUpdateStatus',
+    _referenceUpdateStatus,
+    'detacher',
+    'detached'
+  )
+  const [hasVisibleRegionChain] = useDetachStateWatcher(
+    'hasVisibleRegionChain',
+    _hasVisibleRegionChain,
+    'detacher',
+    'detached'
+  )
+  const [showFullCompileReadyStatus] = useDetachStateWatcher(
+    'showFullCompileReadyStatus',
+    _showFullCompileReadyStatus,
+    'detacher',
+    'detached'
+  )
+  const [pdfViewerPage] = useDetachStateWatcher(
+    'pdfViewerPage',
+    _pdfViewerPage,
+    'detacher',
+    'detached'
+  )
+  const [pdfViewerFirstVisiblePage] = useDetachStateWatcher(
+    'pdfViewerFirstVisiblePage',
+    _pdfViewerFirstVisiblePage,
+    'detacher',
+    'detached'
+  )
+  const [pdfViewerLastVisiblePage] = useDetachStateWatcher(
+    'pdfViewerLastVisiblePage',
+    _pdfViewerLastVisiblePage,
+    'detacher',
+    'detached'
+  )
+  const [optimizedCompiles] = useDetachStateWatcher(
+    'optimizedCompiles',
+    _optimizedCompiles,
     'detacher',
     'detached'
   )
@@ -351,6 +447,36 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
     'detached',
     'detacher'
   )
+  const compileVisibleRegion = useDetachAction(
+    'compileVisibleRegion',
+    _compileVisibleRegion,
+    'detached',
+    'detacher'
+  )
+  const setVisibleRegionMode = useDetachAction(
+    'setVisibleRegionMode',
+    _setVisibleRegionMode,
+    'detached',
+    'detacher'
+  )
+  const setPdfViewerPage = useDetachAction(
+    'setPdfViewerPage',
+    _setPdfViewerPage,
+    'detached',
+    'detacher'
+  )
+  const setPdfViewerFirstVisiblePage = useDetachAction(
+    'setPdfViewerFirstVisiblePage',
+    _setPdfViewerFirstVisiblePage,
+    'detached',
+    'detacher'
+  )
+  const setPdfViewerLastVisiblePage = useDetachAction(
+    'setPdfViewerLastVisiblePage',
+    _setPdfViewerLastVisiblePage,
+    'detached',
+    'detacher'
+  )
   const stopCompile = useDetachAction(
     'stopCompile',
     _stopCompile,
@@ -411,7 +537,12 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
     'detached'
   )
 
-  useCompileTriggers(startCompile, setChangedAt, isNetworkStalled)
+  useCompileTriggers(
+    startCompile,
+    setChangedAt,
+    isNetworkStalled,
+    canCompileVisibleRegion ? compileVisibleRegion : undefined
+  )
   useLogEvents(setShowLogs)
 
   const value = useMemo(
@@ -425,7 +556,7 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
       compiling,
       deliveryLatencies,
       draft,
-      png2pdf,
+      optimizedCompiles,
       editedSinceCompileStarted,
       error,
       fileList,
@@ -436,7 +567,8 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
       lastCompileOptions,
       logEntryAnnotations,
       logEntries,
-      pdfDownloadUrl: pdfFile?.pdfDownloadUrl,
+      // the URL to hand the PDF on with: none for a partial PDF
+      pdfDownloadUrl: isPartialPdf ? undefined : pdfFile?.pdfDownloadUrl,
       pdfFile,
       pdfUrl: pdfFile?.pdfUrl,
       pdfViewer,
@@ -459,6 +591,24 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
       showLogs,
       showCompileTimeWarning,
       startCompile,
+      compileVisibleRegion,
+      canCompileVisibleRegion,
+      canChooseVisibleRegionMode,
+      rootDocInFolder,
+      setVisibleRegionMode,
+      isPartialPdf,
+      referenceUpdateStatus,
+      hasVisibleRegionChain,
+      showFullCompileReadyStatus,
+      regionCompileRequested,
+      manualCompileRequested,
+      compileTrigger,
+      pdfViewerPage,
+      setPdfViewerPage,
+      pdfViewerFirstVisiblePage,
+      setPdfViewerFirstVisiblePage,
+      pdfViewerLastVisiblePage,
+      setPdfViewerLastVisiblePage,
       stopCompile,
       stopOnFirstError,
       stopOnValidationError,
@@ -485,7 +635,7 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
       compiling,
       deliveryLatencies,
       draft,
-      png2pdf,
+      optimizedCompiles,
       editedSinceCompileStarted,
       error,
       fileList,
@@ -517,6 +667,24 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
       showCompileTimeWarning,
       showLogs,
       startCompile,
+      compileVisibleRegion,
+      canCompileVisibleRegion,
+      canChooseVisibleRegionMode,
+      rootDocInFolder,
+      setVisibleRegionMode,
+      isPartialPdf,
+      referenceUpdateStatus,
+      hasVisibleRegionChain,
+      showFullCompileReadyStatus,
+      regionCompileRequested,
+      manualCompileRequested,
+      compileTrigger,
+      pdfViewerPage,
+      setPdfViewerPage,
+      pdfViewerFirstVisiblePage,
+      setPdfViewerFirstVisiblePage,
+      pdfViewerLastVisiblePage,
+      setPdfViewerLastVisiblePage,
       stopCompile,
       stopOnFirstError,
       stopOnValidationError,

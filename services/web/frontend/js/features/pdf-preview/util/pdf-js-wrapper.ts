@@ -1,6 +1,6 @@
 import { captureException } from '@/infrastructure/error-reporter'
 import { generatePdfCachingTransportFactory } from './pdf-caching-transport'
-import { PDFJS, loadPdfDocumentFromUrl, imageResourcesPath } from './pdf-js'
+import { PDFJS, loadPdfDocumentFromUrl, getImageResourcesPath } from './pdf-js'
 import {
   PDFViewer,
   EventBus,
@@ -36,7 +36,7 @@ export default class PDFJSWrapper {
     this.viewer = new PDFViewer({
       container: this.container,
       eventBus: this.eventBus,
-      imageResourcesPath,
+      imageResourcesPath: getImageResourcesPath(),
       linkService: this.linkService,
       maxCanvasPixels: browser.safari ? 4096 * 4096 : 8192 * 8192, // default is 4096 * 4096, increased for better resolution at high zoom levels (but not in Safari, which struggles with large canvases)
       annotationMode: PDFJS.AnnotationMode.ENABLE, // enable annotations but not forms
@@ -245,6 +245,40 @@ export default class PDFJSWrapper {
       offset: { top, left },
       pageSize: { height, width },
     }
+  }
+
+  // the first page with any part inside the viewport (1-based), or null
+  // before the pages exist
+  get firstVisiblePage(): number | null {
+    return this.visiblePageRange()?.first ?? null
+  }
+
+  // the last page with any part inside the viewport (1-based), or null
+  // before the pages exist
+  get lastVisiblePage(): number | null {
+    return this.visiblePageRange()?.last ?? null
+  }
+
+  // The pages with any part inside the viewport, walking out from the
+  // current page in both directions while pages still intersect it.  The
+  // intersection test matters: right after a jump, pdf.js reports the new
+  // current page before the scroll has happened, and a one-sided test would
+  // then count every page between the old and the new position.
+  visiblePageRange(): { first: number; last: number } | null {
+    const containerRect = this.container.getBoundingClientRect()
+    const intersects = (index: number) => {
+      const div = this.viewer.getPageView(index)?.div
+      if (!div) return false
+      const rect = div.getBoundingClientRect()
+      return rect.bottom > containerRect.top && rect.top < containerRect.bottom
+    }
+    const current = this.viewer.currentPageNumber - 1
+    if (!intersects(current)) return null
+    let first = current
+    while (first > 0 && intersects(first - 1)) first--
+    let last = current
+    while (last + 1 < this.viewer.pagesCount && intersects(last + 1)) last++
+    return { first: first + 1, last: last + 1 }
   }
 
   scrollToPosition(position: Record<string, any>, scale = null) {

@@ -60,6 +60,7 @@ function PdfLogsEntries({
           })}
           sourceLocation={{
             file: logEntry.file,
+            entityId: logEntry.entityId,
             line: logEntry.line,
             column: logEntry.column,
           }}

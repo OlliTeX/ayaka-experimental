@@ -3,8 +3,15 @@ import { beforeEach, describe, it, vi, expect } from 'vitest'
 import path from 'node:path'
 import sinon from 'sinon'
 import mongodb from 'mongodb-legacy'
+import { HISTORY_FILE_TREE_STAGE, Snapshot } from '@overleaf/editor-core'
+import {
+  DEFAULT_TEXT_EXTENSIONS,
+  DEFAULT_EDITABLE_FILENAMES,
+} from '@overleaf/editor-core/lib/text_file_defaults'
 import { FileTooLargeError } from '../../../../app/src/Features/Errors/Errors.js'
 const { ObjectId } = mongodb
+
+const HASH = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'
 
 // Ensure the module under test and this test file share the same
 // FileTooLargeError class, so `instanceof` checks in the controller line up.
@@ -16,6 +23,19 @@ const MODULE_PATH = path.join(
   import.meta.dirname,
   '../../../../app/src/Features/Project/ProjectController'
 )
+
+function inWorkspaceProject(
+  ctx,
+  { hasWorkspaceAccess, sharedWorkspaceEnabled = true }
+) {
+  ctx.SplitTestHandler.promises.getAssignment
+    .withArgs(sinon.match.any, sinon.match.any, 'shared-workspace')
+    .resolves({ variant: sharedWorkspaceEnabled ? 'enabled' : 'default' })
+  ctx.CollaboratorsGetter.promises.getProjectAccess.resolves({
+    getWorkspaceRef: () => new ObjectId(),
+    hasWorkspaceAccess: () => hasWorkspaceAccess,
+  })
+}
 
 describe('ProjectController', function () {
   beforeEach(async function (ctx) {
@@ -38,14 +58,9 @@ describe('ProjectController', function () {
       algolia: {},
       plans: [],
       features: {},
-      localizedPlanPricing: {
-        USD: {
-          collaborator: {
-            monthly: 15,
-            annual: 180,
-          },
-        },
-      },
+      max_doc_length: 2 * 1024 * 1024,
+      editableFilenames: DEFAULT_EDITABLE_FILENAMES,
+      textExtensions: DEFAULT_TEXT_EXTENSIONS,
     }
     ctx.brandVariationDetails = {
       id: '12',
@@ -61,6 +76,10 @@ describe('ProjectController', function () {
         restoreProject: sinon.stub().resolves(),
         archiveProject: sinon.stub().resolves(),
         unarchiveProject: sinon.stub().resolves(),
+        untrashProject: sinon.stub().resolves(),
+        untrashProjectForWorkspace: sinon.stub().resolves(true),
+        trashProject: sinon.stub().resolves(),
+        trashProjectForWorkspace: sinon.stub().resolves(true),
       },
       findArchivedProjects: sinon.stub(),
     }
@@ -79,12 +98,6 @@ describe('ProjectController', function () {
       promises: {
         getUsersSubscription: sinon.stub().resolves(),
         getUserActiveProfessionalGroupSubscriptions: sinon.stub().resolves(),
-      },
-    }
-    ctx.SubscriptionController = {
-      getRecommendedCurrency: sinon.stub().resolves({ currency: 'USD' }),
-      promises: {
-        getRecommendedCurrency: sinon.stub().resolves({ currency: 'USD' }),
       },
     }
     ctx.LimitationsManager = {
@@ -140,6 +153,7 @@ describe('ProjectController', function () {
       isTrashed: sinon.stub(),
       isArchivedOrTrashed: sinon.stub(),
       getAllowedImagesForUser: sinon.stub().returns([]),
+      getCheckpointImageNames: sinon.stub().returns([]),
     }
     ctx.SessionManager = {
       getLoggedInUserId: sinon.stub().returns(ctx.user._id),
@@ -162,6 +176,24 @@ describe('ProjectController', function () {
               tokenEditors: 3,
             }
           },
+          getLinkSharingMembership() {
+            return null
+          },
+          isUserLinkSharingMemberDowngraded() {
+            return false
+          },
+          getWorkspaceRef() {
+            return null
+          },
+          hasJoinedWorkspaceProject() {
+            return false
+          },
+          hasWorkspaceAccess() {
+            return false
+          },
+          getOwnerId() {
+            return null
+          },
         }),
         userIsTokenMember: sinon.stub().resolves(false),
         isUserInvitedMemberOfProject: sinon.stub().resolves(true),
@@ -175,6 +207,10 @@ describe('ProjectController', function () {
       },
     }
     ctx.ProjectEntityHandler = {}
+    ctx.HistoryOTContentManager = {
+      getLatestSnapshot: sinon.stub(),
+      getEntityTypeFromHistory: sinon.stub().returns('file'),
+    }
     ctx.UserGetter = {
       getUserFullEmails: sinon.stub().yields(null, []),
       getUser: sinon.stub().resolves({ lastLoginIp: '192.170.18.2' }),
@@ -199,6 +235,11 @@ describe('ProjectController', function () {
         getBrandVariationById: sinon.stub().resolves(ctx.brandVariationDetails),
       },
     }
+    ctx.SharingPolicyHelper = {
+      promises: {
+        findSharingPolicy: sinon.stub().resolves(undefined),
+      },
+    }
     ctx.TpdsProjectFlusher = {
       promises: {
         flushProjectToTpdsIfNeeded: sinon.stub().resolves(),
@@ -206,6 +247,7 @@ describe('ProjectController', function () {
     }
     ctx.SplitTestHandler = {
       promises: {
+        featureFlagEnabled: sinon.stub().resolves(false),
         getAssignment: sinon.stub().resolves({ variant: 'default' }),
         getAssignmentForUser: sinon.stub().resolves({ variant: 'default' }),
         featureFlagEnabledForUser: sinon.stub().resolves(false),
@@ -281,14 +323,22 @@ describe('ProjectController', function () {
     )
 
     vi.doMock(
-      '../../../../app/src/Features/SplitTests/SplitTestHandler',
+      '../../../../app/src/Features/SplitTests/SplitTestHandler.mjs',
       () => ({
         default: ctx.SplitTestHandler,
       })
     )
 
     vi.doMock(
-      '../../../../app/src/Features/SplitTests/SplitTestSessionHandler',
+      '../../../../app/src/Features/History/HistoryOTCreation.mjs',
+      () => ({
+        otMigrationStageForNewProject: (ctx.otMigrationStageForNewProject =
+          sinon.stub().resolves(undefined)),
+      })
+    )
+
+    vi.doMock(
+      '../../../../app/src/Features/SplitTests/SplitTestSessionHandler.mts',
       () => ({
         default: ctx.SplitTestSessionHandler,
       })
@@ -312,6 +362,12 @@ describe('ProjectController', function () {
     vi.doMock('../../../../app/src/Features/Editor/EditorController', () => ({
       default: ctx.EditorController,
     }))
+
+    ctx.setMainBibFile = sinon.stub().resolves()
+    vi.doMock(
+      '../../../../app/src/Features/Project/BibFilesManager.mts',
+      () => ({ setMainBibFile: ctx.setMainBibFile })
+    )
 
     vi.doMock('../../../../app/src/Features/User/UserController', () => ({
       default: ctx.UserController,
@@ -406,10 +462,22 @@ describe('ProjectController', function () {
     )
 
     vi.doMock(
+      '../../../../app/src/Features/Collaborators/SharingPolicyHelper',
+      () => ({
+        default: ctx.SharingPolicyHelper,
+      })
+    )
+
+    vi.doMock(
       '../../../../app/src/Features/Project/ProjectEntityHandler',
       () => ({
         default: ctx.ProjectEntityHandler,
       })
+    )
+
+    vi.doMock(
+      '../../../../app/src/Features/History/HistoryOTContentManager.mjs',
+      () => ctx.HistoryOTContentManager
     )
 
     vi.doMock('../../../../app/src/infrastructure/Features', () => ({
@@ -443,15 +511,16 @@ describe('ProjectController', function () {
 
     vi.doMock('../../../../app/src/models/Project', () => ({}))
 
+    ctx.AnalyticsManager = {
+      recordEventForSession: sinon.stub(),
+      recordEventForUserInBackground: sinon.stub(),
+      setUserPropertyForUserInBackground: sinon.stub(),
+      setUserPropertyForSessionInBackground: sinon.stub(),
+    }
     vi.doMock(
       '../../../../app/src/Features/Analytics/AnalyticsManager',
       () => ({
-        default: {
-          recordEventForSession: () => {},
-          recordEventForUserInBackground: () => {},
-          setUserPropertyForUserInBackground: () => {},
-          setUserPropertyForSessionInBackground: () => {},
-        },
+        default: ctx.AnalyticsManager,
       })
     )
 
@@ -604,6 +673,83 @@ describe('ProjectController', function () {
           resolve()
         }
         ctx.ProjectController.updateProjectSettings(ctx.req, ctx.res)
+      })
+    })
+
+    it('should update optimized compiles from the legacy png2pdf field', async function (ctx) {
+      await new Promise((resolve, reject) => {
+        ctx.EditorController.promises.setOptimizedCompiles = sinon
+          .stub()
+          .resolves()
+        ctx.req.body = { png2pdf: true }
+        ctx.res.sendStatus = code => {
+          try {
+            expect(code).to.equal(204)
+            expect(
+              ctx.EditorController.promises.setOptimizedCompiles
+            ).to.have.been.calledWith(ctx.project_id, true)
+            resolve()
+          } catch (err) {
+            reject(err)
+          }
+        }
+        ctx.ProjectController.updateProjectSettings(ctx.req, ctx.res, reject)
+      })
+    })
+
+    it('should prefer optimizedCompiles over the legacy png2pdf field', async function (ctx) {
+      await new Promise((resolve, reject) => {
+        ctx.EditorController.promises.setOptimizedCompiles = sinon
+          .stub()
+          .resolves()
+        ctx.req.body = { optimizedCompiles: false, png2pdf: true }
+        ctx.res.sendStatus = code => {
+          try {
+            expect(code).to.equal(204)
+            expect(
+              ctx.EditorController.promises.setOptimizedCompiles
+            ).to.have.been.calledWith(ctx.project_id, false)
+            resolve()
+          } catch (err) {
+            reject(err)
+          }
+        }
+        ctx.ProjectController.updateProjectSettings(ctx.req, ctx.res, reject)
+      })
+    })
+
+    it('should update the fork LanguageTool settings', async function (ctx) {
+      await new Promise((resolve, reject) => {
+        for (const method of [
+          'setLanguageToolEnabled',
+          'setLanguageToolPicky',
+          'setLanguageToolLanguage',
+        ]) {
+          ctx.EditorController.promises[method] = sinon.stub().resolves()
+        }
+        ctx.req.body = {
+          languageToolEnabled: true,
+          languageToolPicky: false,
+          languageToolLanguage: 'de',
+        }
+        ctx.res.sendStatus = code => {
+          try {
+            expect(code).to.equal(204)
+            expect(
+              ctx.EditorController.promises.setLanguageToolEnabled
+            ).to.have.been.calledWith(ctx.project_id, true)
+            expect(
+              ctx.EditorController.promises.setLanguageToolPicky
+            ).to.have.been.calledWith(ctx.project_id, false)
+            expect(
+              ctx.EditorController.promises.setLanguageToolLanguage
+            ).to.have.been.calledWith(ctx.project_id, 'de')
+            resolve()
+          } catch (err) {
+            reject(err)
+          }
+        }
+        ctx.ProjectController.updateProjectSettings(ctx.req, ctx.res, reject)
       })
     })
 
@@ -773,6 +919,51 @@ describe('ProjectController', function () {
         ctx.ProjectController.archiveProject(ctx.req, ctx.res)
       })
     })
+
+    it('refuses a member of the project’s workspace', async function (ctx) {
+      inWorkspaceProject(ctx, { hasWorkspaceAccess: true })
+
+      ctx.req.accepts = () => 'json'
+      await new Promise(resolve => {
+        ctx.res.status = sinon.stub().returns(ctx.res)
+        ctx.res.json = () => {
+          ctx.res.status.should.have.been.calledWith(403)
+          ctx.ProjectDeleter.promises.archiveProject.should.not.have.been.called
+          resolve()
+        }
+        ctx.ProjectController.archiveProject(ctx.req, ctx.res)
+      })
+    })
+
+    it('lets a collaborator from outside the workspace archive it for themselves', async function (ctx) {
+      inWorkspaceProject(ctx, { hasWorkspaceAccess: false })
+      await new Promise(resolve => {
+        ctx.res.sendStatus = code => {
+          ctx.ProjectDeleter.promises.archiveProject.should.have.been.calledWith(
+            ctx.project_id.toString(),
+            ctx.user._id
+          )
+          code.should.equal(200)
+          resolve()
+        }
+        ctx.ProjectController.archiveProject(ctx.req, ctx.res)
+      })
+    })
+
+    it('lets a workspace member archive it when shared workspaces are disabled', async function (ctx) {
+      inWorkspaceProject(ctx, {
+        hasWorkspaceAccess: true,
+        sharedWorkspaceEnabled: false,
+      })
+      await new Promise(resolve => {
+        ctx.res.sendStatus = code => {
+          ctx.ProjectDeleter.promises.archiveProject.should.have.been.called
+          code.should.equal(200)
+          resolve()
+        }
+        ctx.ProjectController.archiveProject(ctx.req, ctx.res)
+      })
+    })
   })
 
   describe('unarchiveProject', function () {
@@ -787,6 +978,127 @@ describe('ProjectController', function () {
         }
         ctx.ProjectController.unarchiveProject(ctx.req, ctx.res)
       })
+    })
+  })
+
+  describe('trashProject', function () {
+    beforeEach(function (ctx) {
+      ctx.req.params = { project_id: ctx.project_id.toString() }
+    })
+
+    async function trash(ctx) {
+      await new Promise(resolve => {
+        ctx.res.sendStatus = code => {
+          code.should.equal(200)
+          resolve()
+        }
+        ctx.ProjectController.trashProject(ctx.req, ctx.res)
+      })
+    }
+
+    it('trashes only for the caller outside a workspace', async function (ctx) {
+      await trash(ctx)
+
+      ctx.ProjectDeleter.promises.trashProject.should.have.been.calledWith(
+        ctx.project_id.toString(),
+        ctx.user._id
+      )
+      ctx.ProjectDeleter.promises.trashProjectForWorkspace.should.not.have.been
+        .called
+    })
+
+    it('trashes for the whole workspace when the caller is a member', async function (ctx) {
+      inWorkspaceProject(ctx, { hasWorkspaceAccess: true })
+
+      await trash(ctx)
+
+      ctx.ProjectDeleter.promises.trashProjectForWorkspace.should.have.been.calledWith(
+        ctx.project_id.toString()
+      )
+      ctx.ProjectDeleter.promises.trashProject.should.not.have.been.called
+    })
+
+    it('trashes only for the caller when shared workspaces are disabled', async function (ctx) {
+      inWorkspaceProject(ctx, {
+        hasWorkspaceAccess: true,
+        sharedWorkspaceEnabled: false,
+      })
+
+      await trash(ctx)
+
+      ctx.ProjectDeleter.promises.trashProject.should.have.been.calledWith(
+        ctx.project_id.toString(),
+        ctx.user._id
+      )
+      ctx.ProjectDeleter.promises.trashProjectForWorkspace.should.not.have.been
+        .called
+    })
+
+    it('trashes only for a collaborator from outside the workspace', async function (ctx) {
+      inWorkspaceProject(ctx, { hasWorkspaceAccess: false })
+
+      await trash(ctx)
+
+      ctx.ProjectDeleter.promises.trashProject.should.have.been.calledWith(
+        ctx.project_id.toString(),
+        ctx.user._id
+      )
+      ctx.ProjectDeleter.promises.trashProjectForWorkspace.should.not.have.been
+        .called
+    })
+  })
+
+  describe('untrashProject', function () {
+    beforeEach(function (ctx) {
+      ctx.req.params = { project_id: ctx.project_id.toString() }
+    })
+
+    async function untrash(ctx) {
+      await new Promise(resolve => {
+        ctx.res.sendStatus = code => {
+          code.should.equal(200)
+          resolve()
+        }
+        ctx.ProjectController.untrashProject(ctx.req, ctx.res)
+      })
+    }
+
+    it('clears only the caller trash entry outside a workspace', async function (ctx) {
+      await untrash(ctx)
+
+      ctx.ProjectDeleter.promises.untrashProject.should.have.been.calledWith(
+        ctx.project_id.toString(),
+        ctx.user._id
+      )
+      ctx.ProjectDeleter.promises.untrashProjectForWorkspace.should.not.have
+        .been.called
+    })
+
+    it('clears the workspace trash and the caller trash entry for a workspace member', async function (ctx) {
+      inWorkspaceProject(ctx, { hasWorkspaceAccess: true })
+
+      await untrash(ctx)
+
+      ctx.ProjectDeleter.promises.untrashProjectForWorkspace.should.have.been.calledWith(
+        ctx.project_id.toString()
+      )
+      ctx.ProjectDeleter.promises.untrashProject.should.have.been.calledWith(
+        ctx.project_id.toString(),
+        ctx.user._id
+      )
+    })
+
+    it('clears only the caller trash entry for a collaborator from outside the workspace', async function (ctx) {
+      inWorkspaceProject(ctx, { hasWorkspaceAccess: false })
+
+      await untrash(ctx)
+
+      ctx.ProjectDeleter.promises.untrashProject.should.have.been.calledWith(
+        ctx.project_id.toString(),
+        ctx.user._id
+      )
+      ctx.ProjectDeleter.promises.untrashProjectForWorkspace.should.not.have
+        .been.called
     })
   })
 
@@ -819,6 +1131,35 @@ describe('ProjectController', function () {
       })
     })
 
+    it('should record a success outcome metric with the legacy clone method', async function (ctx) {
+      await new Promise(resolve => {
+        ctx.res.json = () => {
+          ctx.Metrics.inc.should.have.been.calledWith(
+            'cloned-project-outcome',
+            1,
+            { cloneMethod: 'legacy', status: 'success' }
+          )
+          resolve()
+        }
+        ctx.ProjectController.cloneProject(ctx.req, ctx.res)
+      })
+    })
+
+    it('should record a success outcome metric with the history clone method when the flag is enabled', async function (ctx) {
+      ctx.SplitTestHandler.promises.featureFlagEnabled.resolves(true)
+      await new Promise(resolve => {
+        ctx.res.json = () => {
+          ctx.Metrics.inc.should.have.been.calledWith(
+            'cloned-project-outcome',
+            1,
+            { cloneMethod: 'history', status: 'success' }
+          )
+          resolve()
+        }
+        ctx.ProjectController.cloneProject(ctx.req, ctx.res)
+      })
+    })
+
     it('should respond with a 413 when a file is too large to copy', async function (ctx) {
       const err = new FileTooLargeError('file too large', {
         path: 'huge.pdf',
@@ -836,6 +1177,11 @@ describe('ProjectController', function () {
               info: { path: 'huge.pdf', size: 123456789 },
             },
           })
+          ctx.Metrics.inc.should.have.been.calledWith(
+            'cloned-project-outcome',
+            1,
+            { cloneMethod: 'legacy', status: 'failure' }
+          )
           resolve()
         }
         ctx.ProjectController.cloneProject(ctx.req, ctx.res)
@@ -848,6 +1194,11 @@ describe('ProjectController', function () {
       await new Promise(resolve => {
         const next = forwardedErr => {
           expect(forwardedErr).to.equal(err)
+          ctx.Metrics.inc.should.have.been.calledWith(
+            'cloned-project-outcome',
+            1,
+            { cloneMethod: 'legacy', status: 'failure' }
+          )
           resolve()
         }
         ctx.ProjectController.cloneProject(ctx.req, ctx.res, next)
@@ -860,9 +1211,121 @@ describe('ProjectController', function () {
       await new Promise(resolve => {
         const next = forwardedErr => {
           expect(forwardedErr).to.equal(err)
+          ctx.Metrics.inc.should.have.been.calledWith(
+            'cloned-project-outcome',
+            1,
+            { cloneMethod: 'legacy', status: 'failure' }
+          )
           resolve()
         }
         ctx.ProjectController.cloneProject(ctx.req, ctx.res, next)
+      })
+    })
+
+    it('should record a failure outcome metric with the history clone method when the flag is enabled', async function (ctx) {
+      ctx.SplitTestHandler.promises.featureFlagEnabled.resolves(true)
+      const err = new Error('boom')
+      ctx.ProjectDuplicator.promises.duplicate = sinon.stub().rejects(err)
+      await new Promise(resolve => {
+        const next = forwardedErr => {
+          expect(forwardedErr).to.equal(err)
+          ctx.Metrics.inc.should.have.been.calledWith(
+            'cloned-project-outcome',
+            1,
+            { cloneMethod: 'history', status: 'failure' }
+          )
+          resolve()
+        }
+        ctx.ProjectController.cloneProject(ctx.req, ctx.res, next)
+      })
+    })
+
+    describe('with a workspaceId', function () {
+      beforeEach(function (ctx) {
+        ctx.workspaceId = new ObjectId().toString()
+        ctx.req.body.workspaceId = ctx.workspaceId
+      })
+
+      it('clones the project into the resolved workspace', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon
+          .stub()
+          .resolves([{ _id: ctx.workspaceId }])
+        await new Promise(resolve => {
+          ctx.res.json = () => {
+            ctx.Modules.promises.hooks.fire
+              .calledWith('getWorkspaceForUser', ctx.user._id, ctx.workspaceId)
+              .should.equal(true)
+            ctx.ProjectDuplicator.promises.duplicate
+              .calledWith(
+                ctx.user,
+                ctx.project_id.toString(),
+                ctx.projectName,
+                sinon.match.any,
+                sinon.match({ workspaceRef: ctx.workspaceId })
+              )
+              .should.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.cloneProject(ctx.req, ctx.res)
+        })
+      })
+
+      it('includes the workspace id on the project-cloned audit log entry', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon
+          .stub()
+          .resolves([{ _id: ctx.workspaceId }])
+        await new Promise(resolve => {
+          ctx.res.json = () => {
+            ctx.ProjectAuditLogHandler.addEntryIfManagedInBackground
+              .calledWith(
+                ctx.project_id.toString(),
+                'project-cloned',
+                sinon.match.any,
+                ctx.req.ip,
+                { workspaceId: ctx.workspaceId }
+              )
+              .should.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.cloneProject(ctx.req, ctx.res)
+        })
+      })
+
+      it('responds with 403 and does not clone when the caller is not a workspace member', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon.stub().resolves([null])
+        ctx.req.accepts = () => 'json'
+        await new Promise(resolve => {
+          ctx.res.status = sinon.stub().returns(ctx.res)
+          ctx.res.json = () => {
+            ctx.res.status.calledWith(403).should.equal(true)
+            ctx.ProjectDuplicator.promises.duplicate.called.should.equal(false)
+            resolve()
+          }
+          ctx.ProjectController.cloneProject(ctx.req, ctx.res)
+        })
+      })
+    })
+
+    describe('without a workspaceId', function () {
+      it('does not fire the getWorkspaceForUser hook', async function (ctx) {
+        await new Promise(resolve => {
+          ctx.res.json = () => {
+            ctx.Modules.promises.hooks.fire
+              .calledWith('getWorkspaceForUser')
+              .should.equal(false)
+            ctx.ProjectDuplicator.promises.duplicate
+              .calledWith(
+                ctx.user,
+                ctx.project_id.toString(),
+                ctx.projectName,
+                sinon.match.any,
+                sinon.match({ workspaceRef: undefined })
+              )
+              .should.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.cloneProject(ctx.req, ctx.res)
+        })
       })
     })
   })
@@ -873,7 +1336,9 @@ describe('ProjectController', function () {
         ctx.req.body.template = 'example'
         ctx.res.json = json => {
           ctx.ProjectCreationHandler.promises.createExampleProject
-            .calledWith(ctx.user._id, ctx.projectName)
+            .calledWith(ctx.user._id, ctx.projectName, {
+              segmentation: { source: 'new-project-example' },
+            })
             .should.equal(true)
           ctx.ProjectCreationHandler.promises.createBasicProject.called.should.equal(
             false
@@ -892,7 +1357,25 @@ describe('ProjectController', function () {
             false
           )
           ctx.ProjectCreationHandler.promises.createBasicProject
-            .calledWith(ctx.user._id, ctx.projectName)
+            .calledWith(ctx.user._id, ctx.projectName, {
+              segmentation: { source: 'new-project-blank' },
+            })
+            .should.equal(true)
+          resolve()
+        }
+        ctx.ProjectController.newProject(ctx.req, ctx.res)
+      })
+    })
+
+    it('starts the project at the OT migration stage the request asks for', async function (ctx) {
+      ctx.otMigrationStageForNewProject.resolves(HISTORY_FILE_TREE_STAGE)
+      await new Promise(resolve => {
+        ctx.req.body.template = 'basic'
+        ctx.res.json = () => {
+          ctx.ProjectCreationHandler.promises.createBasicProject
+            .calledWith(ctx.user._id, ctx.projectName, sinon.match.any, {
+              otMigrationStage: HISTORY_FILE_TREE_STAGE,
+            })
             .should.equal(true)
           resolve()
         }
@@ -909,6 +1392,121 @@ describe('ProjectController', function () {
           resolve()
         }
         ctx.ProjectController.newProject(ctx.req, ctx.res)
+      })
+    })
+
+    describe('with a workspaceId', function () {
+      beforeEach(function (ctx) {
+        ctx.workspaceId = new ObjectId().toString()
+        ctx.req.body.workspaceId = ctx.workspaceId
+      })
+
+      it('validates the workspace via the getWorkspaceForUser hook', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon
+          .stub()
+          .resolves([{ _id: ctx.workspaceId }])
+        await new Promise(resolve => {
+          ctx.res.json = () => {
+            ctx.Modules.promises.hooks.fire
+              .calledWith('getWorkspaceForUser', ctx.user._id, ctx.workspaceId)
+              .should.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.newProject(ctx.req, ctx.res)
+        })
+      })
+
+      it('creates the project with workspace_ref set to the resolved workspace', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon
+          .stub()
+          .resolves([{ _id: ctx.workspaceId }])
+        await new Promise(resolve => {
+          ctx.res.json = () => {
+            ctx.ProjectCreationHandler.promises.createBasicProject
+              .calledWith(ctx.user._id, ctx.projectName, {
+                workspace_ref: ctx.workspaceId,
+                segmentation: { source: 'new-project-blank' },
+              })
+              .should.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.newProject(ctx.req, ctx.res)
+        })
+      })
+
+      it('includes the workspace id on the project-created audit log entry', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon
+          .stub()
+          .resolves([{ _id: ctx.workspaceId }])
+        await new Promise(resolve => {
+          ctx.res.json = () => {
+            ctx.ProjectAuditLogHandler.addEntryIfManagedInBackground
+              .calledWith(
+                ctx.project_id,
+                'project-created',
+                sinon.match.any,
+                ctx.req.ip,
+                { workspaceId: ctx.workspaceId }
+              )
+              .should.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.newProject(ctx.req, ctx.res)
+        })
+      })
+
+      it('responds with 403 and does not create a project when the caller is not a workspace member', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon.stub().resolves([null])
+        ctx.req.accepts = () => 'json'
+        await new Promise(resolve => {
+          ctx.res.status = sinon.stub().returns(ctx.res)
+          ctx.res.json = () => {
+            ctx.res.status.calledWith(403).should.equal(true)
+            ctx.ProjectCreationHandler.promises.createBasicProject.called.should.equal(
+              false
+            )
+            ctx.ProjectCreationHandler.promises.createExampleProject.called.should.equal(
+              false
+            )
+            resolve()
+          }
+          ctx.ProjectController.newProject(ctx.req, ctx.res)
+        })
+      })
+    })
+
+    describe('without a workspaceId', function () {
+      it('does not fire the getWorkspaceForUser hook and creates a plain project', async function (ctx) {
+        await new Promise(resolve => {
+          ctx.res.json = () => {
+            ctx.Modules.promises.hooks.fire.called.should.equal(false)
+            ctx.ProjectCreationHandler.promises.createBasicProject
+              .calledWith(ctx.user._id, ctx.projectName, {
+                segmentation: { source: 'new-project-blank' },
+              })
+              .should.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.newProject(ctx.req, ctx.res)
+        })
+      })
+
+      it('adds an empty info payload to the project-created audit log entry', async function (ctx) {
+        await new Promise(resolve => {
+          ctx.res.json = () => {
+            ctx.ProjectAuditLogHandler.addEntryIfManagedInBackground
+              .calledWith(
+                ctx.project_id,
+                'project-created',
+                sinon.match.any,
+                ctx.req.ip,
+                {}
+              )
+              .should.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.newProject(ctx.req, ctx.res)
+        })
       })
     })
   })
@@ -1005,23 +1603,176 @@ describe('ProjectController', function () {
       })
     })
 
-    it('should request compile-with-checkpoint split test assignment', async function (ctx) {
+    it('should pass the checkpointing image names to the view', async function (ctx) {
+      ctx.settings.enableCheckpointCompiles = true
+      ctx.ProjectHelper.getCheckpointImageNames.returns([
+        'texlive-full:2025.1',
+        'texlive-full:2026.1',
+      ])
       await new Promise(resolve => {
-        ctx.res.render = () => {
-          expect(
-            ctx.SplitTestHandler.promises.getAssignment
-          ).to.have.been.calledWith(ctx.req, ctx.res, 'compile-with-checkpoint')
+        ctx.res.render = (pageName, opts) => {
+          expect(opts.checkpointingImageNames).to.deep.equal([
+            'texlive-full:2025.1',
+            'texlive-full:2026.1',
+          ])
           resolve()
         }
         ctx.ProjectController.loadEditor(ctx.req, ctx.res)
       })
     })
 
+    it('should pass no checkpointing image names while checkpoint compiles are off', async function (ctx) {
+      ctx.settings.enableCheckpointCompiles = false
+      ctx.ProjectHelper.getCheckpointImageNames.returns(['texlive-full:2025.1'])
+      await new Promise(resolve => {
+        ctx.res.render = (pageName, opts) => {
+          expect(opts.checkpointingImageNames).to.deep.equal([])
+          resolve()
+        }
+        ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+      })
+    })
+
+    it('should only expose the share modal fields of active professional group subscriptions', async function (ctx) {
+      const sharingPermissions = { byLinkSharing: 'anyone_in_x' }
+      ctx.SubscriptionLocator.promises.getUserActiveProfessionalGroupSubscriptions.resolves(
+        [
+          {
+            _id: 'subscription-id',
+            teamName: 'Physics Department',
+            sharingPermissions,
+            planCode: 'group_professional',
+            groupPlan: true,
+            customAccount: true,
+            userFeaturesDisabled: false,
+            recurlyStatus: { state: 'active' },
+          },
+        ]
+      )
+      await new Promise(resolve => {
+        ctx.res.render = (pageName, opts) => {
+          expect(opts.user.activeProfessionalGroupSubscriptions).to.deep.equal([
+            {
+              _id: 'subscription-id',
+              teamName: 'Physics Department',
+              sharingPermissions,
+            },
+          ])
+          resolve()
+        }
+        ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+      })
+    })
+
+    it('should request compile-visible-region split test assignment', async function (ctx) {
+      await new Promise(resolve => {
+        ctx.res.render = () => {
+          expect(
+            ctx.SplitTestHandler.promises.getAssignment
+          ).to.have.been.calledWith(ctx.req, ctx.res, 'compile-visible-region')
+          resolve()
+        }
+        ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+      })
+    })
+
+    describe('compile-timeout-cta-trial-eligible split test', function () {
+      beforeEach(function (ctx) {
+        // Free users only, because the shared setup gives the user a
+        // subscription and paid users aren't in the test's audience
+        ctx.SubscriptionLocator.promises.getUsersSubscription.resolves(null)
+      })
+
+      it('should assign users who have never had a trial', async function (ctx) {
+        await new Promise(resolve => {
+          ctx.res.render = () => {
+            expect(
+              ctx.SplitTestHandler.promises.getAssignment
+            ).to.have.been.calledWith(
+              ctx.req,
+              ctx.res,
+              'compile-timeout-cta-trial-eligible'
+            )
+            resolve()
+          }
+          ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+        })
+      })
+
+      it('should not assign paid users', async function (ctx) {
+        ctx.SubscriptionLocator.promises.getUsersSubscription.resolves({
+          planCode: 'collaborator',
+        })
+        await new Promise(resolve => {
+          ctx.res.render = () => {
+            expect(
+              ctx.SplitTestHandler.promises.getAssignment
+            ).not.to.have.been.calledWith(
+              ctx.req,
+              ctx.res,
+              'compile-timeout-cta-trial-eligible'
+            )
+            resolve()
+          }
+          ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+        })
+      })
+
+      it('should not assign users who have had a trial', async function (ctx) {
+        ctx.user.lastTrial = new Date('2026-01-01')
+        await new Promise(resolve => {
+          ctx.res.render = () => {
+            expect(
+              ctx.SplitTestHandler.promises.getAssignment
+            ).not.to.have.been.calledWith(
+              ctx.req,
+              ctx.res,
+              'compile-timeout-cta-trial-eligible'
+            )
+            resolve()
+          }
+          ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+        })
+      })
+    })
+
+    describe('optimized compiles', function () {
+      beforeEach(function (ctx) {
+        ctx.Features.hasFeature.withArgs('saas').returns(true)
+        ctx.UserGetter.promises.getUserFeatures.resolves({
+          compileGroup: 'priority',
+        })
+      })
+
+      it('should offer the setting to premium projects in the png2pdf split test', async function (ctx) {
+        ctx.SplitTestHandler.promises.getAssignment
+          .withArgs(ctx.req, ctx.res, 'png2pdf')
+          .resolves({ variant: 'enabled' })
+        await new Promise(resolve => {
+          ctx.res.render = (pageName, opts) => {
+            expect(opts.canUseOptimizedCompiles).to.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+        })
+      })
+
+      it('should not offer the setting from the compile-visible-region split test alone', async function (ctx) {
+        ctx.SplitTestHandler.promises.getAssignment
+          .withArgs(ctx.req, ctx.res, 'compile-visible-region')
+          .resolves({ variant: 'enabled' })
+        await new Promise(resolve => {
+          ctx.res.render = (pageName, opts) => {
+            expect(opts.canUseOptimizedCompiles).to.equal(false)
+            resolve()
+          }
+          ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+        })
+      })
+    })
+
     it('should redirect to domain capture page', async function (ctx) {
       ctx.Features.hasFeature.withArgs('saas').returns(true)
-      ctx.SplitTestHandler.promises.getAssignment
-        .withArgs(ctx.req, ctx.res, 'domain-capture-redirect')
-        .resolves({ variant: 'enabled' })
       ctx.Modules.promises.hooks.fire
         .withArgs('findDomainCaptureGroupsUserCouldBePartOf', ctx.user._id)
         .resolves([
@@ -1092,6 +1843,93 @@ describe('ProjectController', function () {
         ctx.res.render = (pageName, opts) => {
           opts.isRestrictedTokenMember.should.exist
           opts.isRestrictedTokenMember.should.equal(true)
+          return resolve()
+        }
+        ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+      })
+    })
+
+    it('should set isLinkSharingDowngraded to false by default', async function (ctx) {
+      await new Promise(resolve => {
+        ctx.res.render = (pageName, opts) => {
+          opts.isLinkSharingDowngraded.should.equal(false)
+          return resolve()
+        }
+        ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+      })
+    })
+
+    describe('project-opened event', function () {
+      it('omits workspace properties for a personal project', async function (ctx) {
+        await new Promise(resolve => {
+          ctx.res.render = () => resolve()
+          ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+        })
+        expect(
+          ctx.AnalyticsManager.recordEventForSession
+        ).to.have.been.calledWith(
+          ctx.req.session,
+          'project-opened',
+          sinon.match(
+            segmentation =>
+              !('workspaceId' in segmentation) &&
+              !('workspaceMember' in segmentation)
+          )
+        )
+      })
+
+      for (const hasWorkspaceAccess of [true, false]) {
+        it(`records the workspace and workspaceMember=${hasWorkspaceAccess} for a workspace project`, async function (ctx) {
+          const workspaceId = new ObjectId()
+          const projectAccess =
+            await ctx.CollaboratorsGetter.promises.getProjectAccess()
+          ctx.CollaboratorsGetter.promises.getProjectAccess.resolves({
+            ...projectAccess,
+            getWorkspaceRef: () => workspaceId,
+            hasWorkspaceAccess: () => hasWorkspaceAccess,
+          })
+          await new Promise(resolve => {
+            ctx.res.render = () => resolve()
+            ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+          })
+          expect(
+            ctx.AnalyticsManager.recordEventForSession
+          ).to.have.been.calledWith(
+            ctx.req.session,
+            'project-opened',
+            sinon.match({
+              workspaceId: workspaceId.toString(),
+              workspaceMember: hasWorkspaceAccess,
+            })
+          )
+        })
+      }
+    })
+
+    it('should set isLinkSharingDowngraded when the user is a downgraded link-sharing member', async function (ctx) {
+      await new Promise(resolve => {
+        ctx.CollaboratorsGetter.promises.getProjectAccess.resolves({
+          getStats() {
+            return { namedEditors: 1, pendingEditors: 0, tokenEditors: 0 }
+          },
+          getLinkSharingMembership() {
+            return { privileges: 'readOnly', subscriptionId: null }
+          },
+          isUserLinkSharingMemberDowngraded() {
+            return true
+          },
+          getWorkspaceRef() {
+            return null
+          },
+          hasJoinedWorkspaceProject() {
+            return false
+          },
+          getOwnerId() {
+            return null
+          },
+        })
+        ctx.res.render = (pageName, opts) => {
+          opts.isLinkSharingDowngraded.should.equal(true)
           return resolve()
         }
         ctx.ProjectController.loadEditor(ctx.req, ctx.res)
@@ -1635,18 +2473,42 @@ describe('ProjectController', function () {
       })
     })
 
+    it('should preserve fork editor feature locals and focus-mode assignment', async function (ctx) {
+      const previousPng2PdfSetting = process.env.ENABLE_PNG2PDF_CONVERSIONS
+      process.env.ENABLE_PNG2PDF_CONVERSIONS = 'true'
+      ctx.Features.hasFeature.withArgs('latex-editor').returns(true)
+      try {
+        await new Promise((resolve, reject) => {
+          ctx.res.render = (_pageName, opts) => {
+            try {
+              expect(opts.latexEditorAvailable).to.equal(true)
+              expect(opts.canUsePng2Pdf).to.equal(true)
+              expect(
+                ctx.SplitTestHandler.promises.getAssignment
+              ).to.have.been.calledWith(ctx.req, ctx.res, 'focus-mode')
+              resolve()
+            } catch (err) {
+              reject(err)
+            }
+          }
+          ctx.ProjectController.loadEditor(ctx.req, ctx.res, reject)
+        })
+      } finally {
+        if (previousPng2PdfSetting == null) {
+          delete process.env.ENABLE_PNG2PDF_CONVERSIONS
+        } else {
+          process.env.ENABLE_PNG2PDF_CONVERSIONS = previousPng2PdfSetting
+        }
+      }
+    })
+
     describe('AI features availability', function () {
       beforeEach(function (ctx) {
         ctx.Features.hasFeature.withArgs('saas').returns(true)
         ctx.Modules.promises.hooks.fire = sinon.stub().resolves([[true]])
-        ctx.settings.localizedAddOnsPricing = {
-          USD: {
-            assistant: {
-              annual: 60,
-              monthly: 5,
-            },
-          },
-        }
+        ctx.Modules.promises.hooks.fire
+          .withArgs('findDomainCaptureGroupsUserCouldBePartOf')
+          .resolves([[]])
       })
 
       it('should set showAiFeatures to true when the user has the use-ai permission', async function (ctx) {
@@ -1739,10 +2601,38 @@ describe('ProjectController', function () {
         })
       })
 
-      it('should set showAiFeatures to false when the user can use ai but the project disallows it', async function (ctx) {
+      it('should set showAiFeatures to true and showAiFeaturesDisabled to true when the user can use ai but the project disallows it', async function (ctx) {
         ctx.PermissionsManager.promises.checkUserPermissions.callsFake(
           subject => Promise.resolve(typeof subject !== 'string')
         )
+        await new Promise((resolve, reject) => {
+          ctx.res.render = (pageName, opts) => {
+            expect(opts.showAiFeatures).to.equal(true)
+            expect(opts.showAiFeaturesDisabled).to.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.loadEditor(ctx.req, ctx.res, err => {
+            if (err) reject(err)
+          })
+        })
+      })
+
+      it('should set showAiFeatures to true and showAiFeaturesDisabled to false when the user can use ai and the project allows it', async function (ctx) {
+        ctx.PermissionsManager.promises.checkUserPermissions.resolves(true)
+        await new Promise((resolve, reject) => {
+          ctx.res.render = (pageName, opts) => {
+            expect(opts.showAiFeatures).to.equal(true)
+            expect(opts.showAiFeaturesDisabled).to.equal(false)
+            resolve()
+          }
+          ctx.ProjectController.loadEditor(ctx.req, ctx.res, err => {
+            if (err) reject(err)
+          })
+        })
+      })
+
+      it('should set showAiFeatures to false and showAiFeaturesDisabled to false when the user lacks the use-ai permission', async function (ctx) {
+        ctx.PermissionsManager.promises.checkUserPermissions.resolves(false)
         await new Promise((resolve, reject) => {
           ctx.res.render = (pageName, opts) => {
             expect(opts.showAiFeatures).to.equal(false)
@@ -1755,43 +2645,17 @@ describe('ProjectController', function () {
         })
       })
 
-      it('should set showAiFeaturesDisabled to false when the user can use ai and the project allows it', async function (ctx) {
-        ctx.PermissionsManager.promises.checkUserPermissions.resolves(true)
-        ctx.Modules.promises.hooks.fire = sinon.stub().resolves([true])
-        await new Promise((resolve, reject) => {
-          ctx.res.render = (pageName, opts) => {
-            expect(opts.showAiFeaturesDisabled).to.equal(false)
-            resolve()
-          }
-          ctx.ProjectController.loadEditor(ctx.req, ctx.res, err => {
-            if (err) reject(err)
-          })
-        })
-      })
-
-      it('should set showAiFeaturesDisabled to false when the user lacks the use-ai permission', async function (ctx) {
-        ctx.PermissionsManager.promises.checkUserPermissions.resolves(false)
-        ctx.Modules.promises.hooks.fire = sinon.stub().resolves([[false]])
-        await new Promise((resolve, reject) => {
-          ctx.res.render = (pageName, opts) => {
-            expect(opts.showAiFeaturesDisabled).to.equal(false)
-            resolve()
-          }
-          ctx.ProjectController.loadEditor(ctx.req, ctx.res, err => {
-            if (err) reject(err)
-          })
-        })
-      })
-
-      it('should set showAiFeaturesDisabled to false when the user has disabled ai features', async function (ctx) {
-        ctx.PermissionsManager.promises.checkUserPermissions.resolves(true)
-        ctx.Modules.promises.hooks.fire = sinon.stub().resolves([[false]])
+      it('should set showAiFeatures to false and showAiFeaturesDisabled to false when the user has disabled ai features', async function (ctx) {
+        ctx.PermissionsManager.promises.checkUserPermissions.callsFake(
+          subject => Promise.resolve(typeof subject !== 'string')
+        )
         ctx.user.aiFeatures = { enabled: false }
         ctx.UserModel.findById.returns({
           exec: sinon.stub().resolves(ctx.user),
         })
         await new Promise((resolve, reject) => {
           ctx.res.render = (pageName, opts) => {
+            expect(opts.showAiFeatures).to.equal(false)
             expect(opts.showAiFeaturesDisabled).to.equal(false)
             resolve()
           }
@@ -1801,91 +2665,19 @@ describe('ProjectController', function () {
         })
       })
 
-      describe("when the 'ai-disabled-collaborators' variant is enabled", function () {
-        beforeEach(function (ctx) {
-          ctx.SplitTestHandler.promises.getAssignment
-            .withArgs(ctx.req, ctx.res, 'ai-disabled-collaborators')
-            .resolves({ variant: 'enabled' })
-        })
-
-        it('should set showAiFeatures to true and showAiFeaturesDisabled to true when the user can use ai but the project disallows it', async function (ctx) {
-          ctx.PermissionsManager.promises.checkUserPermissions.callsFake(
-            subject => Promise.resolve(typeof subject !== 'string')
-          )
-          await new Promise((resolve, reject) => {
-            ctx.res.render = (pageName, opts) => {
-              expect(opts.showAiFeatures).to.equal(true)
-              expect(opts.showAiFeaturesDisabled).to.equal(true)
-              resolve()
-            }
-            ctx.ProjectController.loadEditor(ctx.req, ctx.res, err => {
-              if (err) reject(err)
-            })
-          })
-        })
-
-        it('should set showAiFeatures to true and showAiFeaturesDisabled to false when the user can use ai and the project allows it', async function (ctx) {
-          ctx.PermissionsManager.promises.checkUserPermissions.resolves(true)
-          await new Promise((resolve, reject) => {
-            ctx.res.render = (pageName, opts) => {
-              expect(opts.showAiFeatures).to.equal(true)
-              expect(opts.showAiFeaturesDisabled).to.equal(false)
-              resolve()
-            }
-            ctx.ProjectController.loadEditor(ctx.req, ctx.res, err => {
-              if (err) reject(err)
-            })
-          })
-        })
-
-        it('should set showAiFeatures to false and showAiFeaturesDisabled to false when the user lacks the use-ai permission', async function (ctx) {
-          ctx.PermissionsManager.promises.checkUserPermissions.resolves(false)
-          await new Promise((resolve, reject) => {
-            ctx.res.render = (pageName, opts) => {
-              expect(opts.showAiFeatures).to.equal(false)
-              expect(opts.showAiFeaturesDisabled).to.equal(false)
-              resolve()
-            }
-            ctx.ProjectController.loadEditor(ctx.req, ctx.res, err => {
-              if (err) reject(err)
-            })
-          })
-        })
-
-        it('should set showAiFeatures to false and showAiFeaturesDisabled to false when the user has disabled ai features', async function (ctx) {
-          ctx.PermissionsManager.promises.checkUserPermissions.callsFake(
-            subject => Promise.resolve(typeof subject !== 'string')
-          )
-          ctx.user.aiFeatures = { enabled: false }
-          ctx.UserModel.findById.returns({
-            exec: sinon.stub().resolves(ctx.user),
-          })
-          await new Promise((resolve, reject) => {
-            ctx.res.render = (pageName, opts) => {
-              expect(opts.showAiFeatures).to.equal(false)
-              expect(opts.showAiFeaturesDisabled).to.equal(false)
-              resolve()
-            }
-            ctx.ProjectController.loadEditor(ctx.req, ctx.res, err => {
-              if (err) reject(err)
-            })
-          })
-        })
-
-        it('should set showAiFeatures to false and showAiFeaturesDisabled to false when the user has read-only access', async function (ctx) {
-          ctx.PermissionsManager.promises.checkUserPermissions.resolves(true)
-          ctx.AuthorizationManager.promises.getPrivilegeLevelForProject.resolves(
-            'readOnly'
-          )
-          await new Promise((resolve, reject) => {
-            ctx.res.render = (pageName, opts) => {
-              expect(opts.showAiFeatures).to.equal(false)
-              expect(opts.showAiFeaturesDisabled).to.equal(false)
-              resolve()
-            }
-            ctx.ProjectController.loadEditor(ctx.req, ctx.res, err => {
-              if (err) reject(err)
-            })
+      it('should set showAiFeatures to false and showAiFeaturesDisabled to false when the user has read-only access', async function (ctx) {
+        ctx.PermissionsManager.promises.checkUserPermissions.resolves(true)
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProject.resolves(
+          'readOnly'
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.render = (pageName, opts) => {
+            expect(opts.showAiFeatures).to.equal(false)
+            expect(opts.showAiFeaturesDisabled).to.equal(false)
+            resolve()
+          }
+          ctx.ProjectController.loadEditor(ctx.req, ctx.res, err => {
+            if (err) reject(err)
           })
         })
       })
@@ -2002,6 +2794,62 @@ describe('ProjectController', function () {
           resolve()
         }
         ctx.ProjectController.projectEntitiesJson(ctx.req, ctx.res, ctx.next)
+      })
+    })
+
+    describe('when the file tree is in history', function () {
+      beforeEach(function (ctx) {
+        ctx.project = {
+          _id: '507f191e810c19729de860ea',
+          overleaf: { history: { id: '12345', otMigrationStage: 11 } },
+        }
+        ctx.ProjectGetter.promises.getProject = sinon
+          .stub()
+          .resolves(ctx.project)
+        ctx.HistoryOTContentManager.getLatestSnapshot.resolves({
+          snapshot: Snapshot.fromRaw({
+            files: {
+              'things/b.txt': { stringLength: 1, hash: HASH },
+              'main.tex': { stringLength: 1, hash: HASH },
+              'things/a.png': { byteLength: 1, hash: HASH },
+            },
+          }),
+          version: 3,
+        })
+        ctx.HistoryOTContentManager.getEntityTypeFromHistory
+          .withArgs(sinon.match.any, 'main.tex')
+          .returns('doc')
+      })
+
+      it('should list the snapshot entities with a leading slash, sorted by path', async function (ctx) {
+        await new Promise(resolve => {
+          ctx.res.json = data => {
+            expect(data).to.deep.equal({
+              project_id: '507f191e810c19729de860ea',
+              entities: [
+                { path: '/main.tex', type: 'doc' },
+                { path: '/things/a.png', type: 'file' },
+                { path: '/things/b.txt', type: 'file' },
+              ],
+            })
+            resolve()
+          }
+          ctx.ProjectController.projectEntitiesJson(ctx.req, ctx.res, ctx.next)
+        })
+      })
+
+      it('should read the snapshot by history id and not use the mongo file tree', async function (ctx) {
+        await new Promise(resolve => {
+          ctx.res.json = () => {
+            expect(
+              ctx.HistoryOTContentManager.getLatestSnapshot
+            ).to.have.been.calledOnceWithExactly('12345')
+            expect(ctx.ProjectEntityHandler.getAllEntitiesFromProject).not.to
+              .have.been.called
+            resolve()
+          }
+          ctx.ProjectController.projectEntitiesJson(ctx.req, ctx.res, ctx.next)
+        })
       })
     })
 

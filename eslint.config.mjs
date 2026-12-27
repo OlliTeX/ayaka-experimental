@@ -70,6 +70,17 @@ export default [
       '**/*.min.js',
       '**/locales_patches/**',
       '**/public/img/**',
+      // Webpack-generated public assets. These paths are gitignored build
+      // output, not hand-written source; keep them out of local/CI lint debt.
+      'services/web/public/js/**',
+      'services/web/public/minjs/**',
+      'services/web/public/stylesheets/**',
+      'services/web/public/fonts/**',
+      'services/web/public/images/**',
+      'services/web/public/*.mjs',
+      'services/web/public/*.mjs.LICENSE.txt',
+      'services/web/public/*.[0-9a-f]*.mjs',
+      'services/web/public/*.[0-9a-f]*.mjs.LICENSE.txt',
       // Non-JS / non-source files that must never be parsed as JavaScript:
       // YAML fixtures (docker-compose etc.) and editor backup files. Without
       // these, `eslint .` tries to parse them and floods the ratchet with

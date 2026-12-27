@@ -8,6 +8,9 @@ import { UserSettings } from '../../../../../types/user-settings'
 type ProjectSettingsSetterContextValue = {
   setCompiler: (compiler: ProjectSettings['compiler']) => Promise<void>
   setImageName: (imageName: ProjectSettings['imageName']) => Promise<void>
+  setOptimizedCompiles: (
+    optimizedCompiles: ProjectSettings['optimizedCompiles']
+  ) => Promise<void>
   setPng2pdf: (png2pdf: ProjectSettings['png2pdf']) => Promise<void>
   setRootDocId: (rootDocId: ProjectSettings['rootDocId']) => void
   setSpellCheckLanguage: (
@@ -74,6 +77,8 @@ export const ProjectSettingsProvider: FC<React.PropsWithChildren> = ({
     setCompiler,
     imageName,
     setImageName,
+    optimizedCompiles,
+    setOptimizedCompiles,
     png2pdf,
     setPng2pdf,
     rootDocId,
@@ -147,6 +152,8 @@ export const ProjectSettingsProvider: FC<React.PropsWithChildren> = ({
       setCompiler,
       imageName,
       setImageName,
+      optimizedCompiles,
+      setOptimizedCompiles,
       png2pdf,
       setPng2pdf,
       rootDocId,
@@ -213,6 +220,8 @@ export const ProjectSettingsProvider: FC<React.PropsWithChildren> = ({
       setCompiler,
       imageName,
       setImageName,
+      optimizedCompiles,
+      setOptimizedCompiles,
       png2pdf,
       setPng2pdf,
       rootDocId,

@@ -61,7 +61,10 @@ const ProjectOptionsHandler = {
 
   async setOptimizedCompiles(projectId, optimizedCompiles) {
     const conditions = { _id: projectId }
-    const update = { optimizedCompiles: Boolean(optimizedCompiles) }
+    // Keep the legacy field in sync while old editors and the 6.4.1 editor
+    // coexist. The frontend reads either field during the rollout.
+    const value = Boolean(optimizedCompiles)
+    const update = { optimizedCompiles: value, png2pdf: value }
     return Project.updateOne(conditions, update, {})
   },
 

@@ -1393,15 +1393,8 @@ function _finaliseRequest(projectId, options, project, docs, files) {
   const hasPremiumCompiles = ['alpha', 'priority'].includes(
     options.compileGroup
   )
-  // A project's stored image can be stale if the deployment stopped offering
-  // it (e.g. the TeX Live compose env vars were rotated); fall back to the
-  // deployment default (TEX_LIVE_DOCKER_IMAGE) instead of letting the clsi
-  // reject the compile with `invalid image`.
-  const _imageName = resolveCompileImageName(project.imageName)
 
-  // 6.4.1 premium compile gating + editor-position hinting (restored from
-  // upstream 6.4.1 during the BOTH-area merge; the auto-merge dropped these).
-  const _enableCompileOptimizations =
+  const enableCompileOptimizations =
     Boolean(options.optimizedCompiles) && hasPremiumCompiles
 
   const enableCheckpoint =
@@ -1418,6 +1411,7 @@ function _finaliseRequest(projectId, options, project, docs, files) {
           editorOffset: options.topVisiblePosition?.offset,
         }
       : {}
+
   return {
     compile: {
       options: {
@@ -1448,6 +1442,17 @@ function _finaliseRequest(projectId, options, project, docs, files) {
             : resolveCompileImageName(project.imageName)
         ),
         draft: Boolean(options.draft),
+        // enable for premium compiles only
+        png2pdf: enableCompileOptimizations,
+        // enable for premium compiles on an image that has a checkpointing
+        // build; sent only when set, since only a CLSI with the checkpoint
+        // module accepts the option
+        enableCheckpoint: enableCheckpoint || undefined,
+        // a VOR compile restarts from the checkpoint chain, so it is only
+        // meaningful when checkpointing is on
+        vor: enableCheckpoint ? options.vor : undefined,
+        vorEndPage: enableCheckpoint ? options.vorEndPage : undefined,
+        vorViewPage: enableCheckpoint ? options.vorViewPage : undefined,
         stopOnFirstError: Boolean(options.stopOnFirstError),
         check: options.check,
         syncType: options.syncType,

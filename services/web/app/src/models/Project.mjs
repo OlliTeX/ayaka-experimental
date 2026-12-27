@@ -96,7 +96,10 @@ export const ProjectSchema = new Schema(
     trashed: [{ type: ObjectId, ref: 'User' }],
     deletedDocs: [DeletedDocSchema],
     imageName: { type: String },
+    // Legacy name for optimizedCompiles; kept so existing projects and
+    // pre-6.4.1 editors continue to read and write the setting.
     png2pdf: { type: Boolean },
+    optimizedCompiles: { type: Boolean },
     brandVariationId: { type: String },
     track_changes: { type: Object },
     tokens: {

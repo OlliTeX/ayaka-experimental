@@ -22,12 +22,10 @@ export default function PDFToolbarButton({
   return (
     <OLTooltip
       id={tooltipId}
-      description={
-        <>
-          <div>{label}</div>
-          {shortcut && <div>{shortcut}</div>}
-        </>
-      }
+      type="label"
+      description={label}
+      shortcut={shortcut}
+      shortcutBelowLabel
       overlayProps={{ placement: 'bottom' }}
     >
       <OLButton
@@ -35,7 +33,6 @@ export default function PDFToolbarButton({
         className="pdf-toolbar-btn pdfjs-toolbar-button"
         disabled={disabled}
         onClick={onClick}
-        aria-label={label}
       >
         <MaterialIcon type={icon} />
       </OLButton>

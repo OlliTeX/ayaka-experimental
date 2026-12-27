@@ -26,10 +26,19 @@ export default function useProjectWideSettingsSocketListener() {
     [project, updateProject]
   )
 
+  const setOptimizedCompiles = useCallback(
+    (optimizedCompiles: ProjectSettings['optimizedCompiles']) => {
+      if (project) {
+        updateProject({ optimizedCompiles, png2pdf: optimizedCompiles })
+      }
+    },
+    [project, updateProject]
+  )
+
   const setPng2pdf = useCallback(
     (png2pdf: ProjectSettings['png2pdf']) => {
       if (project) {
-        updateProject({ png2pdf })
+        updateProject({ png2pdf, optimizedCompiles: png2pdf })
       }
     },
     [project, updateProject]
@@ -87,6 +96,7 @@ export default function useProjectWideSettingsSocketListener() {
     if (dataAvailable && socket) {
       socket.on('compilerUpdated', setCompiler)
       socket.on('imageNameUpdated', setImageName)
+      socket.on('optimizedCompilesUpdated', setOptimizedCompiles)
       socket.on('png2pdfUpdated', setPng2pdf)
       socket.on('spellCheckLanguageUpdated', setSpellCheckLanguage)
       socket.on('referenceFormatUpdated', setReferenceFormat)
@@ -96,6 +106,10 @@ export default function useProjectWideSettingsSocketListener() {
       return () => {
         socket.removeListener('compilerUpdated', setCompiler)
         socket.removeListener('imageNameUpdated', setImageName)
+        socket.removeListener(
+          'optimizedCompilesUpdated',
+          setOptimizedCompiles
+        )
         socket.removeListener('png2pdfUpdated', setPng2pdf)
         socket.removeListener(
           'spellCheckLanguageUpdated',
@@ -119,6 +133,7 @@ export default function useProjectWideSettingsSocketListener() {
     setCompiler,
     setImageName,
     setReferenceFormat,
+    setOptimizedCompiles,
     setPng2pdf,
     setSpellCheckLanguage,
     setLanguageToolEnabled,

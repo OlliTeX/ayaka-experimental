@@ -62,8 +62,8 @@ export default ProjectEditorHandler = {
       languageToolEnabled: project.languageToolEnabled,
       languageToolPicky: project.languageToolPicky,
       languageToolLanguage: project.languageToolLanguage,
-      png2pdf: project.png2pdf,
-      optimizedCompiles: project.optimizedCompiles,
+      png2pdf: project.png2pdf ?? project.optimizedCompiles,
+      optimizedCompiles: project.optimizedCompiles ?? project.png2pdf,
       deletedByExternalDataSource: project.deletedByExternalDataSource || false,
       imageName: imageName != null ? Path.basename(imageName) : undefined,
     }

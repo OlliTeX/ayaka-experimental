@@ -1,30 +1,38 @@
 import Notification from '@/shared/components/notification'
-import { useTranslation, Trans } from 'react-i18next'
-import { isSplitTestEnabled } from '@/utils/splitTestUtils'
+import { Trans } from 'react-i18next'
+import { useDetachCompileContext as useCompileContext } from '@/shared/context/detach-compile-context'
+import { useSplitTest } from '@/shared/context/split-test-context'
 
 const CheckpointCompilesEnabledReminder = () => {
-  const { t } = useTranslation()
-  if (!isSplitTestEnabled('compile-with-checkpoint')) {
+  // compiles are checkpointed exactly where the visible region can be compiled
+  const { canCompileVisibleRegion } = useCompileContext()
+
+  // the experiment's survey, which the labs page links to as well
+  const surveyLink = useSplitTest('compile-visible-region').info?.badgeInfo?.url
+
+  if (!canCompileVisibleRegion) {
     return null
   }
 
   const content = (
     <Trans
-      i18nKey="incremental_compiles_reusing_last_compile"
+      i18nKey="recompiles_just_got_faster"
       components={[
-        <a href="/labs/participate" target="_blank" rel="noreferrer" />, // eslint-disable-line react/jsx-key, jsx-a11y/anchor-has-content
+        <strong />, // eslint-disable-line react/jsx-key
+        <strong />, // eslint-disable-line react/jsx-key
+        surveyLink ? (
+          // eslint-disable-next-line jsx-a11y/anchor-has-content
+          <a href={surveyLink} target="_blank" rel="noopener noreferrer" />
+        ) : (
+          <span />
+        ),
       ]}
     />
   )
 
   return (
     <div className="notification-list">
-      <Notification
-        title={t('incremental_compiles_are_on')}
-        content={content}
-        type="info"
-        className="mb-0"
-      />
+      <Notification content={content} type="info" className="mb-0" />
     </div>
   )
 }

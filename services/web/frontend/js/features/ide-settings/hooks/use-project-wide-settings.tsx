@@ -11,7 +11,9 @@ import getMeta from '@/utils/meta'
 export default function useProjectWideSettings() {
   // The value will be undefined on mount
   const { project } = useProjectContext()
-  const png2pdfEnabled = Boolean(getMeta('ol-canUsePng2Pdf'))
+  const optimizedCompilesEnabled = Boolean(
+    getMeta('ol-canUseOptimizedCompiles') || getMeta('ol-canUsePng2Pdf')
+  )
   const saveProjectSettings = useSaveProjectSettings()
 
   const setCompiler = useCallback(
@@ -41,6 +43,17 @@ export default function useProjectWideSettings() {
     [saveProjectSettings]
   )
 
+  const setOptimizedCompiles = useCallback(
+    async (newOptimizedCompiles: ProjectSettings['optimizedCompiles']) => {
+      await saveProjectSettings(
+        'optimizedCompiles',
+        newOptimizedCompiles
+      ).catch(debugConsole.error)
+    },
+    [saveProjectSettings]
+  )
+
+  // Legacy alias for editors still serving the pre-optimizedCompiles UI.
   const setPng2pdf = useCallback(
     async (newPng2pdf: ProjectSettings['png2pdf']) => {
       await saveProjectSettings('png2pdf', newPng2pdf).catch(debugConsole.error)
@@ -61,7 +74,10 @@ export default function useProjectWideSettings() {
     setImageName,
     referenceFormat: project?.referenceFormat,
     setReferenceFormat,
-    png2pdf: project?.png2pdf ?? png2pdfEnabled,
+    optimizedCompiles:
+      project?.optimizedCompiles ?? project?.png2pdf ?? optimizedCompilesEnabled,
+    setOptimizedCompiles,
+    png2pdf: project?.png2pdf ?? project?.optimizedCompiles ?? optimizedCompilesEnabled,
     setPng2pdf,
     rootDocId,
     setRootDocId,

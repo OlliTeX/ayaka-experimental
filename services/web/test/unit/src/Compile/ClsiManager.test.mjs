@@ -86,22 +86,7 @@ describe('ClsiManager', function () {
     ctx.response = {
       ok: true,
       status: 200,
-      headers: {
-        raw: sinon
-          .stub()
-          .onFirstCall()
-          .returns({
-            'set-cookie': [`${ctx.clsiCookieKey}=${ctx.newClsiServerId}1`],
-          })
-          .onSecondCall()
-          .returns({
-            'set-cookie': [`${ctx.clsiCookieKey}=${ctx.newClsiServerId}2`],
-          })
-          .onThirdCall()
-          .returns({
-            'set-cookie': [`${ctx.clsiCookieKey}=${ctx.newClsiServerId}3`],
-          }),
-      },
+      headers: {},
     }
 
     ctx.FetchUtils = {
@@ -115,9 +100,17 @@ describe('ClsiManager', function () {
         })
       ),
       fetchStream: sinon.stub(),
+      fetchJson: sinon.stub(),
       RequestFailedError,
     }
     ctx.ClsiCookieManager = {
+      promises: {
+        clearServerId: sinon.stub().resolves(),
+        getServerId: sinon.stub().resolves('clsi-server-id'),
+        setServerId: sinon.stub().resolves(),
+      },
+    }
+    ctx.NewBackendClsiCookieManager = {
       promises: {
         clearServerId: sinon.stub().resolves(),
         getServerId: sinon.stub().resolves('clsi-server-id'),
@@ -161,9 +154,11 @@ describe('ClsiManager', function () {
         getProjectDocsIfMatch: sinon.stub().resolves(),
       },
     }
+    ctx.timers = []
     ctx.Metrics = {
       Timer: class Metrics {
-        constructor() {
+        constructor(...args) {
+          ctx.timers.push(args)
           this.done = sinon.stub()
         }
       },
@@ -184,6 +179,7 @@ describe('ClsiManager', function () {
           priorityCompileBackendClass: 'premium',
         },
         clsi_new: {
+          backendGroupName: 'new',
           doubleCompileFree: {
             sample: 100,
             backendClass: 'n4',
@@ -195,16 +191,16 @@ describe('ClsiManager', function () {
         },
       },
       enablePdfCaching: true,
+      enableCheckpointCompiles: true,
       clsiCookie: { key: 'clsiserver' },
-      safeCompilers: ['pdflatex', 'latex', 'xelatex', 'lualatex'],
+      safeCompilers: ['pdflatex', 'latex', 'xelatex', 'lualatex', 'typst'],
       defaultLatexCompiler: 'pdflatex',
       allowedImageNames: [
         { imageName: 'mock-image-name', hasCheckpointing: true },
         { imageName: 'mock-image-name-no-checkpointing' },
       ],
-      // deployment default (TEX_LIVE_DOCKER_IMAGE); use an image without
-      // checkpointing so the "project has no image" checkpointing test below
-      // keeps expecting enableCheckpoint: false after the fallback kicks in
+      // Fork regression fixture: the deployment default used by the
+      // stale-image fallback test below.
       currentImageName: 'quay.io/sharelatex/mock-image-name-no-checkpointing',
     }
     ctx.ClsiCacheHandler = {
@@ -282,8 +278,21 @@ describe('ClsiManager', function () {
       })
     )
 
+    ctx.getClsiServerIdFromResponse = sinon
+      .stub()
+      .onFirstCall()
+      .returns(`${ctx.newClsiServerId}1`)
+      .onSecondCall()
+      .returns(`${ctx.newClsiServerId}2`)
+      .onThirdCall()
+      .returns(`${ctx.newClsiServerId}3`)
+
     vi.doMock('../../../../app/src/Features/Compile/ClsiCookieManager', () => ({
-      default: () => ctx.ClsiCookieManager,
+      default: backendGroup =>
+        backendGroup === 'new'
+          ? ctx.NewBackendClsiCookieManager
+          : ctx.ClsiCookieManager,
+      getClsiServerIdFromResponse: ctx.getClsiServerIdFromResponse,
     }))
 
     vi.doMock('../../../../app/src/Features/Compile/ClsiStateManager', () => ({
@@ -399,6 +408,7 @@ describe('ClsiManager', function () {
               Accept: 'application/json',
               'Content-Type': 'application/json',
               Cookie: `${ctx.clsiCookieKey}=${ctx.clsiServerId}`,
+              'X-Persisted-CLSI-Server-Id': ctx.clsiServerId,
             },
             signal: sinon.match.instanceOf(AbortSignal),
           }
@@ -530,6 +540,7 @@ describe('ClsiManager', function () {
               Accept: 'application/json',
               'Content-Type': 'application/json',
               Cookie: `${ctx.clsiCookieKey}=${ctx.clsiServerId}`,
+              'X-Persisted-CLSI-Server-Id': ctx.clsiServerId,
             },
             signal: sinon.match.instanceOf(AbortSignal),
           }
@@ -538,6 +549,35 @@ describe('ClsiManager', function () {
 
       it('should get the project with the required fields', function (ctx) {
         ctx.ProjectGetter.promises.getProject.should.not.have.been.called
+      })
+    })
+
+    describe('with a Typst project', function () {
+      beforeEach(function (ctx) {
+        ctx.project.compiler = 'typst'
+        ctx.Settings.apis.clsi_typst = {
+          url: 'http://typst.example.com',
+          downloadHost: 'http://typst-download.example.com',
+        }
+      })
+
+      it('should send the compile request to the Typst CLSI service', async function (ctx) {
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          {
+            compileBackendClass: 'free',
+            compileGroup: 'standard',
+            timeout: 100,
+          }
+        )
+
+        const [url] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(url.host).to.equal('typst.example.com')
+        expect(url.pathname).to.equal(
+          `/project/${ctx.project._id}/user/${ctx.user_id}/compile`
+        )
       })
     })
 
@@ -608,6 +648,204 @@ describe('ClsiManager', function () {
         ])
         ctx.ProjectEntityHandler.getAllDocPathsFromProject.returns({
           'mock-doc-id-1': 'main.tex',
+        })
+      })
+
+      describe('for a caller that does not ask for async', function () {
+        beforeEach(function (ctx) {
+          const outputFiles = ctx.responseBody.compile.outputFiles
+          ctx.responseBody.compile = {
+            status: 'pending',
+            buildId,
+            outputFiles: [],
+            baseHistoryVersion: 42,
+            stateVersion: 0,
+          }
+          ctx.FetchUtils.fetchJson
+            .onFirstCall()
+            .resolves({ status: 'pending', stateVersion: 1 })
+          ctx.FetchUtils.fetchJson
+            .onSecondCall()
+            .resolves({ status: 'success', outputFiles, first: true })
+        })
+
+        it('should ask clsi for an async compile', async function (ctx) {
+          await sendHistoryRequest(ctx)
+          const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+          expect(opts.json.compile.options.async).to.equal(true)
+        })
+
+        it('should wait for the build until it is done', async function (ctx) {
+          const result = await sendHistoryRequest(ctx)
+          expect(result).to.include({ status: 'success', buildId, first: true })
+          expect(result.outputFiles.map(file => file.url)).to.deep.equal(
+            ctx.outputFiles.map(file => file.url)
+          )
+          const [url] = ctx.FetchUtils.fetchJson.secondCall.args
+          expect(url.pathname).to.equal(
+            `/project/${ctx.project._id}/user/${ctx.user_id}/build/${buildId}/wait-for-compile`
+          )
+          expect(url.searchParams.get('stateVersion')).to.equal('1')
+        })
+
+        it('should compile again on another clsi when the build is unavailable', async function (ctx) {
+          ctx.FetchUtils.fetchJson
+            .onSecondCall()
+            .resolves({ status: 'unavailable' })
+          ctx.FetchUtils.fetchJson
+            .onThirdCall()
+            .resolves({ status: 'success', outputFiles: [], first: true })
+          const result = await sendHistoryRequest(ctx)
+          expect(result).to.include({ status: 'success', first: true })
+          expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been
+            .calledTwice
+          const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+          expect(opts.json.compile.options.syncType).to.equal('history-full')
+          expect(ctx.ClsiCookieManager.promises.clearServerId).to.have.been
+            .calledOnce
+        })
+
+        it('should compile again on another clsi when the build expired', async function (ctx) {
+          ctx.FetchUtils.fetchJson
+            .onSecondCall()
+            .resolves({ status: 'expired' })
+          ctx.FetchUtils.fetchJson
+            .onThirdCall()
+            .resolves({ status: 'success', outputFiles: [], first: true })
+          const result = await sendHistoryRequest(ctx)
+          expect(result).to.include({ status: 'success', first: true })
+          expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been
+            .calledTwice
+          expect(ctx.ClsiCookieManager.promises.clearServerId).to.have.been
+            .calledOnce
+        })
+
+        it('should compile again on another clsi when the build expired within the compile request', async function (ctx) {
+          ctx.FetchUtils.fetchStringWithResponse.onFirstCall().resolves({
+            body: JSON.stringify({ compile: { status: 'expired' } }),
+            response: ctx.response,
+          })
+          ctx.FetchUtils.fetchJson
+            .onFirstCall()
+            .resolves({ status: 'success', outputFiles: [], first: true })
+          const result = await sendHistoryRequest(ctx)
+          expect(result).to.include({ status: 'success', first: true })
+          expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been
+            .calledTwice
+          expect(ctx.ClsiCookieManager.promises.clearServerId).to.have.been
+            .calledOnce
+        })
+
+        it('should sync from the version that the other clsi asks for', async function (ctx) {
+          // the version the pending build was of, as web persisted it
+          ctx.redis.get.resolves('42')
+          ctx.FetchUtils.fetchJson
+            .onSecondCall()
+            .resolves({ status: 'expired' })
+          // the other clsi restored version 40, e.g. from clsi-cache
+          ctx.FetchUtils.fetchStringWithResponse.onSecondCall().rejects(
+            new RequestFailedError(
+              'http://clsi.example.com',
+              { method: 'POST' },
+              { status: 409, headers: { raw: () => ({}) } },
+              JSON.stringify({
+                compile: { status: 'missing-updates', baseHistoryVersion: 40 },
+              })
+            )
+          )
+          ctx.FetchUtils.fetchJson
+            .onThirdCall()
+            .resolves({ status: 'success', outputFiles: [], first: true })
+          const result = await sendHistoryRequest(ctx)
+          expect(result).to.include({ status: 'success', first: true })
+          expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been
+            .calledThrice
+          const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+          expect(opts.json.compile.options.syncType).to.equal(
+            'history-incremental'
+          )
+          expect(opts.json.compile.baseHistoryVersion).to.equal(40)
+        })
+
+        it('should give the retry after missing updates a build of its own', async function (ctx) {
+          ctx.FetchUtils.fetchJson
+            .onSecondCall()
+            .resolves({ status: 'expired' })
+          // the build that failed to sync saved its answer for its joiners
+          ctx.FetchUtils.fetchStringWithResponse.onSecondCall().rejects(
+            new RequestFailedError(
+              'http://clsi.example.com',
+              { method: 'POST' },
+              { status: 409, headers: { raw: () => ({}) } },
+              JSON.stringify({
+                compile: { status: 'missing-updates', baseHistoryVersion: 40 },
+              })
+            )
+          )
+          ctx.FetchUtils.fetchJson
+            .onThirdCall()
+            .resolves({ status: 'success', outputFiles: [], first: true })
+          await sendHistoryRequest(ctx, { buildId })
+          const buildIds = ctx.FetchUtils.fetchStringWithResponse
+            .getCalls()
+            .map(call => call.args[1].json.compile.options.buildId)
+          // the same build, on another clsi
+          expect(buildIds.slice(0, 2)).to.deep.equal([buildId, buildId])
+          expect(buildIds[2]).not.to.equal(buildId)
+          expect(buildIds[2]).to.match(/^[0-9a-f]+-[0-9a-f]{16}$/)
+        })
+
+        it('should compile again on another clsi when the clsi of the build is gone', async function (ctx) {
+          ctx.FetchUtils.fetchJson
+            .onSecondCall()
+            .rejects(
+              new RequestFailedError(
+                'http://clsi.example.com',
+                { method: 'GET' },
+                { status: 503, headers: { raw: () => ({}) } },
+                ''
+              )
+            )
+          ctx.FetchUtils.fetchJson
+            .onThirdCall()
+            .resolves({ status: 'success', outputFiles: [], first: true })
+          const result = await sendHistoryRequest(ctx)
+          expect(result).to.include({ status: 'success', first: true })
+          expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been
+            .calledTwice
+          expect(ctx.ClsiCookieManager.promises.clearServerId).to.have.been
+            .calledOnce
+        })
+
+        it('should stop waiting for the build once the compile is out of time', async function (ctx) {
+          const outOfTime = new AbortController()
+          const timeout = AbortSignal.timeout
+          const stub = sinon.stub(AbortSignal, 'timeout').callsFake(ms =>
+            // the time limit of a compile request
+            ms === 12 * 60 * 1000 ? outOfTime.signal : timeout(ms)
+          )
+          let waits = 0
+          ctx.FetchUtils.fetchJson.reset()
+          ctx.FetchUtils.fetchJson.callsFake(async (url, { signal }) => {
+            if (++waits === 3) {
+              outOfTime.abort(new DOMException('timed out', 'TimeoutError'))
+            }
+            signal.throwIfAborted()
+            if (waits > 10) throw new Error('kept waiting')
+            return { status: 'pending', stateVersion: waits }
+          })
+          try {
+            await expect(sendHistoryRequest(ctx)).to.be.rejected
+          } finally {
+            stub.restore()
+          }
+          expect(waits).to.equal(3)
+        })
+
+        it('should leave the build to an async caller', async function (ctx) {
+          const result = await sendHistoryRequest(ctx, { async: true })
+          expect(result).to.include({ status: 'pending', buildId })
+          expect(ctx.FetchUtils.fetchJson).not.to.have.been.called
         })
       })
 
@@ -923,6 +1161,7 @@ describe('ClsiManager', function () {
               Accept: 'application/json',
               'Content-Type': 'application/json',
               Cookie: `${ctx.clsiCookieKey}=${ctx.clsiServerId}`,
+              'X-Persisted-CLSI-Server-Id': ctx.clsiServerId,
             },
             signal: sinon.match.instanceOf(AbortSignal),
           }
@@ -1125,8 +1364,8 @@ describe('ClsiManager', function () {
       })
     })
 
-    describe('with the checkpointing option', function () {
-      it('should ask the clsi to enable checkpointing, leaving the image alone', async function (ctx) {
+    describe('with the optimizedCompiles option', function () {
+      it('should enable png2pdf and checkpointing, leaving the image alone', async function (ctx) {
         await ctx.ClsiManager.promises.sendRequest(
           null,
           ctx.project._id,
@@ -1134,6 +1373,7 @@ describe('ClsiManager', function () {
           {
             timeout: 100,
             compileGroup: 'priority',
+            optimizedCompiles: true,
             checkpointing: true,
           }
         )
@@ -1145,12 +1385,69 @@ describe('ClsiManager', function () {
               compile: {
                 options: {
                   imageName: ctx.project.imageName,
+                  png2pdf: true,
                   enableCheckpoint: true,
                 },
               },
             },
           })
         )
+      })
+
+      it('should forward vorEndPage when checkpointing is enabled', async function (ctx) {
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          {
+            timeout: 100,
+            compileGroup: 'priority',
+            optimizedCompiles: true,
+            checkpointing: true,
+            vor: true,
+            vorEndPage: 7,
+            vorViewPage: 5,
+          }
+        )
+
+        expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been.calledWith(
+          sinon.match.any,
+          sinon.match({
+            json: {
+              compile: {
+                options: {
+                  enableCheckpoint: true,
+                  vor: true,
+                  vorEndPage: 7,
+                  vorViewPage: 5,
+                },
+              },
+            },
+          })
+        )
+      })
+
+      it('should drop vorEndPage when checkpointing is not enabled', async function (ctx) {
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          {
+            timeout: 100,
+            compileGroup: 'standard',
+            optimizedCompiles: true,
+            checkpointing: true,
+            vor: true,
+            vorEndPage: 7,
+            vorViewPage: 5,
+          }
+        )
+
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.enableCheckpoint).to.be.undefined
+        expect(opts.json.compile.options.vor).to.be.undefined
+        expect(opts.json.compile.options.vorEndPage).to.be.undefined
+        expect(opts.json.compile.options.vorViewPage).to.be.undefined
       })
 
       it('should not enable checkpointing for a standard compileGroup', async function (ctx) {
@@ -1161,6 +1458,7 @@ describe('ClsiManager', function () {
           {
             timeout: 100,
             compileGroup: 'standard',
+            optimizedCompiles: true,
             checkpointing: true,
           }
         )
@@ -1169,13 +1467,20 @@ describe('ClsiManager', function () {
           sinon.match.any,
           sinon.match({
             json: {
-              compile: { options: { enableCheckpoint: false } },
+              compile: {
+                options: {
+                  compileGroup: 'standard',
+                  png2pdf: false,
+                },
+              },
             },
           })
         )
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.enableCheckpoint).to.be.undefined
       })
 
-      it('should not enable checkpointing without the option', async function (ctx) {
+      it('should not enable either optimisation without the option', async function (ctx) {
         await ctx.ClsiManager.promises.sendRequest(
           null,
           ctx.project._id,
@@ -1193,15 +1498,17 @@ describe('ClsiManager', function () {
               compile: {
                 options: {
                   imageName: ctx.project.imageName,
-                  enableCheckpoint: false,
+                  png2pdf: false,
                 },
               },
             },
           })
         )
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.enableCheckpoint).to.be.undefined
       })
 
-      it('should not enable checkpointing when the image has no checkpointing build', async function (ctx) {
+      it('should keep png2pdf but not checkpointing when the image has no checkpointing build', async function (ctx) {
         ctx.project.imageName = 'mock-image-name-no-checkpointing'
         await ctx.ClsiManager.promises.sendRequest(
           null,
@@ -1210,6 +1517,7 @@ describe('ClsiManager', function () {
           {
             timeout: 100,
             compileGroup: 'priority',
+            optimizedCompiles: true,
             checkpointing: true,
           }
         )
@@ -1218,13 +1526,15 @@ describe('ClsiManager', function () {
           sinon.match.any,
           sinon.match({
             json: {
-              compile: { options: { enableCheckpoint: false } },
+              compile: { options: { png2pdf: true } },
             },
           })
         )
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.enableCheckpoint).to.be.undefined
       })
 
-      it('should not enable checkpointing when the project has no image', async function (ctx) {
+      it('should keep png2pdf but not checkpointing when the project has no image', async function (ctx) {
         delete ctx.project.imageName
         await ctx.ClsiManager.promises.sendRequest(
           null,
@@ -1233,6 +1543,7 @@ describe('ClsiManager', function () {
           {
             timeout: 100,
             compileGroup: 'priority',
+            optimizedCompiles: true,
             checkpointing: true,
           }
         )
@@ -1241,10 +1552,12 @@ describe('ClsiManager', function () {
           sinon.match.any,
           sinon.match({
             json: {
-              compile: { options: { enableCheckpoint: false } },
+              compile: { options: { png2pdf: true } },
             },
           })
         )
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.enableCheckpoint).to.be.undefined
       })
 
       it('should look up the image ignoring the registry host', async function (ctx) {
@@ -1256,6 +1569,7 @@ describe('ClsiManager', function () {
           {
             timeout: 100,
             compileGroup: 'priority',
+            optimizedCompiles: true,
             checkpointing: true,
           }
         )
@@ -1269,11 +1583,8 @@ describe('ClsiManager', function () {
           })
         )
       })
-    })
 
-    describe('with a stored image that the deployment no longer offers', function () {
-      it('should fall back to the deployment default image', async function (ctx) {
-        // e.g. the operator rotated ALL_TEX_LIVE_DOCKER_IMAGES / TEX_LIVE_DOCKER_IMAGE
+      it('should fall back to the deployment default when the stored image is no longer offered', async function (ctx) {
         ctx.project.imageName = 'quay.io/sharelatex/texlive-full:2023.1'
         await ctx.ClsiManager.promises.sendRequest(
           null,
@@ -1298,10 +1609,9 @@ describe('ClsiManager', function () {
           })
         )
       })
-    })
 
-    describe('with the png2pdf option', function () {
-      beforeEach(async function (ctx) {
+      it('should keep png2pdf but not checkpointing when the global setting is disabled', async function (ctx) {
+        ctx.Settings.enableCheckpointCompiles = false
         await ctx.ClsiManager.promises.sendRequest(
           null,
           ctx.project._id,
@@ -1309,50 +1619,215 @@ describe('ClsiManager', function () {
           {
             timeout: 100,
             compileGroup: 'priority',
-            png2pdf: true,
+            optimizedCompiles: true,
+            checkpointing: true,
           }
         )
-      })
 
-      it('should add the png2pdf option into the request', function (ctx) {
         expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been.calledWith(
           sinon.match.any,
           sinon.match({
-            json: { compile: { options: { png2pdf: true } } },
+            json: {
+              compile: { options: { png2pdf: true } },
+            },
           })
         )
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.enableCheckpoint).to.be.undefined
       })
-    })
 
-    describe('with the png2pdf option and standard compileGroup', function () {
-      beforeEach(async function (ctx) {
+      it('should keep png2pdf but not checkpointing outside the checkpointing rollout', async function (ctx) {
         await ctx.ClsiManager.promises.sendRequest(
           null,
           ctx.project._id,
           ctx.user_id,
           {
             timeout: 100,
-            compileGroup: 'standard',
-            png2pdf: true,
+            compileGroup: 'priority',
+            optimizedCompiles: true,
+            vor: true,
+            vorEndPage: 7,
+            vorViewPage: 5,
           }
         )
+
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.png2pdf).to.equal(true)
+        expect(opts.json.compile.options.enableCheckpoint).to.be.undefined
+        expect(opts.json.compile.options.vor).to.be.undefined
       })
 
-      it('should force the png2pdf option to false in the request', function (ctx) {
-        expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been.calledWith(
-          sinon.match.any,
-          sinon.match({
-            json: {
-              compile: {
-                options: {
-                  compileGroup: 'standard',
-                  png2pdf: false,
-                },
-              },
-            },
-          })
+      it('should enable checkpointing and vor without optimizedCompiles', async function (ctx) {
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          {
+            timeout: 100,
+            compileGroup: 'priority',
+            optimizedCompiles: false,
+            checkpointing: true,
+            vor: true,
+            vorEndPage: 7,
+            vorViewPage: 5,
+          }
         )
+
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.png2pdf).to.equal(false)
+        expect(opts.json.compile.options.enableCheckpoint).to.equal(true)
+        expect(opts.json.compile.options.vor).to.equal(true)
+        expect(opts.json.compile.options.vorEndPage).to.equal(7)
+        expect(opts.json.compile.options.vorViewPage).to.equal(5)
       })
+    })
+
+    describe('with an async compile', function () {
+      // a clsi without async compiles turns the field away
+      for (const [async, expected] of [
+        [true, true],
+        [undefined, undefined],
+      ]) {
+        it(`should ask clsi for async=${expected} when asked for ${async}`, async function (ctx) {
+          await ctx.ClsiManager.promises.sendRequest(
+            null,
+            ctx.project._id,
+            ctx.user_id,
+            { async }
+          )
+          const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+          expect(opts.json.compile.options.async).to.equal(expected)
+        })
+
+        it(`should time the request to clsi apart when asked for async=${async}`, async function (ctx) {
+          await ctx.ClsiManager.promises.sendRequest(
+            null,
+            ctx.project._id,
+            ctx.user_id,
+            { async }
+          )
+          expect(ctx.timers).to.deep.include([
+            'compile.currentBackend',
+            1,
+            { async: async ? 'true' : 'false' },
+          ])
+        })
+      }
+
+      it('should send the context to record the build with, and its limits', async function (ctx) {
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          {
+            async: true,
+            asyncContext: { analyticsId: 'a1' },
+            ownerAnalyticsId: 'o1',
+            timeout: 60,
+          }
+        )
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.asyncContext).to.deep.equal({
+          analyticsId: 'a1',
+          limits: { ownerAnalyticsId: 'o1', timeout: 60 },
+        })
+      })
+
+      it('should send a wait override with an async compile', async function (ctx) {
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { async: true, waitOverrideMs: 15_000 }
+        )
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.waitOverrideMs).to.equal(15_000)
+      })
+
+      it('should send no context with a sync compile', async function (ctx) {
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { asyncContext: { analyticsId: 'a1' } }
+        )
+        const [, opts] = ctx.FetchUtils.fetchStringWithResponse.lastCall.args
+        expect(opts.json.compile.options.asyncContext).to.be.undefined
+      })
+
+      it('should not count the bibliography logs of a build still running', async function (ctx) {
+        ctx.responseBody = {
+          compile: {
+            status: 'pending',
+            buildId: '18fbe9e7564-30dcb2f71250c690',
+            outputFiles: [],
+          },
+        }
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { async: true }
+        )
+        expect(ctx.Metrics.count).not.to.have.been.calledWith('blg_output_file')
+      })
+
+      it('should pass on the state of the build', async function (ctx) {
+        ctx.responseBody = {
+          compile: {
+            status: 'pending',
+            buildId: '18fbe9e7564-30dcb2f71250c690',
+            outputFiles: [],
+            stateVersion: 0,
+          },
+        }
+        const result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { async: true }
+        )
+        expect(result).to.include({ stateVersion: 0 })
+      })
+    })
+
+    describe('when the compile joined an async build', function () {
+      it('should pass on the originating analytics context', async function (ctx) {
+        const asyncContext = {
+          analyticsId: 'originating-analytics-id',
+          compileTrigger: 'initial',
+        }
+        ctx.responseBody.compile.first = true
+        ctx.responseBody.compile.asyncContext = asyncContext
+
+        const result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          {}
+        )
+
+        expect(result.asyncContext).to.deep.equal(asyncContext)
+      })
+
+      for (const [first, counted] of [
+        [true, true],
+        [false, false],
+      ]) {
+        it(`should pass on first=${first} and count the bibliography logs: ${counted}`, async function (ctx) {
+          ctx.responseBody.compile.first = first
+          const result = await ctx.ClsiManager.promises.sendRequest(
+            null,
+            ctx.project._id,
+            ctx.user_id,
+            {}
+          )
+          expect(result.first).to.equal(first)
+          expect(ctx.Metrics.count.calledWith('blg_output_file')).to.equal(
+            counted
+          )
+        })
+      }
     })
 
     describe('with a failed compile', function () {
@@ -1461,6 +1936,269 @@ describe('ClsiManager', function () {
       })
     })
 
+    describe('when another compile of the project is running', function () {
+      beforeEach(async function (ctx) {
+        ctx.FetchUtils.fetchStringWithResponse.onCall(0).rejects(
+          new RequestFailedError(
+            'http://clsi.example.com',
+            { method: 'POST' },
+            { status: 423, headers: { raw: () => ({}) } },
+            // a clsi that predates joins names the build that runs
+            JSON.stringify({
+              compile: {
+                status: 'compile-in-progress',
+                buildId: '18fbe9e7564-30dcb2f71250c690',
+              },
+            })
+          )
+        )
+        ctx.result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { compileBackendClass: 'free', compileGroup: 'standard' }
+        )
+      })
+
+      it('should answer that a compile is in progress, without a build', function (ctx) {
+        expect(ctx.result.status).to.equal('compile-in-progress')
+        expect(ctx.result.buildId).to.be.undefined
+        expect(ctx.result.clsiServerId).to.be.undefined
+      })
+    })
+
+    describe('when CLSI returns a non-success response carrying a server id', function () {
+      beforeEach(async function (ctx) {
+        ctx.FetchUtils.fetchStringWithResponse.rejects(
+          new RequestFailedError(
+            'https://clsi.example.com',
+            { method: 'POST' },
+            { status: 413 }
+          )
+        )
+        ctx.result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { compileBackendClass: 'free', compileGroup: 'standard' }
+        )
+      })
+
+      it('should update the cookie persistence with the server id from the error response', function (ctx) {
+        expect(
+          ctx.ClsiCookieManager.promises.setServerId
+        ).to.have.been.calledWith(
+          ctx.project._id,
+          ctx.user_id,
+          'standard',
+          'free',
+          `${ctx.newClsiServerId}1`,
+          ctx.clsiServerId
+        )
+      })
+
+      it('should map the error response to a compile status', function (ctx) {
+        expect(ctx.result.status).to.equal('project-too-large')
+      })
+    })
+
+    describe('when CLSI returns 421 and the retry also fails', function () {
+      beforeEach(function (ctx) {
+        const failWith = status =>
+          new RequestFailedError(
+            'https://clsi.example.com',
+            { method: 'POST' },
+            { status }
+          )
+        ctx.FetchUtils.fetchStringWithResponse.onCall(0).rejects(failWith(421))
+        ctx.FetchUtils.fetchStringWithResponse.onCall(1).rejects(failWith(421))
+        ctx.FetchUtils.fetchStringWithResponse.onCall(2).rejects(failWith(421))
+      })
+
+      it('should retry once then return unavailable', async function (ctx) {
+        const result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          {
+            compileBackendClass: 'free',
+            compileGroup: 'standard',
+          }
+        )
+        expect(result.status).to.equal('unavailable')
+        expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been.calledTwice
+      })
+    })
+
+    describe('when CLSI returns 421 and the retry is unavailable', function () {
+      beforeEach(async function (ctx) {
+        const failWith = status =>
+          new RequestFailedError(
+            'https://clsi.example.com',
+            { method: 'POST' },
+            { status }
+          )
+        ctx.FetchUtils.fetchStringWithResponse.onCall(0).rejects(failWith(421))
+        ctx.FetchUtils.fetchStringWithResponse.onCall(1).rejects(failWith(503))
+        ctx.result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { compileBackendClass: 'free', compileGroup: 'standard' }
+        )
+      })
+
+      it('should compile once more on a new clsi server', function (ctx) {
+        expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been.calledThrice
+        expect(
+          ctx.ClsiCookieManager.promises.clearServerId
+        ).to.have.been.calledWith(ctx.project._id, ctx.user_id, 'free')
+      })
+
+      it('should return a success status', function (ctx) {
+        expect(ctx.result.status).to.equal('success')
+      })
+    })
+
+    describe('without a persisted clsi server id', function () {
+      beforeEach(async function (ctx) {
+        ctx.ClsiCookieManager.promises.getServerId.resolves(undefined)
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { compileBackendClass: 'free', compileGroup: 'standard' }
+        )
+      })
+
+      it('should send neither a cookie nor the persisted clsi server id', function (ctx) {
+        const { headers } =
+          ctx.FetchUtils.fetchStringWithResponse.firstCall.args[1]
+        expect(headers).not.to.have.property('Cookie')
+        expect(headers).not.to.have.property('X-Persisted-CLSI-Server-Id')
+      })
+    })
+
+    describe('when CLSI returns 421 and the retry succeeds', function () {
+      beforeEach(async function (ctx) {
+        const misdirected = { status: 421 }
+        ctx.FetchUtils.fetchStringWithResponse
+          .onCall(0)
+          .rejects(
+            new RequestFailedError(
+              'https://clsi.example.com',
+              { method: 'POST' },
+              misdirected
+            )
+          )
+        // haproxy sets a cookie for the server that rejected the request,
+        // and none on the retry that already carries that cookie.
+        ctx.getClsiServerIdFromResponse.reset()
+        ctx.getClsiServerIdFromResponse.withArgs(misdirected).returns('clsi-b')
+        ctx.result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { compileBackendClass: 'free', compileGroup: 'standard' }
+        )
+      })
+
+      it('should persist the server that rejected the request', function (ctx) {
+        expect(
+          ctx.ClsiCookieManager.promises.setServerId.firstCall
+        ).to.have.been.calledWith(
+          ctx.project._id,
+          ctx.user_id,
+          'standard',
+          'free',
+          'clsi-b',
+          ctx.clsiServerId
+        )
+      })
+
+      it('should send the retry to that server', function (ctx) {
+        const { headers } =
+          ctx.FetchUtils.fetchStringWithResponse.secondCall.args[1]
+        expect(headers.Cookie).to.equal(`${ctx.clsiCookieKey}=clsi-b`)
+        expect(headers['X-Persisted-CLSI-Server-Id']).to.equal('clsi-b')
+      })
+
+      it('should write the server the retry went to again', function (ctx) {
+        expect(
+          ctx.ClsiCookieManager.promises.setServerId.secondCall
+        ).to.have.been.calledWith(
+          ctx.project._id,
+          ctx.user_id,
+          'standard',
+          'free',
+          'clsi-b',
+          'clsi-b'
+        )
+      })
+
+      it('should return the server the retry went to', function (ctx) {
+        expect(ctx.result.status).to.equal('success')
+        expect(ctx.result.clsiServerId).to.equal('clsi-b')
+      })
+    })
+
+    describe('when CLSI returns 421 without a new cookie', function () {
+      beforeEach(async function (ctx) {
+        ctx.FetchUtils.fetchStringWithResponse
+          .onCall(0)
+          .rejects(
+            new RequestFailedError(
+              'https://clsi.example.com',
+              { method: 'POST' },
+              { status: 421 }
+            )
+          )
+        ctx.getClsiServerIdFromResponse.reset()
+        ctx.result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { compileBackendClass: 'free', compileGroup: 'standard' }
+        )
+      })
+
+      it('should retry without a cookie or the persisted clsi server id', function (ctx) {
+        const { headers } =
+          ctx.FetchUtils.fetchStringWithResponse.secondCall.args[1]
+        expect(headers).not.to.have.property('Cookie')
+        expect(headers).not.to.have.property('X-Persisted-CLSI-Server-Id')
+        expect(ctx.result.status).to.equal('success')
+      })
+    })
+
+    describe('when CLSI returns 421 and the persistence cannot be updated', function () {
+      beforeEach(async function (ctx) {
+        ctx.FetchUtils.fetchStringWithResponse
+          .onCall(0)
+          .rejects(
+            new RequestFailedError(
+              'https://clsi.example.com',
+              { method: 'POST' },
+              { status: 421 }
+            )
+          )
+        ctx.ClsiCookieManager.promises.setServerId
+          .onFirstCall()
+          .rejects(new Error('redis is down'))
+        ctx.result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { compileBackendClass: 'free', compileGroup: 'standard' }
+        )
+      })
+
+      it('should still retry on the new server', function (ctx) {
+        expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been.calledTwice
+        expect(ctx.result.status).to.equal('success')
+      })
+    })
+
     describe('when the resources fail the precompile check', function () {
       beforeEach(function (ctx) {
         ctx.ClsiFormatChecker.checkRecoursesForProblems.throws(
@@ -1516,6 +2254,28 @@ describe('ClsiManager', function () {
           )
         )
       })
+      it('should persist each backend with its own cookie manager', function (ctx) {
+        expect(
+          ctx.ClsiCookieManager.promises.setServerId
+        ).to.have.been.calledWith(
+          ctx.project._id,
+          ctx.user_id,
+          'standard',
+          'free',
+          `${ctx.newClsiServerId}1`,
+          ctx.clsiServerId
+        )
+        expect(
+          ctx.NewBackendClsiCookieManager.promises.setServerId
+        ).to.have.been.calledWith(
+          ctx.project._id,
+          ctx.user_id,
+          'standard',
+          'n4',
+          `${ctx.newClsiServerId}2`,
+          ctx.clsiServerId
+        )
+      })
       it('should record an event', function (ctx) {
         expect(
           ctx.AnalyticsManager.recordEventForUserInBackground
@@ -1531,6 +2291,35 @@ describe('ClsiManager', function () {
           pdfSize: 42,
           newPdfSize: 42,
         })
+      })
+    })
+
+    describe('when a new backend is configured and the compile is async', function () {
+      beforeEach(async function (ctx) {
+        ctx.Settings.apis.clsi_new.url = 'https://compiles.somewhere.test'
+        ctx.responseBody = {
+          compile: {
+            status: 'pending',
+            buildId: '18fbe9e7564-30dcb2f71250c690',
+            outputFiles: [],
+          },
+        }
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          {
+            compileBackendClass: 'free',
+            compileGroup: 'standard',
+            async: true,
+          }
+        )
+        // wait for the background task to finish
+        await setTimeout(0)
+      })
+
+      it('makes no request to the new backend', function (ctx) {
+        expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been.calledOnce
       })
     })
 
@@ -1672,6 +2461,7 @@ describe('ClsiManager', function () {
               Accept: 'application/json',
               'Content-Type': 'application/json',
               Cookie: `${ctx.clsiCookieKey}=${ctx.clsiServerId}`,
+              'X-Persisted-CLSI-Server-Id': ctx.clsiServerId,
             },
             signal: sinon.match.instanceOf(AbortSignal),
           }
@@ -1683,6 +2473,23 @@ describe('ClsiManager', function () {
         expect(ctx.result.outputFiles.map(f => f.path)).to.have.members(
           ctx.outputFiles.map(f => f.path)
         )
+      })
+    })
+
+    describe('when the response does not set a new clsiserverid cookie', function () {
+      // haproxy sends no Set-Cookie when it routed to the persisted server
+      beforeEach(async function (ctx) {
+        ctx.getClsiServerIdFromResponse.reset()
+        ctx.getClsiServerIdFromResponse.returns(undefined)
+        ctx.result = await ctx.ClsiManager.promises.sendExternalRequest(
+          ctx.submissionId,
+          ctx.clsiRequest,
+          { compileBackendClass: 'free', compileGroup: 'standard' }
+        )
+      })
+
+      it('should fall back to the persisted clsiServerId', function (ctx) {
+        expect(ctx.result.clsiServerId).to.equal(ctx.clsiServerId)
       })
     })
 
@@ -1717,6 +2524,127 @@ describe('ClsiManager', function () {
             {}
           )
         ).to.be.rejected
+      })
+    })
+  })
+
+  describe('waitForCompile', function () {
+    const buildId = '18fbe9e7564-30dcb2f71250c690'
+
+    beforeEach(function (ctx) {
+      ctx.FetchUtils.fetchJson.resolves({ status: 'success', outputFiles: [] })
+      ctx.waitForCompile = (clsiServerId, { stateVersion, signal } = {}) =>
+        ctx.ClsiManager.promises.waitForCompile(
+          ctx.project._id,
+          ctx.user_id,
+          buildId,
+          clsiServerId,
+          { compileBackendClass: 'free', compileGroup: 'standard' },
+          15_000,
+          stateVersion,
+          signal
+        )
+      ctx.requestedUrl = () => ctx.FetchUtils.fetchJson.lastCall.args[0]
+    })
+
+    it('should wait on the clsi it is given', async function (ctx) {
+      await ctx.waitForCompile('clsi-3')
+      expect(ctx.requestedUrl().pathname).to.equal(
+        `/project/${ctx.project._id}/user/${ctx.user_id}/build/${buildId}/wait-for-compile`
+      )
+      expect(ctx.requestedUrl().searchParams.get('clsiserverid')).to.equal(
+        'clsi-3'
+      )
+      expect(ctx.requestedUrl().searchParams.get('timeoutMs')).to.equal('15000')
+    })
+
+    it('should pass on the state of the build that the caller saw', async function (ctx) {
+      await ctx.waitForCompile('clsi-3', { stateVersion: 2 })
+      expect(ctx.requestedUrl().searchParams.get('stateVersion')).to.equal('2')
+    })
+
+    it('should send no state for a caller that saw none', async function (ctx) {
+      await ctx.waitForCompile('clsi-3')
+      expect(ctx.requestedUrl().searchParams.has('stateVersion')).to.equal(
+        false
+      )
+    })
+
+    for (const status of ['unavailable', 'expired']) {
+      it(`should leave the clsi of the next compile to clsi-lb when the build is ${status}`, async function (ctx) {
+        ctx.FetchUtils.fetchJson.resolves({ status, outputFiles: [] })
+        await ctx.waitForCompile('clsi-3')
+        expect(ctx.ClsiCookieManager.promises.clearServerId).not.to.have.been
+          .called
+      })
+    }
+
+    it('should stop waiting on clsi once its caller gave up', async function (ctx) {
+      const ac = new AbortController()
+      await ctx.waitForCompile('clsi-3', { signal: ac.signal })
+      const { signal } = ctx.FetchUtils.fetchJson.lastCall.args[1]
+      ac.abort()
+      expect(signal.aborted).to.equal(true)
+    })
+
+    it('should time out a wait of a caller without a signal', async function (ctx) {
+      await ctx.waitForCompile('clsi-3')
+      const { signal } = ctx.FetchUtils.fetchJson.lastCall.args[1]
+      expect(signal).to.be.an.instanceOf(AbortSignal)
+    })
+
+    it('should not look up a clsi when given none', async function (ctx) {
+      await ctx.waitForCompile(null)
+      expect(ctx.requestedUrl().searchParams.has('clsiserverid')).to.equal(
+        false
+      )
+      expect(ctx.ClsiCookieManager.promises.getServerId).not.to.have.been.called
+    })
+
+    describe('once the build is done', function () {
+      beforeEach(function (ctx) {
+        ctx.answer = first => ({
+          status: 'success',
+          outputFiles: [
+            {
+              path: 'output.blg',
+              type: 'blg',
+              url: `http://clsi.example.com/project/${ctx.project._id}/user/${ctx.user_id}/build/${buildId}/output/output.blg`,
+              build: buildId,
+            },
+          ],
+          first,
+          asyncContext: { analyticsId: 'a1' },
+          instanceType: 'c4d',
+        })
+      })
+
+      it('should pass on the first answer with its context', async function (ctx) {
+        ctx.FetchUtils.fetchJson.resolves(ctx.answer(true))
+        const result = await ctx.waitForCompile('clsi-3')
+        expect(result).to.deep.include({
+          first: true,
+          asyncContext: { analyticsId: 'a1' },
+          instanceType: 'c4d',
+        })
+      })
+
+      it('should count the bibliography logs of the first answer', async function (ctx) {
+        ctx.FetchUtils.fetchJson.resolves(ctx.answer(true))
+        await ctx.waitForCompile('clsi-3')
+        expect(ctx.Metrics.count).to.have.been.calledWith(
+          'blg_output_file',
+          1,
+          1,
+          { path: 'top-level' }
+        )
+      })
+
+      it('should not count the bibliography logs of a later answer', async function (ctx) {
+        ctx.FetchUtils.fetchJson.resolves(ctx.answer(false))
+        const result = await ctx.waitForCompile('clsi-3')
+        expect(result.first).to.equal(false)
+        expect(ctx.Metrics.count).not.to.have.been.calledWith('blg_output_file')
       })
     })
   })
@@ -1771,6 +2699,25 @@ describe('ClsiManager', function () {
       })
     })
 
+    describe('without a clsiserverid', function () {
+      beforeEach(async function (ctx) {
+        await ctx.ClsiManager.promises.deleteAuxFiles(
+          ctx.project._id,
+          ctx.user_id,
+          { compileBackendClass: 'free', compileGroup: 'standard' }
+        )
+      })
+
+      it('should clear the clsi persistence after the delete request wrote to it', function (ctx) {
+        expect(
+          ctx.ClsiCookieManager.promises.clearServerId
+        ).to.have.been.calledWith(ctx.project._id, ctx.user_id, 'free')
+        expect(
+          ctx.ClsiCookieManager.promises.clearServerId
+        ).to.have.been.calledAfter(ctx.ClsiCookieManager.promises.setServerId)
+      })
+    })
+
     describe('when a new backend is configured', function () {
       beforeEach(async function (ctx) {
         ctx.Settings.apis.clsi_new.url = 'https://compiles.somewhere.test'
@@ -1789,7 +2736,7 @@ describe('ClsiManager', function () {
           ctx.ClsiCookieManager.promises.clearServerId
         ).to.have.been.calledWith(ctx.project._id, ctx.user_id, 'premium')
         expect(
-          ctx.ClsiCookieManager.promises.clearServerId
+          ctx.NewBackendClsiCookieManager.promises.clearServerId
         ).to.have.been.calledWith(ctx.project._id, ctx.user_id, 'n4d')
       })
 

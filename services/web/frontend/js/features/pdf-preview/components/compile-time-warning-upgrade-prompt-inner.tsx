@@ -21,7 +21,7 @@ export const CompileTimeWarningUpgradePromptInner: FC<{
             size: 'sm',
           }}
         >
-          {t('start_free_trial')}
+          {t('upgrade_now')}
         </StartFreeTrialButton>
       }
       ariaLive="polite"

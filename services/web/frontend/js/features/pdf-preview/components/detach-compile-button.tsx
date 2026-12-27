@@ -9,15 +9,16 @@ const modifierKey = /Mac/i.test(navigator.platform) ? 'Cmd' : 'Ctrl'
 
 function DetachCompileButton() {
   const { t } = useTranslation()
-  const { compiling, startCompile, hasChanges, isNetworkStalled } =
-    useDetachCompileContext()
+  const {
+    compiling,
+    startCompile,
+    compileVisibleRegion,
+    canCompileVisibleRegion,
+    hasChanges,
+    isNetworkStalled,
+  } = useDetachCompileContext()
 
-  const tooltipElement = (
-    <>
-      {t('recompile_pdf')}{' '}
-      <span className="keyboard-shortcut">({modifierKey} + Enter)</span>
-    </>
-  )
+  const tooltipElement = `${canCompileVisibleRegion ? t('compile_page_tooltip') : t('recompile_pdf')} (${modifierKey} + Enter)`
 
   return (
     <div className="detach-compile-button-container ms-1">
@@ -29,8 +30,10 @@ function DetachCompileButton() {
       >
         <OLButton
           variant="primary"
-          onClick={() => startCompile()}
-          disabled={compiling || isNetworkStalled}
+          onClick={() =>
+            canCompileVisibleRegion ? compileVisibleRegion() : startCompile()
+          }
+          disabled={isNetworkStalled}
           className={classnames('detach-compile-button', {
             'btn-striped-animated': hasChanges,
             'detach-compile-button-disabled': compiling || isNetworkStalled,
@@ -40,7 +43,7 @@ function DetachCompileButton() {
           isLoading={compiling}
           loadingLabel={t('compiling')}
         >
-          {t('recompile')}
+          {canCompileVisibleRegion ? t('recompile_page') : t('recompile')}
         </OLButton>
       </OLTooltip>
     </div>

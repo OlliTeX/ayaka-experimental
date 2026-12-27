@@ -611,6 +611,12 @@ const EditorController = {
           'optimizedCompilesUpdated',
           optimizedCompiles
         )
+        // Old cached editors still listen for the legacy event name.
+        EditorRealTimeController.emitToRoom(
+          projectId,
+          'png2pdfUpdated',
+          optimizedCompiles
+        )
         callback()
       }
     )

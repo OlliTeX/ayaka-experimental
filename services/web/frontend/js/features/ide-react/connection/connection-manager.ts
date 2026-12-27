@@ -276,6 +276,9 @@ export class ConnectionManager extends EventTarget {
 
   private onDisconnect() {
     this.connectionAttempt = null
+    // The next joinProjectResponse determines whether this pod can answer
+    // async compile waits; never carry a capability across pods.
+    this.socket.supportsAsyncCompile = false
     if (this.externalHeartbeatInterval) {
       window.clearInterval(this.externalHeartbeatInterval)
     }
@@ -313,9 +316,11 @@ export class ConnectionManager extends EventTarget {
   private onJoinProjectResponse({
     protocolVersion,
     publicId,
+    supportsAsyncCompile,
   }: {
     protocolVersion: number
     publicId: string
+    supportsAsyncCompile?: boolean
   }) {
     if (
       this.protocolVersion !== -1 &&
@@ -326,6 +331,7 @@ export class ConnectionManager extends EventTarget {
     }
     this.protocolVersion = protocolVersion
     this.socket.publicId = publicId
+    this.socket.supportsAsyncCompile = !!supportsAsyncCompile
     this.connectionAttempt = null
     this.changeState({
       ...this.state,

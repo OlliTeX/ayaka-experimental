@@ -600,6 +600,7 @@ function LLMCompliancePane() {
                                     className="rail-panel-header-button-subdued"
                                     icon="history"
                                     size="sm"
+                                    accessibilityLabel={t('review_history', 'Review history')}
                                     onClick={() => setMenuOpen(open => !open)}
                                 />
                             </OLTooltip>

@@ -131,7 +131,7 @@ export const restoreScrollPosition = () => {
   }
 }
 
-const calculateLineInfo = (view: EditorView) => {
+export const calculateLineInfo = (view: EditorView) => {
   // the top of the scrollDOM element relative to the top of the document
   const { top, height } = view.scrollDOM.getBoundingClientRect()
   const distanceFromDocumentTop = top - view.documentTop

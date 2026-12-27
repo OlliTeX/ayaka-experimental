@@ -15,7 +15,7 @@ export default function PdfCodeCheckFailedBanner() {
     <div className="pdf-code-check-failed-banner-container">
       <div className="pdf-code-check-failed-banner">
         <MaterialIcon unfilled type="picture_as_pdf" />
-        {t('code_check_failed_explanation')}
+        {t('auto_compile_paused_code_check_errors')}
       </div>
     </div>
   )

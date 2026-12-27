@@ -32,6 +32,7 @@ import { buildFileList } from '../../features/pdf-preview/util/file-list'
 import { useLayoutContext } from './layout-context'
 import { useUserContext } from './user-context'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
+import { useVorCompile } from '@/features/pdf-preview/hooks/use-vor-compile'
 import { useDetachContext } from '@/shared/context/detach-context'
 import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
 import { useRootDoc } from '@/shared/hooks/use-root-doc'
@@ -40,7 +41,12 @@ import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 import { getJSON } from '@/infrastructure/fetch-json'
-import { CompileResponseData } from '../../../../types/compile'
+import {
+  CachedBuildResponseData,
+  CompileResponseData,
+  CompileResult,
+  CompileTrigger,
+} from '../../../../types/compile'
 import {
   PdfScrollPosition,
   usePdfScrollPosition,
@@ -54,6 +60,7 @@ import {
 import { captureException } from '@/infrastructure/error-reporter'
 import OError from '@overleaf/o-error'
 import getMeta from '@/utils/meta'
+import { useEditorScrollPosition } from '@/shared/hooks/use-editor-scroll-position'
 import type { Annotation } from '../../../../types/annotation'
 import { useProjectSettingsContext } from '@/features/ide-settings/context/project-settings-context'
 import {
@@ -61,6 +68,9 @@ import {
   useActiveOverallTheme,
 } from '../hooks/use-active-overall-theme'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
+import { useConnectionContext } from '@/features/ide-react/context/connection-context'
+
+const CHECKPOINTING_IMAGES = getMeta('ol-checkpointingImageNames') || []
 
 type PdfFile = Record<string, any>
 
@@ -72,7 +82,7 @@ export type CompileContext = {
   compiling: boolean
   deliveryLatencies: Record<string, any>
   draft: boolean
-  png2pdf: boolean
+  optimizedCompiles: boolean
   error?: string
   fileList?: PdfFileDataList
   hasChanges: boolean
@@ -117,13 +127,47 @@ export type CompileContext = {
     pdfCachingMetrics: { viewerId: string }
   }) => void
   cleanupCompileResult?: () => void
+  compileResult?: CompileResult
   animateCompileDropdownArrow: boolean
   editedSinceCompileStarted: boolean
   lastCompileOptions: any
   setAnimateCompileDropdownArrow: (value: boolean) => void
   recompileFromScratch: () => void
   setCompiling: (value: boolean) => void
+  regionCompileRequested: boolean
+  manualCompileRequested: boolean
+  compileTrigger: CompileTrigger | undefined
   startCompile: (options?: any) => Promise<void>
+  // compile the visible region (a VOR compile, see use-vor-compile), or
+  // the whole document when that is not possible
+  compileVisibleRegion: (trigger?: CompileTrigger) => Promise<void>
+  // whether visible region compiles are on: in the experiment, while the
+  // reader compiles the page in view rather than the whole document
+  canCompileVisibleRegion: boolean
+  // whether the reader can choose between the two, a choice that persists
+  canChooseVisibleRegionMode: boolean
+  // whether the main document is in a folder, where the CLSI cannot yet
+  // compile the visible region; the reader then compiles the whole document
+  rootDocInFolder: boolean
+  setVisibleRegionMode: (value: boolean) => void
+  // whether the PDF on screen came from a visible region compile, so
+  // placeholder pages follow the typeset region
+  isPartialPdf: boolean
+  referenceUpdateStatus:
+    | 'idle'
+    | 'updating'
+    | 'updating-whole-project'
+    | 'failed'
+  hasVisibleRegionChain: boolean
+  showFullCompileReadyStatus: boolean
+  // the PDF viewer's current page and the first and last pages with any
+  // part in view, or null without a viewer
+  pdfViewerPage: number | null
+  setPdfViewerPage: (page: number | null) => void
+  pdfViewerFirstVisiblePage: number | null
+  setPdfViewerFirstVisiblePage: (page: number | null) => void
+  pdfViewerLastVisiblePage: number | null
+  setPdfViewerLastVisiblePage: (page: number | null) => void
   stopCompile: () => void
   setChangedAt: (value: any) => void
   clearCache: () => void
@@ -147,7 +191,12 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
   const { currentDocument } = useEditorOpenDocContext()
   const { role } = useDetachContext()
 
-  const { projectId, joinedOnce, project } = useProjectContext()
+  const {
+    projectId,
+    joinedOnce,
+    project,
+    features: projectFeatures,
+  } = useProjectContext()
   const { rootDocId, imageName, compiler: compilerName } = project || {}
 
   const { pdfPreviewOpen } = useLayoutContext()
@@ -155,12 +204,30 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
   const { features, alphaProgram } = useUserContext()
 
   const { fileTreeData } = useFileTreeData()
-  const { findEntityByPath } = useFileTreePathContext()
+  const { findEntityByPath, pathInFolder } = useFileTreePathContext()
   const getRootDocInfo = useRootDoc()
+  const { getTopVisiblePosition } = useEditorScrollPosition()
   const isNetworkStalled = useIsNetworkStalled()
+
+  const { socket } = useConnectionContext()
 
   // whether a compile is in progress
   const [compiling, setCompiling] = useState(false)
+
+  // whether the compile in progress, or the last one, was asked to stop at
+  // a page rather than compile the whole document
+  const [regionCompileRequested, setRegionCompileRequested] = useState(false)
+  const [manualCompileRequested, setManualCompileRequested] = useState(false)
+  const [compileTrigger, setCompileTrigger] = useState<CompileTrigger>()
+
+  // the PDF viewer's current page and visible page range
+  const [pdfViewerPage, setPdfViewerPage] = useState<number | null>(null)
+  const [pdfViewerFirstVisiblePage, setPdfViewerFirstVisiblePage] = useState<
+    number | null
+  >(null)
+  const [pdfViewerLastVisiblePage, setPdfViewerLastVisiblePage] = useState<
+    number | null
+  >(null)
 
   // whether to show the compile time warning
   const [showCompileTimeWarning, setShowCompileTimeWarning] = useState(false)
@@ -225,7 +292,7 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
   const [pendingInitialCompileFromCache, setPendingInitialCompileFromCache] =
     useState(false)
   // Raw data from clsi-cache, will need post-processing and check settings
-  const [dataFromCache, setDataFromCache] = useState<CompileResponseData>()
+  const [dataFromCache, setDataFromCache] = useState<CachedBuildResponseData>()
 
   // whether the cache is being cleared
   const [clearingCache, setClearingCache] = useState(false)
@@ -248,6 +315,9 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
   // an error that occurred
   const [error, setError] = useState<string>()
+
+  // the current compile, and its outcome once its logs have been read
+  const [compileResult, setCompileResult] = useState<CompileResult>()
 
   // the list of files that can be downloaded
   const [fileList, setFileList] = useState<PdfFileDataList>()
@@ -275,16 +345,28 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     listen: true,
   })
 
-  // ol-canUsePng2Pdf is the single source of truth from the backend: it already
+  // ol-canUseOptimizedCompiles is the single source of truth from the backend: it already
   // accounts for both the split-test rollout and the premium entitlement.
-  const canUsePng2pdf = Boolean(getMeta('ol-canUsePng2Pdf'))
+  const canUseOptimizedCompiles = Boolean(getMeta('ol-canUseOptimizedCompiles'))
 
-  // Optimise images is a project-wide setting, so it is read straight off the
-  // project rather than persisted per user. It is on by default for anyone who
-  // can use it and has not turned it off. Draft mode takes precedence: an
-  // optimized compile is never requested while draft is on, but the project
-  // setting is left alone so it resumes when draft is turned off again.
-  const png2pdf = canUsePng2pdf && (project?.png2pdf ?? true) && !draft
+  const optimizedCompiles =
+    canUseOptimizedCompiles && (project?.optimizedCompiles ?? true)
+
+  // Visible region compiles restart from the checkpoint chain, so they need
+  // the conditions under which ClsiManager checkpoints a compile, and
+  // pdflatex, the only engine the CLSI runs them with.  compileGroup
+  // 'standard' is the only group without premium compiles.
+  const projectCanCompileVisibleRegion =
+    projectFeatures?.compileGroup !== 'standard' &&
+    !!imageName &&
+    CHECKPOINTING_IMAGES.includes(imageName) &&
+    compilerName === 'pdflatex'
+
+  // TODO: remove once the checkpointing image runs visible region compiles
+  // in the main document's folder; ClsiManager has the same check
+  const rootDocInFolder = Boolean(
+    rootDocId && pathInFolder(rootDocId)?.includes('/')
+  )
 
   // whether compiling should stop on first error
   const [stopOnFirstError, setStopOnFirstError] = usePersistedState(
@@ -341,15 +423,21 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       projectId,
       setChangedAt,
       setCompiling,
+      setRegionCompileRequested,
+      setManualCompileRequested,
+      setCompileTrigger,
       setData,
       setFirstRenderDone,
       setDeliveryLatencies,
       setError,
+      setCompileResult,
       cleanupCompileResult,
       compilingRef,
       signal,
       openDocs,
       getRootDocInfo,
+      getTopVisiblePosition,
+      socket,
     })
   })
 
@@ -358,15 +446,20 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     compiler.getRootDocInfo = getRootDocInfo
   }, [compiler, getRootDocInfo])
 
+  // keep the top-visible-position lookup in sync with the compiler
+  useEffect(() => {
+    compiler.getTopVisiblePosition = getTopVisiblePosition
+  }, [compiler, getTopVisiblePosition])
+
   // keep draft setting in sync with the compiler
   useEffect(() => {
     compiler.setOption('draft', draft)
   }, [compiler, draft])
 
-  // keep png2pdf (optimize images) setting in sync with the compiler
+  // keep optimizedCompiles setting in sync with the compiler
   useEffect(() => {
-    compiler.setOption('png2pdf', png2pdf)
-  }, [compiler, png2pdf])
+    compiler.setOption('optimizedCompiles', optimizedCompiles)
+  }, [compiler, optimizedCompiles])
 
   // keep stop on first error setting in sync with the compiler
   useEffect(() => {
@@ -385,10 +478,13 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
   useEffect(() => {
     if (initialCompileFromCache && !pendingInitialCompileFromCache) {
       setPendingInitialCompileFromCache(true)
-      getJSON(`/project/${projectId}/output/cached/output.overleaf.json`, {
-        signal: AbortSignal.timeout(5_000),
-      })
-        .then((data: any) => {
+      getJSON<CachedBuildResponseData>(
+        `/project/${projectId}/output/cached/output.overleaf.json`,
+        {
+          signal: AbortSignal.timeout(5_000),
+        }
+      )
+        .then(data => {
           // Hand data over to next effect, it will wait for project/doc loading.
           setDataFromCache(data)
         })
@@ -416,7 +512,9 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       settingsUpToDate =
         getRootDocInfo().rootDocId === dataFromCache.rootDocId &&
         dataFromCache.options.draft === draft &&
-        Boolean(dataFromCache.options.png2pdf) === png2pdf &&
+        Boolean(dataFromCache.options.png2pdf) === optimizedCompiles &&
+        // a compile of the visible region never stands in for a full one
+        !dataFromCache.options.vorEndPage &&
         // Allow stopOnFirstError to be enabled in the compile from cache and disabled locally.
         // Compiles that passed with stopOnFirstError=true will also pass with stopOnFirstError=false. The inverse does not hold, and we need to recompile.
         !!dataFromCache.options.stopOnFirstError >= stopOnFirstError
@@ -430,7 +528,17 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
     if (settingsUpToDate) {
       sendMB('compile-from-cache', { projectId })
-      setData(dataFromCache)
+      setData({
+        ...dataFromCache,
+        options: {
+          compiler: dataFromCache.options.compiler,
+          draft: dataFromCache.options.draft,
+          imageName: dataFromCache.options.imageName,
+          rootResourcePath: dataFromCache.options.rootResourcePath,
+          stopOnFirstError: dataFromCache.options.stopOnFirstError,
+          optimizedCompiles: Boolean(dataFromCache.options.png2pdf),
+        },
+      })
       setCompiledOnce(true)
     }
     setDataFromCache(undefined)
@@ -448,10 +556,32 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     imageName,
     stopOnFirstError,
     draft,
-    png2pdf,
+    optimizedCompiles,
   ])
 
-  // always compile the PDF once after opening the project, after the doc has loaded
+  // Call useVorCompile before the initial compile to set up compile options correctly
+  const {
+    canCompileVisibleRegion,
+    canChooseVisibleRegionMode,
+    setVisibleRegionMode,
+    compileVisibleRegion,
+    lastCompileKind,
+    hasVisibleRegionChain,
+    showFullCompileReadyStatus,
+    referenceUpdateStatus,
+  } = useVorCompile({
+    projectCanCompileVisibleRegion,
+    rootDocInFolder,
+    compiler,
+    compiling,
+    data,
+    setCompiledOnce,
+    pdfViewerPage,
+    pdfViewerFirstVisiblePage,
+    pdfViewerLastVisiblePage,
+  })
+
+  // initial compile: always compile the PDF once after opening the project, after the doc has loaded
   useEffect(() => {
     if (
       !compiledOnce &&
@@ -460,7 +590,10 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       !pendingInitialCompileFromCache
     ) {
       setCompiledOnce(true)
-      compiler.compile({ isAutoCompileOnLoad: true })
+      compiler.compile({
+        isAutoCompileOnLoad: true,
+        compileTrigger: 'initial',
+      })
     }
   }, [
     compiledOnce,
@@ -516,6 +649,11 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
         setClsiServerId(data.clsiServerId) // set in scope, for PdfSynctexController
       }
 
+      const compileResult: CompileResult = {
+        status: data.status,
+        isAutoCompileOnChange: !!data.options.isAutoCompileOnChange,
+      }
+
       if (data.outputFiles) {
         const outputFiles = new Map()
 
@@ -544,6 +682,14 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
             setLogEntryAnnotations(
               buildLogEntryAnnotationsRef.current(result.logEntries.all)
             )
+            // skip if a newer compile has started, since these logs aren't its result
+            if (!abortController.signal.aborted && !compilingRef.current) {
+              setCompileResult({
+                ...compileResult,
+                errors: result.logEntries.errors.length,
+                warnings: result.logEntries.warnings.length,
+              })
+            }
 
             // sample compile stats for real users
             if (!alphaProgram) {
@@ -591,6 +737,8 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
             }
           }
         )
+      } else {
+        setCompileResult(compileResult)
       }
 
       switch (data.status) {
@@ -713,12 +861,18 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
   // start a compile manually
   const startCompile = useCallback(
-    (options: any) => {
+    async (options: any = {}) => {
       setCompiledOnce(true)
-      return compiler.compile(options)
+      await compiler.compile({
+        compileTrigger: 'button',
+        ...options,
+        isManualCompile: true,
+      })
     },
     [compiler, setCompiledOnce]
   )
+
+  const isPartialPdf = lastCompileKind === 'visible-region'
 
   // stop a compile manually
   const stopCompile = useCallback(() => {
@@ -758,7 +912,10 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
   // clear the cache then run a compile, triggered by a menu item
   const recompileFromScratch = useCallback(() => {
     clearCache().then(() => {
-      compiler.compile()
+      compiler.compile({
+        isManualCompile: true,
+        compileTrigger: 'clear-cache-recompile',
+      })
     })
   }, [clearCache, compiler])
 
@@ -775,9 +932,10 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       clsiServerId,
       codeCheckFailed,
       compiling,
+      compileResult,
       deliveryLatencies,
       draft,
-      png2pdf,
+      optimizedCompiles,
       editedSinceCompileStarted,
       error,
       fileList,
@@ -788,7 +946,8 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       lastCompileOptions,
       logEntryAnnotations,
       logEntries,
-      pdfDownloadUrl: pdfFile?.pdfDownloadUrl,
+      // the URL to hand the PDF on with: none for a partial PDF
+      pdfDownloadUrl: isPartialPdf ? undefined : pdfFile?.pdfDownloadUrl,
       pdfFile,
       pdfUrl: pdfFile?.pdfUrl,
       pdfViewer,
@@ -811,6 +970,24 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       setStopOnValidationError,
       showLogs,
       startCompile,
+      compileVisibleRegion,
+      canCompileVisibleRegion,
+      canChooseVisibleRegionMode,
+      rootDocInFolder,
+      setVisibleRegionMode,
+      isPartialPdf,
+      referenceUpdateStatus,
+      hasVisibleRegionChain,
+      showFullCompileReadyStatus,
+      regionCompileRequested,
+      manualCompileRequested,
+      compileTrigger,
+      pdfViewerPage,
+      setPdfViewerPage,
+      pdfViewerFirstVisiblePage,
+      setPdfViewerFirstVisiblePage,
+      pdfViewerLastVisiblePage,
+      setPdfViewerLastVisiblePage,
       stopCompile,
       stopOnFirstError,
       stopOnValidationError,
@@ -835,9 +1012,10 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       clsiServerId,
       codeCheckFailed,
       compiling,
+      compileResult,
       deliveryLatencies,
       draft,
-      png2pdf,
+      optimizedCompiles,
       editedSinceCompileStarted,
       error,
       fileList,
@@ -866,6 +1044,24 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       showCompileTimeWarning,
       showLogs,
       startCompile,
+      compileVisibleRegion,
+      canCompileVisibleRegion,
+      canChooseVisibleRegionMode,
+      rootDocInFolder,
+      setVisibleRegionMode,
+      isPartialPdf,
+      referenceUpdateStatus,
+      hasVisibleRegionChain,
+      showFullCompileReadyStatus,
+      regionCompileRequested,
+      manualCompileRequested,
+      compileTrigger,
+      pdfViewerPage,
+      setPdfViewerPage,
+      pdfViewerFirstVisiblePage,
+      setPdfViewerFirstVisiblePage,
+      pdfViewerLastVisiblePage,
+      setPdfViewerLastVisiblePage,
       stopCompile,
       stopOnFirstError,
       stopOnValidationError,

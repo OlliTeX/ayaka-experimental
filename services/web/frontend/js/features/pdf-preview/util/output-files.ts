@@ -30,6 +30,8 @@ export function handleOutputFiles(
 
   outputFile.editorId = outputFile.editorId || EDITOR_SESSION_ID
   outputFile.clsiCacheShard = data.clsiCacheShard || 'cache'
+  outputFile.rootDocId = data.rootDocId
+  outputFile.downloadId = data.options?.downloadId
 
   // build the URL for viewing the PDF in the preview UI
   const params = new URLSearchParams()
@@ -207,6 +209,7 @@ export function buildLogEntryAnnotations(
       entry.file = normalizeFilePath(entry.file, rootDocDirname)
 
       const entity = findEntityByPath(fileTreeData, entry.file)?.entity
+      entry.entityId = entity?._id
 
       if (entity) {
         if (!(entity._id in logEntryAnnotations)) {

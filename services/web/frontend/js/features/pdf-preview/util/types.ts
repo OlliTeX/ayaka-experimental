@@ -6,6 +6,7 @@ export type LogEntry = {
   level: ErrorLevel
   key: string
   file?: string
+  entityId?: string
   column?: number
   line?: number
   ruleId?: string
@@ -27,6 +28,7 @@ export type ErrorLevel =
 
 export type SourceLocation = {
   file?: string
+  entityId?: string
   // `line should be either a number or null (i.e. not required), but currently sometimes we get
   // an empty string (from BibTeX errors).
   line?: number | string | null

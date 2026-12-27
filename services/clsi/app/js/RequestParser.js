@@ -318,7 +318,6 @@ function _parseAttribute(name, attribute, options) {
         throw new Error(`${name} attribute should be an array`)
       }
     } else if (options.type != null) {
-       
       if (typeof attribute !== options.type) {
         throw new Error(`${name} attribute should be a ${options.type}`)
       }

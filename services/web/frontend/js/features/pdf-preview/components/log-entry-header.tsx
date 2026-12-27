@@ -6,7 +6,6 @@ import {
   ElementType,
   useCallback,
   KeyboardEventHandler,
-  useMemo,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
@@ -19,7 +18,6 @@ import useResizeObserver from '@/features/preview/hooks/use-resize-observer'
 import OLIconButton from '@/shared/components/ol/ol-icon-button'
 import importOverleafModules from '../../../../macros/import-overleaf-module.macro'
 import MaterialIcon from '@/shared/components/material-icon'
-import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
 import { useFileTreeOpenContext } from '@/features/ide-react/context/file-tree-open-context'
 import { useDetachCompileContext as useCompileContext } from '@/shared/context/detach-compile-context'
 
@@ -60,7 +58,6 @@ function LogEntryHeader({
   const { t } = useTranslation()
   const logLocationSpanRef = useRef<HTMLSpanElement>(null)
   const [locationSpanOverflown, setLocationSpanOverflown] = useState(false)
-  const { findEntityByPath } = useFileTreePathContext()
   const { openEntity } = useFileTreeOpenContext()
   const { isNetworkStalled } = useCompileContext()
 
@@ -109,14 +106,11 @@ function LogEntryHeader({
   ) : null
 
   const headerTitleText = logType ? `${logType} ${headerTitle}` : headerTitle
-  const fileData = useMemo(
-    () => file && findEntityByPath(file),
-    [file, findEntityByPath]
-  )
+  const entityId = sourceLocation?.entityId
   const showGoToCodeButton =
     showSourceLocationLink &&
-    !!fileData &&
-    !(fileData.entity._id === openEntity?.entity._id && !line)
+    !!entityId &&
+    !(entityId === openEntity?.entity._id && !line)
 
   const handleKeyDown: KeyboardEventHandler<HTMLDivElement> = useCallback(
     event => {
@@ -166,13 +160,13 @@ function LogEntryHeader({
 
       {actionButtonsOverride ?? (
         <div className="log-entry-header-actions">
-          {showGoToCodeButton && (
-            <OLTooltip
-              id={`go-to-location-${locationText}`}
-              description={t('go_to_code_location')}
-              overlayProps={{ placement: 'bottom' }}
-            >
-              {isNetworkStalled ? (
+          {showGoToCodeButton &&
+            (isNetworkStalled ? (
+              <OLTooltip
+                id={`go-to-location-${locationText}`}
+                description={t('go_to_code_location')}
+                overlayProps={{ placement: 'bottom' }}
+              >
                 <span className="d-inline-block">
                   <OLIconButton
                     onClick={onSourceLocationClick}
@@ -182,16 +176,16 @@ function LogEntryHeader({
                     disabled
                   />
                 </span>
-              ) : (
-                <OLIconButton
-                  onClick={onSourceLocationClick}
-                  variant="ghost"
-                  icon="my_location"
-                  accessibilityLabel={t('go_to_code_location')}
-                />
-              )}
-            </OLTooltip>
-          )}
+              </OLTooltip>
+            ) : (
+              <OLIconButton
+                onClick={onSourceLocationClick}
+                variant="ghost"
+                icon="my_location"
+                accessibilityLabel={t('go_to_code_location')}
+                tooltip={{ overlayProps: { placement: 'bottom' } }}
+              />
+            ))}
           {actionComponents.map(({ import: { default: Component }, path }) => (
             <Component key={path} logEntry={logEntry} id={id} />
           ))}

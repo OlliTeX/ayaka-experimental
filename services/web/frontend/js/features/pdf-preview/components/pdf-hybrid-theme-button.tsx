@@ -1,11 +1,9 @@
-import OLTooltip from '@/shared/components/ol/ol-tooltip'
-import { useCallback, useId } from 'react'
+import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDetachCompileContext as useCompileContext } from '../../../shared/context/detach-compile-context'
 import OLIconButton from '@/shared/components/ol/ol-icon-button'
 
 export const PdfHybridThemeButton = () => {
-  const id = useId()
   const { t } = useTranslation()
   const {
     pdfViewer,
@@ -38,20 +36,15 @@ export const PdfHybridThemeButton = () => {
     : t('invert_pdf_preview_colors')
 
   return (
-    <OLTooltip
-      id={id}
-      description={tooltipText}
-      overlayProps={{ placement: 'bottom' }}
-    >
-      <OLIconButton
-        icon="invert_colors"
-        accessibilityLabel={tooltipText}
-        variant="link"
-        active={darkModePdf}
-        className="pdf-toolbar-btn toolbar-item theme-toggle-btn"
-        onClick={onClick}
-        style={{ position: 'relative' }}
-      />
-    </OLTooltip>
+    <OLIconButton
+      icon="invert_colors"
+      accessibilityLabel={tooltipText}
+      variant="link"
+      active={darkModePdf}
+      className="pdf-toolbar-btn toolbar-item theme-toggle-btn"
+      onClick={onClick}
+      style={{ position: 'relative' }}
+      tooltip={{ overlayProps: { placement: 'bottom' } }}
+    />
   )
 }

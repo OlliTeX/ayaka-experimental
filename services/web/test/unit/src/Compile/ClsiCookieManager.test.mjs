@@ -41,7 +41,45 @@ describe('ClsiCookieManager', function () {
     }))
     vi.doMock('@overleaf/fetch-utils', () => ctx.fetchUtils)
 
-    ctx.ClsiCookieManager = (await import(modulePath)).default()
+    const mod = await import(modulePath)
+    ctx.ClsiCookieManager = mod.default()
+    ctx.getClsiServerIdFromResponse = mod.getClsiServerIdFromResponse
+  })
+
+  describe('getClsiServerIdFromResponse', function () {
+    it('returns the clsiserverid cookie when present', function (ctx) {
+      const response = {
+        headers: {
+          raw: sinon.stub().returns({
+            'set-cookie': [`${ctx.settings.clsiCookie.key}=cookie-server`],
+          }),
+        },
+      }
+      expect(ctx.getClsiServerIdFromResponse(response)).to.equal(
+        'cookie-server'
+      )
+    })
+
+    it('returns undefined when no cookie is present', function (ctx) {
+      const response = {
+        headers: {
+          raw: sinon.stub().returns({}),
+        },
+      }
+      expect(ctx.getClsiServerIdFromResponse(response)).to.equal(undefined)
+    })
+
+    it('returns undefined when clsi cookies are not configured', async function (ctx) {
+      delete ctx.settings.clsiCookie
+      vi.resetModules()
+      const { getClsiServerIdFromResponse } = await import(modulePath)
+      const response = {
+        headers: {
+          raw: sinon.stub().returns({ 'set-cookie': ['other=value'] }),
+        },
+      }
+      expect(getClsiServerIdFromResponse(response)).to.equal(undefined)
+    })
   })
 
   describe('getServerId', function () {
@@ -120,9 +158,11 @@ describe('ClsiCookieManager', function () {
       beforeEach(function (ctx) {
         ctx.response = {
           headers: {
-            'set-cookie': [
-              `${ctx.settings.clsiCookie.key}=${ctx.clsiServerId}`,
-            ],
+            raw: sinon.stub().returns({
+              'set-cookie': [
+                `${ctx.settings.clsiCookie.key}=${ctx.clsiServerId}`,
+              ],
+            }),
           },
         }
         ctx.fetchUtils.fetchNothing.returns(ctx.response)
@@ -157,22 +197,19 @@ describe('ClsiCookieManager', function () {
 
     describe('without a server id in the response', function () {
       beforeEach(function (ctx) {
-        ctx.response = { headers: {} }
+        ctx.response = { headers: { raw: sinon.stub().returns({}) } }
         ctx.fetchUtils.fetchNothing.returns(ctx.response)
       })
-      it('should not set the server id there is no server id in the response', async function (ctx) {
-        ctx.ClsiCookieManager._parseServerIdFromResponse = sinon
-          .stub()
-          .returns(null)
-        await ctx.ClsiCookieManager.promises.setServerId(
-          ctx.project_id,
-          ctx.user_id,
-          'standard',
-          'free',
-          ctx.clsiServerId,
-          null
-        )
-        ctx.redis.setex.called.should.equal(false)
+      it('should not return a server id', async function (ctx) {
+        const serverId =
+          await ctx.ClsiCookieManager.promises._populateServerIdViaRequest(
+            ctx.project_id,
+            ctx.user_id,
+            'standard',
+            'free'
+          )
+        expect(ctx.fetchUtils.fetchNothing).to.have.been.called
+        expect(serverId).to.equal(undefined)
       })
     })
   })
@@ -194,9 +231,6 @@ describe('ClsiCookieManager', function () {
   describe('setServerId', function () {
     beforeEach(function (ctx) {
       ctx.clsiServerId = 'server-id'
-      ctx.ClsiCookieManager._parseServerIdFromResponse = sinon
-        .stub()
-        .returns('clsi-8')
     })
 
     it('should set the server id with a ttl', async function (ctx) {
@@ -213,6 +247,18 @@ describe('ClsiCookieManager', function () {
         ctx.settings.clsiCookie.ttlInSeconds,
         ctx.clsiServerId
       )
+    })
+
+    it('should not persist anything without a server id', async function (ctx) {
+      await ctx.ClsiCookieManager.promises.setServerId(
+        ctx.project_id,
+        ctx.user_id,
+        'standard',
+        'free',
+        undefined,
+        undefined
+      )
+      expect(ctx.redis.setex).not.to.have.been.called
     })
 
     it('should set the server id with the regular ttl for reg instance', async function (ctx) {
@@ -267,9 +313,6 @@ describe('ClsiCookieManager', function () {
         .returns(ctx.redis_secondary)
       vi.resetModules()
       ctx.ClsiCookieManager2 = (await import(modulePath)).default()
-      ctx.ClsiCookieManager2._parseServerIdFromResponse = sinon
-        .stub()
-        .returns('clsi-8')
       await ctx.ClsiCookieManager2.promises.setServerId(
         ctx.project_id,
         ctx.user_id,
@@ -341,6 +384,23 @@ describe('ClsiCookieManager', function () {
           'clsi-lb-switch-backend',
           1,
           { status: 'cycle' }
+        )
+      })
+
+      it('should not probe when the server id did not change', async function (ctx) {
+        await ctx.ClsiCookieManager.promises.setServerId(
+          ctx.project_id,
+          ctx.user_id,
+          'standard',
+          'free',
+          ctx.clsiServerId,
+          ctx.clsiServerId
+        )
+        expect(ctx.fetchUtils.fetchStringWithResponse).not.to.have.been.called
+        expect(ctx.redis.setex).to.have.been.calledWith(
+          `clsiserver:free:${ctx.project_id}:${ctx.user_id}`,
+          ctx.settings.clsiCookie.ttlInSeconds,
+          ctx.clsiServerId
         )
       })
     })

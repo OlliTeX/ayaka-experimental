@@ -156,6 +156,20 @@ describe('CompileManager', function () {
       })
     })
 
+    it('should pass on the state of a pending build', async function (ctx) {
+      ctx.ClsiManager.promises.sendRequest.resolves({
+        status: 'pending',
+        outputFiles: [],
+        stateVersion: 0,
+      })
+      const result = await ctx.CompileManager.promises.compile(
+        ctx.project_id,
+        ctx.user_id,
+        {}
+      )
+      expect(result).to.include({ stateVersion: 0 })
+    })
+
     describe('successfully', function () {
       let result
       beforeEach(async function (ctx) {
@@ -210,6 +224,7 @@ describe('CompileManager', function () {
             rootDoc_id: 'mock-root-doc-id-123',
             compileBackendClass: 'free',
             ownerAnalyticsId: 'abc',
+            compiler: 'latex',
           }
         )
       })
@@ -220,8 +235,95 @@ describe('CompileManager', function () {
         expect(result).to.haveOwnProperty('outputFiles', ctx.outputFiles)
       })
 
+      it('should pass on the originating analytics context', async function (ctx) {
+        const asyncContext = {
+          analyticsId: 'originating-analytics-id',
+          compileTrigger: 'initial',
+        }
+        ctx.ClsiManager.promises.sendRequest.resolves({
+          status: 'success',
+          outputFiles: [],
+          asyncContext,
+        })
+
+        const result = await ctx.CompileManager.promises.compile(
+          ctx.project_id,
+          ctx.user_id,
+          {}
+        )
+
+        expect(result.asyncContext).to.equal(asyncContext)
+      })
+
+      it('should add canonical project analytics to the compile context', async function (ctx) {
+        ctx.project.compiler = 'pdflatex'
+        ctx.project.imageName = 'quay.io/sharelatex/texlive-full:2026.rolling'
+        const analyticsContext = {}
+        const options = {
+          asyncContext: analyticsContext,
+          async: true,
+        }
+
+        const result = await ctx.CompileManager.promises.compile(
+          ctx.project_id,
+          ctx.user_id,
+          options
+        )
+
+        expect(analyticsContext).to.deep.equal({
+          compiler: 'pdflatex',
+          texliveVersion: '2026.rolling',
+        })
+        expect(result).to.include({
+          compiler: 'pdflatex',
+          texliveVersion: '2026.rolling',
+        })
+        expect(
+          ctx.ClsiManager.promises.sendRequest.lastCall.args[3].asyncContext
+        ).to.equal(analyticsContext)
+      })
+
+      it('should preserve the originating context of a joined async build', async function (ctx) {
+        const asyncContext = {
+          analyticsId: 'originating-analytics-id',
+          compileTrigger: 'initial',
+        }
+        ctx.ClsiManager.promises.sendRequest.resolves({
+          status: 'success',
+          outputFiles: [],
+          first: true,
+          asyncContext,
+        })
+
+        const result = await ctx.CompileManager.promises.compile(
+          ctx.project_id,
+          ctx.user_id,
+          {}
+        )
+
+        expect(result.asyncContext).to.equal(asyncContext)
+      })
+
       it('should time the compile', function (ctx) {
         ctx.timer.done.called.should.equal(true)
+      })
+
+      it('should time a sync compile apart from an async one', function (ctx) {
+        expect(ctx.Metrics.Timer).to.have.been.calledWith('editor.compile', 1, {
+          async: 'false',
+        })
+      })
+    })
+
+    describe('when async', function () {
+      it('should time the compile apart from a sync one', async function (ctx) {
+        ctx.CompileManager._checkIfAutoCompileLimitHasBeenHit = async () => true
+        await ctx.CompileManager.promises.compile(ctx.project_id, ctx.user_id, {
+          async: true,
+        })
+        expect(ctx.Metrics.Timer).to.have.been.calledWith('editor.compile', 1, {
+          async: 'true',
+        })
       })
     })
 
@@ -299,7 +401,10 @@ describe('CompileManager', function () {
       ctx.ProjectGetter.promises.getProject = sinon
         .stub()
         .resolves(
-          (ctx.project = { owner_ref: (ctx.owner_id = 'owner-id-123') })
+          (ctx.project = {
+            owner_ref: (ctx.owner_id = 'owner-id-123'),
+            compiler: 'latex',
+          })
         )
       ctx.UserGetter.promises.getUser = sinon
         .stub()
@@ -317,7 +422,11 @@ describe('CompileManager', function () {
 
     it('should look up the owner of the project', function (ctx) {
       ctx.ProjectGetter.promises.getProject
-        .calledWith(ctx.project_id, { owner_ref: 1, fromV1TemplateId: 1 })
+        .calledWith(ctx.project_id, {
+          owner_ref: 1,
+          compiler: 1,
+          fromV1TemplateId: 1,
+        })
         .should.equal(true)
     })
 
@@ -340,6 +449,7 @@ describe('CompileManager', function () {
           compileGroup: ctx.group,
           compileBackendClass: 'premium',
           ownerAnalyticsId: 'abc',
+          compiler: 'latex',
         })
         .should.equal(true)
     })
@@ -514,6 +624,12 @@ describe('CompileManager', function () {
       ctx.CompileManager.promises.getProjectCompileLimits = sinon
         .stub()
         .resolves((ctx.limits = { compileGroup: 'mock-compile-group' }))
+      ctx.ProjectRootDocManager.promises.ensureRootDocumentIsValid = sinon
+        .stub()
+        .resolves({
+          rootDocId: 'mock-root-doc-id-123',
+          rootResourcePath: '/folder/main.tex',
+        })
       ctx.ClsiManager.promises.wordCount = sinon.stub().resolves(wordCount)
       result = await ctx.CompileManager.promises.wordCount(
         ctx.project_id,
@@ -544,13 +660,48 @@ describe('CompileManager', function () {
       )
     })
 
-    it('should not look the root doc up itself', function (ctx) {
+    it('should not check the root doc', function (ctx) {
       expect(ctx.ProjectRootDocManager.promises.ensureRootDocumentIsValid).not
-        .to.exist
+        .to.have.been.called
     })
 
     it('should resolve with the wordCount from the ClsiManager', function () {
       expect(result).to.equal(wordCount)
+    })
+
+    describe('without rootResourcePath given', function () {
+      it('should use the validated root doc path', async function (ctx) {
+        await ctx.CompileManager.promises.wordCount(
+          ctx.project_id,
+          ctx.user_id,
+          false,
+          undefined,
+          undefined
+        )
+        expect(
+          ctx.ProjectRootDocManager.promises.ensureRootDocumentIsValid
+        ).to.have.been.calledWith(ctx.project_id)
+        expect(
+          ctx.ClsiManager.promises.wordCount.lastCall.args[5]
+        ).to.deep.equal({ rootResourcePath: 'folder/main.tex' })
+      })
+    })
+
+    describe('without a root doc', function () {
+      it('should reject before asking the clsi', async function (ctx) {
+        ctx.ProjectRootDocManager.promises.ensureRootDocumentIsValid.resolves()
+        ctx.ClsiManager.promises.wordCount.resetHistory()
+        await expect(
+          ctx.CompileManager.promises.wordCount(
+            ctx.project_id,
+            ctx.user_id,
+            false,
+            undefined,
+            undefined
+          )
+        ).to.be.rejectedWith('no main file specified')
+        expect(ctx.ClsiManager.promises.wordCount).not.to.have.been.called
+      })
     })
   })
 })

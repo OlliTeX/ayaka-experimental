@@ -40,13 +40,11 @@ function PdfCompileTime() {
   return (
     <OLTooltip
       id="pdf-compile-time"
+      type="label"
       description={t('last_compile_duration', { seconds })}
       overlayProps={{ placement: 'bottom' }}
     >
-      <span
-        className="toolbar-pdf-compile-time"
-        aria-label={t('last_compile_duration', { seconds })}
-      >
+      <span className="toolbar-pdf-compile-time" role="img">
         {compiling ? (
           <MaterialIcon type="hourglass_top" />
         ) : (

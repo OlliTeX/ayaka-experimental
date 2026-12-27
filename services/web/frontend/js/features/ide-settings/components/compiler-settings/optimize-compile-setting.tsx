@@ -7,22 +7,25 @@ import { useSetCompilationSettingWithEvent } from '@/features/ide-settings/hooks
 
 export default function OptimizeCompilesSetting() {
   const { t } = useTranslation()
-  const png2pdfEnabled = getMeta('ol-canUsePng2Pdf')
-  const { png2pdf, setPng2pdf } = useProjectSettingsContext()
+  const optimizedCompileEnabled = Boolean(
+    getMeta('ol-canUseOptimizedCompiles') || getMeta('ol-canUsePng2Pdf')
+  )
+  const { optimizedCompiles, setOptimizedCompiles, png2pdf } =
+    useProjectSettingsContext()
   const { write } = usePermissionsContext()
-  const changePng2pdf = useSetCompilationSettingWithEvent(
+  const changeOptimizedCompiles = useSetCompilationSettingWithEvent(
     'optimize-compiles',
-    setPng2pdf
+    setOptimizedCompiles
   )
 
-  return png2pdfEnabled ? (
+  return optimizedCompileEnabled ? (
     <ToggleSetting
       id="optimizeCompiles"
       label={t('optimise_images_recommended')}
       description={t('speed_up_compiles_by_reusing_images')}
       disabled={!write}
-      checked={png2pdf}
-      onChange={changePng2pdf}
+      checked={optimizedCompiles ?? png2pdf}
+      onChange={changeOptimizedCompiles}
     />
   ) : null
 }

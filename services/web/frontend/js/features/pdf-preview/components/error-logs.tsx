@@ -11,7 +11,7 @@ import { useDetachCompileContext as useCompileContext } from '@/shared/context/d
 import { Nav, NavLink, TabContainer, TabContent } from 'react-bootstrap'
 import { LogEntry as LogEntryData } from '@/features/pdf-preview/util/types'
 import LogEntry from './log-entry'
-import TimeoutUpgradePromptNew from '@/features/pdf-preview/components/timeout-upgrade-prompt-new'
+import TimeoutUpgradePrompt from '@/features/pdf-preview/components/timeout-upgrade-prompt'
 import getMeta from '@/utils/meta'
 import PdfClearCacheButton from '@/features/pdf-preview/components/pdf-clear-cache-button'
 import PdfDownloadFilesButton from '@/features/pdf-preview/components/pdf-download-files-button'
@@ -91,7 +91,7 @@ function ErrorLogs({
           )}
 
           {compileTimeout < 60 && error === 'timedout' ? (
-            <TimeoutUpgradePromptNew />
+            <TimeoutUpgradePrompt />
           ) : (
             <>{error && <PdfPreviewError error={error} />}</>
           )}

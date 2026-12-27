@@ -30,10 +30,11 @@ export default function useSynctex(): {
   canSyncToPdf: boolean
 } {
   const { projectId, project } = useProjectContext()
-  const rootDocId = project?.rootDocId
 
   const { clsiServerId, pdfFile, position, setShowLogs, setHighlights } =
     useCompileContext()
+
+  const rootDocId = pdfFile?.rootDocId ?? project?.rootDocId
 
   const { selectedEntities } = useFileTreeData()
   const { findEntityByPath, dirname, pathInFolder } = useFileTreePathContext()
@@ -149,34 +150,47 @@ export default function useSynctex(): {
     cursorPositionRef.current = cursorPosition
   }, [cursorPosition])
 
-  const syncToPdf = useCallback(() => {
-    const file = getCurrentFilePath()
-    if (!file) {
-      showSynctexNoFileToast()
+  const syncPositionToPdf = useCallback(
+    (cursorPosition: CursorPosition | null) => {
+      const file = getCurrentFilePath()
+      if (!file) {
+        showSynctexNoFileToast()
+        return false
+      }
+
+      if (cursorPosition) {
+        const { row, column } = cursorPosition
+
+        const params = new URLSearchParams({
+          file,
+          line: String(row + 1),
+          column: String(column),
+        }).toString()
+
+        goToPdfLocation(params)
+        return true
+      }
+
       return false
-    }
+    },
+    [getCurrentFilePath, goToPdfLocation]
+  )
 
-    if (cursorPositionRef.current) {
-      const { row, column } = cursorPositionRef.current
+  const syncToPdf = useCallback(
+    () => syncPositionToPdf(cursorPositionRef.current),
+    [syncPositionToPdf]
+  )
 
-      const params = new URLSearchParams({
-        file,
-        line: String(row + 1),
-        column: String(column),
-      }).toString()
-
-      goToPdfLocation(params)
-      return true
-    }
-
-    return false
-  }, [getCurrentFilePath, goToPdfLocation])
-
+  // The editor sends the position it has just moved the cursor to, as
+  // cursorPositionRef only catches up on the next animation frame.
   useEventListener(
     'cursor:editor:syncToPdf',
-    useCallback(() => {
-      syncToPdf()
-    }, [syncToPdf])
+    useCallback(
+      (event: CustomEvent<CursorPosition | undefined>) => {
+        syncPositionToPdf(event.detail ?? cursorPositionRef.current)
+      },
+      [syncPositionToPdf]
+    )
   )
 
   const positionRef = useRef(position)

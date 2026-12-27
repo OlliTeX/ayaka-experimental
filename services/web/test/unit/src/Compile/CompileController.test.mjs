@@ -158,8 +158,11 @@ describe('CompileController', function () {
             .stub()
             .yields(null, false)),
           promises: {
-            featureFlagEnabled: sinon.stub().resolves(false),
+            featureFlagEnabled: (ctx.featureFlagEnabledPromise = sinon
+              .stub()
+              .resolves(false)),
           },
+          getPercentile: (ctx.getPercentile = sinon.stub().returns(1)),
         },
       })
     )
@@ -169,7 +172,12 @@ describe('CompileController', function () {
       () => ({
         default: (ctx.AnalyticsManager = {
           recordEventForSession: sinon.stub(),
+          recordEventForSessionIds: sinon.stub(),
           recordEventForUserInBackground: sinon.stub(),
+          getIdsFromSession: sinon
+            .stub()
+            .returns({ analyticsId: 'a1', userId: ctx.user_id }),
+          getIsLabsUserFromSession: sinon.stub().returns(false),
         }),
       })
     )
@@ -224,6 +232,7 @@ describe('CompileController', function () {
           ctx.res.body.should.equal(
             JSON.stringify({
               status: ctx.status,
+              buildId: ctx.build_id,
               outputFiles: [
                 {
                   path: 'output.pdf',
@@ -269,6 +278,7 @@ describe('CompileController', function () {
           ctx.res.body.should.equal(
             JSON.stringify({
               status: ctx.status,
+              buildId: ctx.build_id,
               outputFiles: [
                 {
                   path: 'output.pdf',
@@ -286,6 +296,358 @@ describe('CompileController', function () {
             })
           )
         })
+      })
+    })
+
+    it('should reject an invalid compile analytics trigger', async function (ctx) {
+      ctx.req.query.compile_trigger = 'not-a-trigger'
+      ctx.next = sinon.stub()
+      setReqValidationModeForTests('enforce')
+      try {
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+      } finally {
+        setReqValidationModeForTests(null)
+      }
+
+      expect(ctx.next).to.have.been.calledWithMatch({
+        name: 'InvalidRequestError',
+      })
+      expect(ctx.CompileManager.promises.compile).not.to.have.been.called
+    })
+
+    describe('with a wait override', function () {
+      beforeEach(function (ctx) {
+        ctx.featureFlagEnabledPromise
+          .withArgs(sinon.match.any, sinon.match.any, 'compile-from-history')
+          .resolves(true)
+        ctx.req.body = { async: true, waitOverrideMs: 15_000 }
+        ctx.CompileManager.promises.compile = sinon.stub().resolves({
+          status: 'pending',
+          outputFiles: [],
+          buildId: ctx.build_id,
+        })
+      })
+
+      it('should pass it on where tests may make a compile wait', async function (ctx) {
+        ctx.settings.allowCompileWaitOverride = true
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+        expect(
+          ctx.CompileManager.promises.compile.firstCall.args[2]
+        ).to.include({ async: true, waitOverrideMs: 15_000 })
+      })
+
+      it('should drop it elsewhere', async function (ctx) {
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+        expect(
+          ctx.CompileManager.promises.compile.firstCall.args[2]
+        ).not.to.have.property('waitOverrideMs')
+      })
+    })
+
+    describe('when the editor asks for an async compile', function () {
+      beforeEach(async function (ctx) {
+        ctx.featureFlagEnabledPromise
+          .withArgs(sinon.match.any, sinon.match.any, 'compile-from-history')
+          .resolves(true)
+        ctx.req.body = { async: true }
+        ctx.CompileManager.promises.compile = sinon.stub().resolves({
+          status: 'pending',
+          outputFiles: [],
+          buildId: ctx.build_id,
+          clsiServerId: 'clsi-1',
+          limits: {
+            compileGroup: 'standard',
+            compileBackendClass: 'n2d',
+            timeout: 60,
+          },
+          stateVersion: 0,
+        })
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+      })
+
+      it('should send no wait override that was not asked for', function (ctx) {
+        expect(
+          ctx.CompileManager.promises.compile.firstCall.args[2]
+        ).not.to.have.property('waitOverrideMs')
+      })
+
+      it('should ask for an async compile', function (ctx) {
+        expect(ctx.CompileManager.promises.compile).to.have.been.calledWith(
+          ctx.projectId,
+          ctx.user_id,
+          sinon.match({ async: true })
+        )
+      })
+
+      it('should answer with the build to wait for', function (ctx) {
+        expect(JSON.parse(ctx.res.body)).to.include({
+          status: 'pending',
+          buildId: ctx.build_id,
+          compileGroup: 'standard',
+          compileBackendClass: 'n2d',
+          clsiServerId: 'clsi-1',
+          stateVersion: 0,
+        })
+      })
+
+      it('should not record the result of a compile still running', function (ctx) {
+        expect(ctx.AnalyticsManager.recordEventForSessionIds).not.to.have.been
+          .called
+      })
+
+      it('should send what it needs to record the build once it is done', function (ctx) {
+        expect(
+          ctx.CompileManager.promises.compile.firstCall.args[2].asyncContext
+        ).to.deep.equal({
+          analyticsId: 'a1',
+          userId: ctx.user_id,
+          isLabsUser: false,
+          isAutoCompile: false,
+          stopOnFirstError: false,
+          isDraftMode: false,
+          isOptimizedCompiles: false,
+        })
+      })
+
+      it('should keep frontend analytics in the async build context', async function (ctx) {
+        ctx.req.query.compile_mode_setting = 'page'
+        ctx.req.query.compile_trigger = 'shortcut'
+
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        expect(
+          ctx.CompileManager.promises.compile.lastCall.args[2].asyncContext
+        ).to.include({
+          compileModeSetting: 'page',
+          compileTrigger: 'shortcut',
+        })
+      })
+    })
+
+    describe('when the editor compiles from history without async', function () {
+      beforeEach(async function (ctx) {
+        ctx.featureFlagEnabledPromise
+          .withArgs(sinon.match.any, sinon.match.any, 'compile-from-history')
+          .resolves(true)
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+      })
+
+      it('should send what it needs to record the build web waits for', function (ctx) {
+        expect(
+          ctx.CompileManager.promises.compile.firstCall.args[2].asyncContext
+        ).to.deep.include({ analyticsId: 'a1', userId: ctx.user_id })
+      })
+    })
+
+    describe('when a sync compile is done', function () {
+      beforeEach(function (ctx) {
+        ctx.compileResult = fields => {
+          const result = {
+            status: 'success',
+            outputFiles: [],
+            buildId: ctx.build_id,
+            clsiServerId: 'clsi-1',
+            instanceType: 'c4d',
+            limits: {
+              compileGroup: 'standard',
+              compileBackendClass: 'n2d',
+              timeout: 60,
+              ownerAnalyticsId: 'o1',
+            },
+            stats: {
+              'latex-runs': 1,
+              'optimisable-png-count': 1,
+              projectHasUnconvertedPngs: 1,
+            },
+            timings: { compileE2E: 1234 },
+            compiler: 'pdflatex',
+            texliveVersion: '2026.rolling',
+            ...fields,
+          }
+          ctx.CompileManager.promises.compile = sinon.stub().resolves(result)
+        }
+      })
+
+      it('should record the result of the compile', async function (ctx) {
+        ctx.compileResult({})
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+        expect(
+          ctx.AnalyticsManager.recordEventForSessionIds
+        ).to.have.been.calledWith(
+          { analyticsId: 'a1', userId: ctx.user_id, isLabsUser: false },
+          'compile-result-backend',
+          sinon.match({
+            projectId: ctx.projectId,
+            ownerAnalyticsId: 'o1',
+            status: 'success',
+            compileTime: 1234,
+            timeout: 60,
+            server: 'faster',
+            clsiServerId: 'clsi-1',
+            instanceType: 'c4d',
+          })
+        )
+        expect(
+          ctx.AnalyticsManager.recordEventForUserInBackground
+        ).to.have.been.calledWith(ctx.user_id, 'compile-with-optimizable-pngs')
+      })
+
+      it('should record visible region analytics', async function (ctx) {
+        ctx.req.query.compile_mode_setting = 'page'
+        ctx.req.query.compile_trigger = 'button'
+        ctx.compileResult({
+          stats: {
+            'checkpoint-vor-restored-compile': 1,
+            'latex-runs': 1,
+          },
+        })
+
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        expect(
+          ctx.AnalyticsManager.recordEventForSessionIds
+        ).to.have.been.calledWith(
+          sinon.match.any,
+          'compile-result-backend',
+          sinon.match({
+            compiler: 'pdflatex',
+            texliveVersion: '2026.rolling',
+            compileModeSetting: 'page',
+            compileModeActual: 'vor-compile',
+            compileTrigger: 'button',
+          })
+        )
+      })
+
+      for (const [compileModeActual, stats] of [
+        ['full', {}],
+        ['restored', { 'checkpoint-restored': 1 }],
+        [
+          'vor-compile',
+          {
+            'checkpoint-restored': 1,
+            'checkpoint-vor-restored-compile': 1,
+          },
+        ],
+        [
+          'vor-scroll',
+          {
+            'checkpoint-restored': 1,
+            'checkpoint-vor-restored-compile': 1,
+            'checkpoint-vor-restored-scroll': 1,
+          },
+        ],
+      ]) {
+        it(`should record ${compileModeActual} as the actual compile mode`, async function (ctx) {
+          ctx.compileResult({ stats })
+          await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+          expect(
+            ctx.AnalyticsManager.recordEventForSessionIds
+          ).to.have.been.calledWith(
+            sinon.match.any,
+            'compile-result-backend',
+            sinon.match({ compileModeActual })
+          )
+        })
+      }
+
+      it('should not record an async build another caller had first', async function (ctx) {
+        ctx.compileResult({ first: false })
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+        expect(ctx.AnalyticsManager.recordEventForSessionIds).not.to.have.been
+          .called
+        expect(ctx.AnalyticsManager.recordEventForUserInBackground).not.to.have
+          .been.called
+      })
+
+      it('should count the first answer of an async build it joined', async function (ctx) {
+        ctx.compileResult({ first: true })
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+        expect(ctx.Metrics.inc).to.have.been.calledWith(
+          'compile-async-first-answer',
+          1,
+          { status: 'success' }
+        )
+        expect(ctx.AnalyticsManager.recordEventForSessionIds).to.have.been
+          .calledOnce
+      })
+
+      it('should record a joined build with the originating analytics context', async function (ctx) {
+        ctx.req.query.compile_mode_setting = 'document'
+        ctx.req.query.compile_trigger = 'shortcut'
+        ctx.compileResult({
+          first: true,
+          asyncContext: {
+            analyticsId: 'originating-analytics-id',
+            userId: 'originating-user-id',
+            isLabsUser: true,
+            compileModeSetting: 'page',
+            compileTrigger: 'initial',
+            compiler: 'pdflatex',
+            texliveVersion: '2026.rolling',
+            isAutoCompile: true,
+            stopOnFirstError: false,
+            isDraftMode: false,
+            isOptimizedCompiles: false,
+            limits: { ownerAnalyticsId: 'o1', timeout: 60 },
+          },
+        })
+
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        expect(
+          ctx.AnalyticsManager.recordEventForSessionIds
+        ).to.have.been.calledWith(
+          {
+            analyticsId: 'originating-analytics-id',
+            userId: 'originating-user-id',
+            isLabsUser: true,
+          },
+          'compile-result-backend',
+          sinon.match({
+            compileModeSetting: 'page',
+            compileTrigger: 'initial',
+          })
+        )
+      })
+
+      it('should not attribute a joined build without context to the joiner', async function (ctx) {
+        ctx.CompileManager.promises.compile = sinon
+          .stub()
+          .callsFake(async (projectId, userId, options) => {
+            options.buildId = 'aaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb'
+            return {
+              status: 'success',
+              outputFiles: [],
+              buildId: 'cccccccccccccccc-dddddddddddddddd',
+              first: true,
+              limits: {
+                ownerAnalyticsId: 'o1',
+                timeout: 60,
+              },
+            }
+          })
+
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        expect(ctx.AnalyticsManager.recordEventForSessionIds).not.to.have.been
+          .called
+        expect(ctx.AnalyticsManager.recordEventForUserInBackground).not.to.have
+          .been.called
+      })
+    })
+
+    describe('when the editor asks for an async compile without compiling from history', function () {
+      beforeEach(async function (ctx) {
+        ctx.req.body = { async: true }
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+      })
+
+      it('should compile synchronously', function (ctx) {
+        // only a compile from history compiles asynchronously, see clsi
+        expect(
+          ctx.CompileManager.promises.compile.firstCall.args[2]
+        ).not.to.have.property('async')
       })
     })
 
@@ -327,6 +689,7 @@ describe('CompileController', function () {
         ctx.res.body.should.equal(
           JSON.stringify({
             status: ctx.status,
+            buildId: ctx.build_id,
             outputFiles: ctx.outputFiles,
             outputFilesArchive: {
               path: 'output.zip',
@@ -389,6 +752,96 @@ describe('CompileController', function () {
       })
     })
 
+    describe('with the vorEndPage attribute', function () {
+      describe('when checkpointing compiles are enabled', function () {
+        beforeEach(async function (ctx) {
+          ctx.featureFlagEnabledPromise
+            .withArgs(sinon.match.any, sinon.match.any, 'png2pdf')
+            .resolves(true)
+          ctx.featureFlagEnabledPromise
+            .withArgs(
+              sinon.match.any,
+              sinon.match.any,
+              'compile-visible-region'
+            )
+            .resolves(true)
+          ctx.req.body = {
+            optimizedCompiles: true,
+            vor: true,
+            vorEndPage: 7,
+            vorViewPage: 5,
+          }
+          await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+        })
+
+        it('should do the compile with checkpointing and the end page', function (ctx) {
+          ctx.CompileManager.promises.compile.should.have.been.calledWith(
+            ctx.projectId,
+            ctx.user_id,
+            {
+              isAutoCompile: false,
+              compileFromClsiCache: true,
+              populateClsiCache: true,
+              compileFromHistory: false,
+              enablePdfCaching: false,
+              fileLineErrors: false,
+              stopOnFirstError: false,
+              editorId: undefined,
+              rootResourcePath: undefined,
+              optimizedCompiles: true,
+              checkpointing: true,
+              vor: true,
+              vorEndPage: 7,
+              vorViewPage: 5,
+            }
+          )
+        })
+      })
+
+      describe('when the client asks for a compile without checkpointing', function () {
+        beforeEach(async function (ctx) {
+          ctx.featureFlagEnabledPromise
+            .withArgs(sinon.match.any, sinon.match.any, 'png2pdf')
+            .resolves(true)
+          ctx.featureFlagEnabledPromise
+            .withArgs(
+              sinon.match.any,
+              sinon.match.any,
+              'compile-visible-region'
+            )
+            .resolves(true)
+          ctx.req.body = {
+            optimizedCompiles: true,
+            vor: true,
+            checkpointing: false,
+          }
+          await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+        })
+
+        it('should not enable checkpointing', function (ctx) {
+          const options = ctx.CompileManager.promises.compile.lastCall.args[2]
+          expect(options.optimizedCompiles).to.equal(true)
+          expect(options.checkpointing).to.be.undefined
+        })
+      })
+
+      describe('when checkpointing compiles are not enabled', function () {
+        beforeEach(async function (ctx) {
+          ctx.req.body = { vor: true, vorEndPage: 7, vorViewPage: 5 }
+          await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+        })
+
+        it('should ignore the end page', function (ctx) {
+          const options = ctx.CompileManager.promises.compile.lastCall.args[2]
+          expect(options.vor).to.be.undefined
+          expect(options.vorEndPage).to.be.undefined
+          expect(options.vorViewPage).to.be.undefined
+          expect(options.optimizedCompiles).to.be.undefined
+          expect(options.checkpointing).to.be.undefined
+        })
+      })
+    })
+
     describe('with an editor id', function () {
       beforeEach(async function (ctx) {
         ctx.req.body = { editorId: '550e8400-e29b-41d4-a716-446655440000' }
@@ -413,6 +866,107 @@ describe('CompileController', function () {
         )
       })
     })
+    describe('with the png2pdf split test enabled', function () {
+      beforeEach(function (ctx) {
+        ctx.featureFlagEnabledPromise
+          .withArgs(ctx.req, ctx.res, 'png2pdf', sinon.match.any)
+          .resolves(true)
+      })
+
+      it('should pass the setting through to the compile options', async function (ctx) {
+        ctx.req.body = { optimizedCompiles: true }
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        expect(ctx.CompileManager.promises.compile).to.have.been.calledWith(
+          ctx.projectId,
+          ctx.user_id,
+          sinon.match({ optimizedCompiles: true })
+        )
+      })
+
+      it('should accept the legacy png2pdf field from an editor on the previous deployment', async function (ctx) {
+        // TODO: remove alongside the body.png2pdf fallback in CompileController
+        ctx.req.body = { png2pdf: true }
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        expect(ctx.CompileManager.promises.compile).to.have.been.calledWith(
+          ctx.projectId,
+          ctx.user_id,
+          sinon.match({ optimizedCompiles: true })
+        )
+      })
+
+      it('should prefer the current field when an editor sends both', async function (ctx) {
+        ctx.req.body = { optimizedCompiles: false, png2pdf: true }
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        expect(ctx.CompileManager.promises.compile).to.have.been.calledWith(
+          ctx.projectId,
+          ctx.user_id,
+          sinon.match({ optimizedCompiles: false })
+        )
+      })
+
+      it('should not enable the optimisation when the client leaves it out', async function (ctx) {
+        ctx.req.body = {}
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        expect(ctx.CompileManager.promises.compile).to.have.been.calledWith(
+          ctx.projectId,
+          ctx.user_id,
+          sinon.match({ optimizedCompiles: false })
+        )
+      })
+
+      it('should not enable checkpointing without the compile-visible-region split test', async function (ctx) {
+        ctx.req.body = { optimizedCompiles: true }
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        const options = ctx.CompileManager.promises.compile.lastCall.args[2]
+        expect(options.optimizedCompiles).to.equal(true)
+        expect(options).to.not.have.property('checkpointing')
+      })
+
+      it('should not enable checkpointing without a VOR client', async function (ctx) {
+        ctx.featureFlagEnabledPromise
+          .withArgs(ctx.req, ctx.res, 'compile-visible-region', sinon.match.any)
+          .resolves(true)
+        ctx.req.body = { optimizedCompiles: true }
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        const options = ctx.CompileManager.promises.compile.lastCall.args[2]
+        expect(options).to.not.have.property('checkpointing')
+      })
+
+      it('should enable checkpointing for a VOR client in the compile-visible-region split test', async function (ctx) {
+        ctx.featureFlagEnabledPromise
+          .withArgs(ctx.req, ctx.res, 'compile-visible-region', sinon.match.any)
+          .resolves(true)
+        ctx.req.body = { optimizedCompiles: true, vor: true }
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        expect(ctx.CompileManager.promises.compile).to.have.been.calledWith(
+          ctx.projectId,
+          ctx.user_id,
+          sinon.match({
+            optimizedCompiles: true,
+            checkpointing: true,
+            vor: true,
+          })
+        )
+      })
+    })
+
+    describe('with the png2pdf split test disabled', function () {
+      it('should ignore the option the client sent', async function (ctx) {
+        ctx.req.body = { optimizedCompiles: true }
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+        const options = ctx.CompileManager.promises.compile.lastCall.args[2]
+        expect(options).to.not.have.property('optimizedCompiles')
+      })
+    })
+
     describe('with a rootResourcePath', function () {
       beforeEach(async function (ctx) {
         ctx.req.body = { rootResourcePath: 'foo.tex' }
@@ -466,13 +1020,39 @@ describe('CompileController', function () {
             optimizedImageInclusionTime: 0,
             totalImages: 3,
             totalImageInclusionTime: 123,
-            isPng2pdf: false,
+            isOptimizedCompiles: false,
             compiler: undefined,
             compileTime: 200,
             isDraftMode: false,
             status: 'success',
             latexRuns: 1,
           }
+        )
+      })
+
+      it('reports isOptimizedCompiles when the optimisations are enabled', async function (ctx) {
+        ctx.featureFlagEnabledPromise
+          .withArgs(ctx.req, ctx.res, 'png2pdf', sinon.match.any)
+          .resolves(true)
+        ctx.req.body = { optimizedCompiles: true }
+        ctx.CompileManager.promises.compile.resolves({
+          status: 'success',
+          outputFiles: [],
+          stats: {
+            'optimisable-png-count': 1,
+            'include-image-all': 3,
+            projectHasUnconvertedPngs: 1,
+            'latex-runs': 1,
+          },
+          timings: { 'include-image-all': 123, compileE2E: 200 },
+        })
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+        expect(
+          ctx.AnalyticsManager.recordEventForUserInBackground
+        ).to.have.been.calledWith(
+          ctx.user_id,
+          'compile-with-optimizable-pngs',
+          sinon.match({ isOptimizedCompiles: true })
         )
       })
 
@@ -507,7 +1087,7 @@ describe('CompileController', function () {
             optimizedImageInclusionTime: 12,
             totalImages: 5,
             totalImageInclusionTime: 34,
-            isPng2pdf: false,
+            isOptimizedCompiles: false,
             compiler: undefined,
             compileTime: 300,
             isDraftMode: false,
@@ -548,7 +1128,7 @@ describe('CompileController', function () {
             optimizedImageInclusionTime: 12,
             totalImages: 5,
             totalImageInclusionTime: 34,
-            isPng2pdf: false,
+            isOptimizedCompiles: false,
             compiler: undefined,
             compileTime: 300,
             isDraftMode: false,
@@ -588,7 +1168,7 @@ describe('CompileController', function () {
             optimizedImageInclusionTime: 12,
             totalImages: 5,
             totalImageInclusionTime: 34,
-            isPng2pdf: false,
+            isOptimizedCompiles: false,
             compiler: undefined,
             compileTime: 400,
             isDraftMode: false,
@@ -624,7 +1204,7 @@ describe('CompileController', function () {
             optimizedImageInclusionTime: 0,
             totalImages: 3,
             totalImageInclusionTime: 123,
-            isPng2pdf: false,
+            isOptimizedCompiles: false,
             compiler: undefined,
             compileTime: 456,
             isDraftMode: true,
@@ -675,6 +1255,412 @@ describe('CompileController', function () {
 
     it('should return a 200', function (ctx) {
       ctx.res.sendStatus.calledWith(200).should.equal(true)
+    })
+  })
+
+  describe('waitForCompile', function () {
+    const buildId = '18fbe9e7564-30dcb2f71250c690'
+
+    beforeEach(function (ctx) {
+      ctx.ClsiManager.promises.waitForCompile = sinon.stub().resolves({
+        status: 'success',
+        outputFiles: [],
+      })
+      ctx.req.params = { Project_id: ctx.projectId, buildId }
+      ctx.req.session = {}
+      ctx.req.body = {
+        compileGroup: 'standard',
+        compileBackendClass: 'n2d',
+        clsiServerId: 'clsi-1',
+      }
+      // the response closes when the caller leaves
+      ctx.res.once = sinon.stub()
+    })
+
+    it('should stop waiting on clsi once the caller left', async function (ctx) {
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      expect(ctx.res.once).to.have.been.calledWith('close')
+      const signal = ctx.ClsiManager.promises.waitForCompile.lastCall.args[7]
+      ctx.res.once.withArgs('close').yield()
+      expect(signal.aborted).to.equal(true)
+    })
+
+    it('should answer nothing to a caller that left', async function (ctx) {
+      ctx.ClsiManager.promises.waitForCompile.callsFake(async () => {
+        ctx.res.once.withArgs('close').yield()
+        throw new Error('This operation was aborted')
+      })
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      expect(ctx.res.body).to.be.undefined
+    })
+
+    it('should wait on the build of the user', async function (ctx) {
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      expect(ctx.ClsiManager.promises.waitForCompile).to.have.been.calledWith(
+        ctx.projectId,
+        ctx.user_id,
+        buildId,
+        'clsi-1',
+        { compileGroup: 'standard', compileBackendClass: 'n2d' },
+        30_000
+      )
+      expect(JSON.parse(ctx.res.body)).to.include({ status: 'success' })
+    })
+
+    it('should answer with the new state of a pending build', async function (ctx) {
+      ctx.ClsiManager.promises.waitForCompile.resolves({
+        status: 'pending',
+        outputFiles: [],
+        stateVersion: 1,
+      })
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      expect(JSON.parse(ctx.res.body)).to.include({
+        status: 'pending',
+        stateVersion: 1,
+      })
+    })
+
+    it('should let the editor compile again on a build that misses updates', async function (ctx) {
+      ctx.ClsiManager.promises.waitForCompile.resolves({
+        status: 'missing-updates',
+        baseHistoryVersion: 41,
+        outputFiles: [],
+      })
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      expect(JSON.parse(ctx.res.body)).to.include({ status: 'unavailable' })
+    })
+
+    it('should pass on the state of the build that the editor saw', async function (ctx) {
+      ctx.req.body.stateVersion = 2
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      expect(ctx.ClsiManager.promises.waitForCompile.lastCall.args[6]).to.equal(
+        2
+      )
+    })
+
+    it('should answer with the output archive and the download domain of the clsi', async function (ctx) {
+      ctx.settings.pdfDownloadDomain = 'https://compiles.overleaf.test'
+      ctx.ClsiManager.promises.waitForCompile.resolves({
+        status: 'success',
+        outputFiles: [],
+        outputUrlPrefix: '/zone/b',
+      })
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      const body = JSON.parse(ctx.res.body)
+      expect(body.outputFilesArchive).to.deep.equal({
+        path: 'output.zip',
+        url: `/project/${ctx.projectId}/user/${ctx.user_id}/build/${buildId}/output/output.zip`,
+        type: 'zip',
+      })
+      expect(body.outputUrlPrefix).to.equal('/zone/b')
+      expect(body.pdfDownloadDomain).to.equal(
+        'https://compiles.overleaf.test/zone/b'
+      )
+    })
+
+    it('should leave the routing of the build to the compile answer', async function (ctx) {
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      expect(JSON.parse(ctx.res.body)).not.to.have.any.keys(
+        'buildId',
+        'compileGroup',
+        'compileBackendClass',
+        'clsiServerId'
+      )
+    })
+
+    it('should leave the PDF caching chunk size to the compile answer', async function (ctx) {
+      ctx.settings.pdfCachingMinChunkSize = 1234
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      expect(JSON.parse(ctx.res.body)).not.to.have.property(
+        'pdfCachingMinChunkSize'
+      )
+    })
+
+    it('should wait on the build of the project for an anonymous user', async function (ctx) {
+      ctx.SessionManager.getLoggedInUserId.returns(null)
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      expect(ctx.ClsiManager.promises.waitForCompile).to.have.been.calledWith(
+        ctx.projectId,
+        null,
+        buildId
+      )
+    })
+
+    it('should count the answers of the wait', async function (ctx) {
+      await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+      expect(ctx.Metrics.inc).to.have.been.calledWith('compile-wait', 1, {
+        status: 'success',
+        path: 'editor',
+      })
+    })
+
+    describe('with the answer of a build', function () {
+      beforeEach(function (ctx) {
+        ctx.answer = fields => {
+          ctx.ClsiManager.promises.waitForCompile.resolves({
+            status: 'success',
+            outputFiles: [],
+            stats: {
+              isInitialCompile: 1,
+              'latex-runs': 1,
+              'optimisable-png-count': 1,
+              projectHasUnconvertedPngs: 1,
+            },
+            timings: { compileE2E: 1234 },
+            instanceType: 'c4d',
+            asyncContext: {
+              analyticsId: 'a2',
+              userId: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+              isLabsUser: true,
+              isAutoCompile: true,
+              stopOnFirstError: false,
+              isDraftMode: false,
+              isOptimizedCompiles: true,
+              compiler: 'lualatex',
+              limits: { ownerAnalyticsId: 'o1', timeout: 60 },
+            },
+            ...fields,
+          })
+        }
+      })
+
+      describe('that it got first', function () {
+        beforeEach(async function (ctx) {
+          ctx.answer({ first: true })
+          await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+        })
+
+        it('should record the result for the session that compiled', function (ctx) {
+          expect(
+            ctx.AnalyticsManager.recordEventForSessionIds
+          ).to.have.been.calledWith(
+            {
+              analyticsId: 'a2',
+              userId: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+              isLabsUser: true,
+            },
+            'compile-result-backend',
+            {
+              projectId: ctx.projectId,
+              ownerAnalyticsId: 'o1',
+              status: 'success',
+              compileTime: 1234,
+              timeout: 60,
+              server: 'faster',
+              clsiServerId: 'clsi-1',
+              instanceType: 'c4d',
+              isAutoCompile: true,
+              isInitialCompile: true,
+              restoredClsiCache: false,
+              stopOnFirstError: false,
+              isDraftMode: false,
+              isOptimizedCompiles: true,
+              compiler: 'lualatex',
+              compileModeActual: 'full',
+            }
+          )
+        })
+
+        it('should check the rollout for the session that compiled', function (ctx) {
+          expect(ctx.getPercentile).to.have.been.calledWith(
+            'a2',
+            'compile-result-backend',
+            'release'
+          )
+        })
+
+        it('should record the images of the build for the user that compiled', function (ctx) {
+          expect(
+            ctx.AnalyticsManager.recordEventForUserInBackground
+          ).to.have.been.calledWith(
+            'bbbbbbbbbbbbbbbbbbbbbbbb',
+            'compile-with-optimizable-pngs',
+            sinon.match({
+              projectId: ctx.projectId,
+              isOptimizedCompiles: true,
+              compiler: 'lualatex',
+              status: 'success',
+            })
+          )
+        })
+
+        it('should count the first answer of the build', function (ctx) {
+          expect(ctx.Metrics.inc).to.have.been.calledWith(
+            'compile-async-first-answer',
+            1,
+            { status: 'success' }
+          )
+        })
+
+        it('should keep what it records out of the answer', function (ctx) {
+          const body = JSON.parse(ctx.res.body)
+          expect(body).not.to.have.property('asyncContext')
+          expect(body).not.to.have.property('first')
+        })
+      })
+
+      describe('that another caller got first', function () {
+        beforeEach(async function (ctx) {
+          ctx.answer({ first: false })
+          await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+        })
+
+        it('should record nothing', function (ctx) {
+          expect(ctx.AnalyticsManager.recordEventForSessionIds).not.to.have.been
+            .called
+          expect(ctx.AnalyticsManager.recordEventForUserInBackground).not.to
+            .have.been.called
+          expect(ctx.Metrics.inc).not.to.have.been.calledWith(
+            'compile-async-first-answer'
+          )
+        })
+      })
+
+      describe('that it got first, of a build that failed in clsi', function () {
+        beforeEach(async function (ctx) {
+          ctx.answer({ first: true, status: 'error' })
+          await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+        })
+
+        it('should record the result', function (ctx) {
+          expect(
+            ctx.AnalyticsManager.recordEventForSessionIds
+          ).to.have.been.calledWith(
+            sinon.match.any,
+            'compile-result-backend',
+            sinon.match({ status: 'error' })
+          )
+        })
+
+        it('should count the first answer of the build', function (ctx) {
+          expect(ctx.Metrics.inc).to.have.been.calledWith(
+            'compile-async-first-answer',
+            1,
+            { status: 'error' }
+          )
+        })
+      })
+
+      describe('that it got first, outside the rollout of the event', function () {
+        beforeEach(async function (ctx) {
+          ctx.getPercentile.returns(0)
+          ctx.answer({ first: true })
+          await ctx.CompileController.waitForCompile(ctx.req, ctx.res, ctx.next)
+        })
+
+        it('should not record the result', function (ctx) {
+          expect(ctx.AnalyticsManager.recordEventForSessionIds).not.to.have.been
+            .called
+        })
+      })
+    })
+  })
+
+  describe('waitForCompileFromRealTime', function () {
+    const buildId = '18fbe9e7564-30dcb2f71250c690'
+
+    beforeEach(function (ctx) {
+      ctx.ClsiManager.promises.waitForCompile = sinon.stub().resolves({
+        status: 'success',
+        outputFiles: [],
+      })
+      ctx.req.params = { Project_id: ctx.projectId, buildId }
+      ctx.req.body = {
+        userId: ctx.user_id,
+        remoteIp: '192.0.2.1',
+        compileGroup: 'standard',
+        compileBackendClass: 'n2d',
+        clsiServerId: 'clsi-1',
+      }
+      ctx.res.once = sinon.stub()
+    })
+
+    it('should wait on the build of the user', async function (ctx) {
+      await ctx.CompileController.waitForCompileFromRealTime(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.ClsiManager.promises.waitForCompile).to.have.been.calledWith(
+        ctx.projectId,
+        ctx.user_id,
+        buildId,
+        'clsi-1'
+      )
+      expect(JSON.parse(ctx.res.body).status).to.equal('success')
+    })
+
+    it('should wait on the build of the project for an anonymous user', async function (ctx) {
+      ctx.req.body.userId = 'anonymous-user'
+      await ctx.CompileController.waitForCompileFromRealTime(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.ClsiManager.promises.waitForCompile).to.have.been.calledWith(
+        ctx.projectId,
+        null,
+        buildId,
+        'clsi-1',
+        { compileGroup: 'standard', compileBackendClass: 'n2d' },
+        15_000
+      )
+    })
+
+    it('should pass on the state of the build that the editor saw', async function (ctx) {
+      ctx.req.body.stateVersion = 2
+      await ctx.CompileController.waitForCompileFromRealTime(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.ClsiManager.promises.waitForCompile.lastCall.args[6]).to.equal(
+        2
+      )
+    })
+
+    it('should record the first answer of a build', async function (ctx) {
+      ctx.ClsiManager.promises.waitForCompile.resolves({
+        status: 'success',
+        outputFiles: [],
+        first: true,
+        asyncContext: {
+          analyticsId: 'a2',
+          userId: ctx.user_id,
+          isLabsUser: false,
+          limits: { ownerAnalyticsId: 'o1', timeout: 60 },
+        },
+      })
+      await ctx.CompileController.waitForCompileFromRealTime(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(
+        ctx.AnalyticsManager.recordEventForSessionIds
+      ).to.have.been.calledWith(
+        { analyticsId: 'a2', userId: ctx.user_id, isLabsUser: false },
+        'compile-result-backend'
+      )
+      expect(ctx.Metrics.inc).to.have.been.calledWith('compile-wait', 1, {
+        status: 'success',
+        path: 'real-time',
+      })
+    })
+
+    it('should wait on the build of the project without per-user compiles', async function (ctx) {
+      ctx.settings.disablePerUserCompiles = true
+      await ctx.CompileController.waitForCompileFromRealTime(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.ClsiManager.promises.waitForCompile).to.have.been.calledWith(
+        ctx.projectId,
+        null,
+        buildId,
+        'clsi-1'
+      )
     })
   })
 

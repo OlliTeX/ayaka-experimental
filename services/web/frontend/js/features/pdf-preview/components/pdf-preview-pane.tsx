@@ -11,6 +11,8 @@ import importOverleafModules from '../../../../macros/import-overleaf-module.mac
 import PdfCodeCheckFailedBanner from '@/features/pdf-preview/components/pdf-code-check-failed-banner'
 import getMeta from '@/utils/meta'
 import PdfLogsViewer from '@/features/pdf-preview/components/pdf-logs-viewer'
+import PdfCompileProgressBar from '@/features/pdf-preview/components/pdf-compile-progress-bar'
+import PdfCurrentPageStatus from '@/features/pdf-preview/components/pdf-current-page-status'
 
 function PdfPreviewPane() {
   const {
@@ -37,6 +39,8 @@ function PdfPreviewPane() {
     <div className={classes}>
       <PdfPreviewProvider>
         <PdfPreviewHybridToolbar />
+        <PdfCurrentPageStatus />
+        <PdfCompileProgressBar />
         <PdfCodeCheckFailedBanner />
         <PdfPreviewMessages>
           {compileTimeout < 60 && <CompileTimeWarningUpgradePrompt />}

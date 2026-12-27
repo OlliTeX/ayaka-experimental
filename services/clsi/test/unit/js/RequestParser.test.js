@@ -194,36 +194,105 @@ describe('RequestParser', () => {
     })
   })
 
-  describe('with enableCheckpoint set', () => {
-    beforeEach(async ctx => {
-      await new Promise((resolve, reject) => {
-        ctx.validRequest.compile.options.enableCheckpoint = true
+  describe('with async set', () => {
+    const parse = ctx =>
+      new Promise((resolve, reject) => {
         ctx.RequestParser.parse(ctx.validRequest, (error, data) => {
           if (error) return reject(error)
-          ctx.data = data
-          resolve()
+          resolve(data)
         })
+      })
+
+    beforeEach(ctx => {
+      ctx.validRequest.compile.options.async = true
+      ctx.validRequest.compile.baseHistoryVersion = 42
+      ctx.validRequest.compile.rawChangeOperations = []
+    })
+
+    it('should compile async with a build to wait for', async ctx => {
+      ctx.validRequest.compile.options.buildId = '18fbe9e7564-30dcb2f71250c690'
+      expect((await parse(ctx)).async).to.equal(true)
+    })
+
+    it('should compile synchronously when not compiling from history', async ctx => {
+      // only a compile from history names the version another one can join
+      ctx.validRequest.compile.options.buildId = '18fbe9e7564-30dcb2f71250c690'
+      delete ctx.validRequest.compile.rawChangeOperations
+      expect((await parse(ctx)).async).to.equal(false)
+    })
+
+    it('should compile synchronously without a build to wait for', async ctx => {
+      delete ctx.validRequest.compile.options.buildId
+      expect((await parse(ctx)).async).to.equal(false)
+    })
+
+    it('should compile synchronously without a version to join', async ctx => {
+      ctx.validRequest.compile.options.buildId = '18fbe9e7564-30dcb2f71250c690'
+      delete ctx.validRequest.compile.baseHistoryVersion
+      expect((await parse(ctx)).async).to.equal(false)
+    })
+
+    it('should compile synchronously with a version that is no integer', async ctx => {
+      ctx.validRequest.compile.options.buildId = '18fbe9e7564-30dcb2f71250c690'
+      ctx.validRequest.compile.baseHistoryVersion = 4.5
+      expect((await parse(ctx)).async).to.equal(false)
+    })
+
+    describe('with a wait override', () => {
+      beforeEach(ctx => {
+        ctx.validRequest.compile.options.buildId =
+          '18fbe9e7564-30dcb2f71250c690'
+        ctx.validRequest.compile.options.waitOverrideMs = 15_000
+      })
+
+      it('should keep the override', async ctx => {
+        expect((await parse(ctx)).waitOverrideMs).to.equal(15_000)
+      })
+
+      it('should drop the override of a synchronous compile', async ctx => {
+        delete ctx.validRequest.compile.options.buildId
+        expect((await parse(ctx)).waitOverrideMs).to.be.undefined
+      })
+
+      it('should turn away an override above a minute', async ctx => {
+        ctx.validRequest.compile.options.waitOverrideMs = 60_001
+        await expect(parse(ctx)).to.be.rejectedWith('waitOverrideMs')
       })
     })
 
-    it('should set the enableCheckpoint attribute', ctx => {
-      expect(ctx.data.enableCheckpoint).to.equal(true)
-    })
-  })
+    describe('with a context to hand back with the answer', () => {
+      beforeEach(ctx => {
+        ctx.validRequest.compile.options.buildId =
+          '18fbe9e7564-30dcb2f71250c690'
+        ctx.validRequest.compile.options.asyncContext = {
+          analyticsId: 'a1',
+          isAutoCompile: true,
+        }
+      })
 
-  describe('with enableCheckpoint not specified', () => {
-    beforeEach(async ctx => {
-      await new Promise((resolve, reject) => {
-        ctx.RequestParser.parse(ctx.validRequest, (error, data) => {
-          if (error) return reject(error)
-          ctx.data = data
-          resolve()
+      it('should keep the context', async ctx => {
+        expect((await parse(ctx)).asyncContext).to.deep.equal({
+          analyticsId: 'a1',
+          isAutoCompile: true,
         })
       })
-    })
 
-    it('should default the enableCheckpoint attribute to false', ctx => {
-      expect(ctx.data.enableCheckpoint).to.equal(false)
+      it('should drop the context of a synchronous compile', async ctx => {
+        delete ctx.validRequest.compile.options.buildId
+        expect((await parse(ctx)).asyncContext).to.be.undefined
+      })
+
+      it('should turn away a context that is not an object', async ctx => {
+        ctx.validRequest.compile.options.asyncContext = ['a1']
+        await expect(parse(ctx)).to.be.rejectedWith('asyncContext')
+      })
+
+      it('should turn away a large context', async ctx => {
+        ctx.validRequest.compile.options.asyncContext = {
+          analyticsId: 'a'.repeat(5000),
+        }
+        await expect(parse(ctx)).to.be.rejectedWith('asyncContext')
+      })
     })
   })
 
@@ -531,6 +600,60 @@ describe('RequestParser', () => {
             'syncType attribute should be one of: full, incremental, history-full, history-incremental',
         })
         .should.equal(true)
+    })
+  })
+
+  describe('module hooks', () => {
+    beforeEach(async ctx => {
+      ctx.Modules = (await import('../../../app/js/Modules.js')).default
+      ctx.applySync = sinon
+        .stub(ctx.Modules, 'applySync')
+        .callsFake((hook, value) => value)
+    })
+
+    afterEach(ctx => {
+      ctx.applySync.restore()
+    })
+
+    function parse(ctx) {
+      return new Promise((resolve, reject) => {
+        ctx.RequestParser.parse(ctx.validRequest, (error, data) => {
+          if (error) return reject(error)
+          resolve(data)
+        })
+      })
+    }
+
+    it('should pass the parsed request and the raw options through compileRequest', async ctx => {
+      await parse(ctx)
+      expect(ctx.applySync).to.have.been.calledWith(
+        'compileRequest',
+        sinon.match({ compiler: 'pdflatex', draft: false }),
+        { options: ctx.validRequest.compile.options }
+      )
+    })
+
+    it('should call compileRequest with the request fully parsed', async ctx => {
+      let seen
+      ctx.applySync.withArgs('compileRequest').callsFake((hook, value) => {
+        // a copy: the parser keeps writing to the object it passed
+        seen = { ...value }
+        return value
+      })
+      await parse(ctx)
+      expect(seen).to.include({
+        draft: false,
+        timeout: 42000,
+        rootResourcePath: 'main.tex',
+      })
+      expect(seen.resources).to.be.an('array')
+    })
+
+    it('should add the attributes a module returns to the request', async ctx => {
+      ctx.applySync.withArgs('compileRequest').returns({ extra: 'value' })
+      const data = await parse(ctx)
+      expect(data.extra).to.equal('value')
+      expect(data.compiler).to.equal('pdflatex')
     })
   })
 })

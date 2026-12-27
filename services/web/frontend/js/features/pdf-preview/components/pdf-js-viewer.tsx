@@ -25,8 +25,16 @@ type PdfJsViewerProps = {
 function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
   const { projectId } = useProjectContext()
 
-  const { setError, firstRenderDone, highlights, position, setPosition } =
-    useCompileContext()
+  const {
+    setError,
+    firstRenderDone,
+    highlights,
+    position,
+    setPosition,
+    setPdfViewerPage,
+    setPdfViewerLastVisiblePage,
+    setPdfViewerFirstVisiblePage,
+  } = useCompileContext()
 
   const { setLoadingError } = usePdfPreviewContext()
 
@@ -44,11 +52,38 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
   // This is relevant when scale is e.g. 'page-width'.
   const [rawScale, setRawScale] = useState<number | null>(null)
   const [page, setPage] = useState<number | null>(null)
+  const [lastVisiblePage, setLastVisiblePage] = useState<number | null>(null)
+  const [firstVisiblePage, setFirstVisiblePage] = useState<number | null>(null)
   const [totalPages, setTotalPages] = useState<number | null>(null)
 
   // local state values
   const [pdfJsWrapper, setPdfJsWrapper] = useState<PDFJSWrapper | null>()
   const [initialised, setInitialised] = useState(false)
+
+  // let the compile context know which page is being looked at, and the
+  // first and last pages with any part in view
+  useEffect(() => {
+    setPdfViewerPage(page)
+  }, [page, setPdfViewerPage])
+  useEffect(() => {
+    setPdfViewerLastVisiblePage(lastVisiblePage)
+  }, [lastVisiblePage, setPdfViewerLastVisiblePage])
+  useEffect(() => {
+    setPdfViewerFirstVisiblePage(firstVisiblePage)
+  }, [firstVisiblePage, setPdfViewerFirstVisiblePage])
+  // and forget them when the viewer goes away
+  useEffect(
+    () => () => {
+      setPdfViewerPage(null)
+      setPdfViewerLastVisiblePage(null)
+      setPdfViewerFirstVisiblePage(null)
+    },
+    [
+      setPdfViewerPage,
+      setPdfViewerLastVisiblePage,
+      setPdfViewerFirstVisiblePage,
+    ]
+  )
 
   const handlePageChange = useCallback(
     (newPage: number) => {
@@ -157,6 +192,14 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
 
     const handlePageChanging = (event: { pageNumber: number }) => {
       setPage(event.pageNumber)
+      setFirstVisiblePage(pdfJsWrapper.firstVisiblePage)
+      setLastVisiblePage(pdfJsWrapper.lastVisiblePage)
+    }
+
+    // `updateviewarea` fires after every scroll or zoom
+    const handleUpdateViewArea = () => {
+      setFirstVisiblePage(pdfJsWrapper.firstVisiblePage)
+      setLastVisiblePage(pdfJsWrapper.lastVisiblePage)
     }
 
     // `pagesinit` fires when the data for rendering the first page is ready.
@@ -168,8 +211,10 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
     pdfJsWrapper.eventBus.on('scalechanging', handleScaleChanged)
     // `pagechanging` fires when the page number changes.
     pdfJsWrapper.eventBus.on('pagechanging', handlePageChanging)
+    pdfJsWrapper.eventBus.on('updateviewarea', handleUpdateViewArea)
 
     return () => {
+      pdfJsWrapper.eventBus.off('updateviewarea', handleUpdateViewArea)
       pdfJsWrapper.eventBus.off('pagesinit', handlePagesinit)
       pdfJsWrapper.eventBus.off('pagerendered', handleRendered)
       pdfJsWrapper.eventBus.off('pagerendered', handleRenderedInitialPageNumber)
@@ -392,7 +437,8 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
             firstElement.scrollIntoView({
               block: 'center',
               inline: 'start',
-              behavior: 'smooth',
+              // Firefox fails to scroll in a background tab sometimes.
+              behavior: document.hidden ? 'instant' : 'smooth',
             })
           }, 100)
         )

@@ -6,9 +6,12 @@ import OLTooltip from '@/shared/components/ol/ol-tooltip'
 import OLButton from '@/shared/components/ol/ol-button'
 import MaterialIcon from '@/shared/components/material-icon'
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
+import usePdfDownload from '../hooks/use-pdf-download'
 
 function PdfHybridDownloadButton() {
-  const { pdfDownloadUrl, showLogs } = useCompileContext()
+  const { showLogs } = useCompileContext()
+  const { pdfDownloadUrl, isPartialPdf, disabled, startDownload } =
+    usePdfDownload()
   const { sendEvent } = useEditorAnalytics()
   const { projectId } = useProjectContext()
   const { t } = useTranslation()
@@ -16,27 +19,34 @@ function PdfHybridDownloadButton() {
   if (showLogs) {
     return null
   }
-  const description = pdfDownloadUrl
-    ? t('download_pdf')
-    : t('please_compile_pdf_before_download')
+  let description = t('download_pdf')
+  if (isPartialPdf) {
+    description = t('compile_whole_document_to_download_pdf')
+  } else if (!pdfDownloadUrl) {
+    description = t('please_compile_pdf_before_download')
+  }
 
   function handleOnClick(e: React.MouseEvent) {
-    const event = e as React.MouseEvent<HTMLAnchorElement>
-    if (event.currentTarget.dataset.disabled === 'true') {
-      event.preventDefault()
+    if (disabled || isPartialPdf) {
+      e.preventDefault()
+    }
+    if (disabled) {
       return
     }
-
     sendEvent('download-pdf-button-click', {
       projectId,
       location: 'pdf-preview',
       isSmallDevice,
     })
+    if (isPartialPdf) {
+      startDownload()
+    }
   }
 
   return (
     <OLTooltip
       id="download-pdf"
+      type={isPartialPdf || !pdfDownloadUrl ? 'description' : 'label'}
       description={description}
       overlayProps={{ placement: 'bottom' }}
     >
@@ -45,8 +55,8 @@ function PdfHybridDownloadButton() {
         variant="link"
         className="pdf-toolbar-btn"
         draggable={false}
-        data-disabled={!pdfDownloadUrl}
-        disabled={!pdfDownloadUrl}
+        data-disabled={disabled}
+        disabled={disabled}
         download
         href={pdfDownloadUrl || '#'}
         target="_blank"

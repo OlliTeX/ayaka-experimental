@@ -812,6 +812,17 @@ module.exports = {
 
   // By default turn on feature flag, can be overridden per request.
   enablePdfCaching: process.env.ENABLE_PDF_CACHING === 'true',
+  // for e2e tests: let a compile request make its build wait to run, as
+  // under high load on clsi
+  allowCompileWaitOverride: process.env.ALLOW_COMPILE_WAIT_OVERRIDE === 'true',
+
+  // Whether to enable checkpoint compiles
+  enableCheckpointCompiles: process.env.ENABLE_CHECKPOINT_COMPILES === 'true',
+
+  // Whether to include the editor's top-visible-line position in compile
+  // requests sent to CLSI.
+  enableEditorPositionForClsi:
+    process.env.ENABLE_EDITOR_POSITION_FOR_CLSI === 'true',
 
   // Maximum size of text documents in the real-time editing system.
   max_doc_length: 2 * 1024 * 1024, // 2mb

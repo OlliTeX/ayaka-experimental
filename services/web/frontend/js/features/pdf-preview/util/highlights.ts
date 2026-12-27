@@ -20,12 +20,15 @@ export function buildHighlightElement(
   const viewBoxHeight = viewport.viewBox[3] + 10
 
   // account for scaling
-  const viewportRectangle = viewport.convertToViewportRectangle([
+  const [x1, y1] = viewport.convertToViewportPoint(
     rectangle.left,
-    viewBoxHeight - rectangle.bottom,
+    viewBoxHeight - rectangle.bottom
+  )
+  const [x2, y2] = viewport.convertToViewportPoint(
     rectangle.right,
-    viewBoxHeight - rectangle.top,
-  ])
+    viewBoxHeight - rectangle.top
+  )
+  const viewportRectangle = [x1, y1, x2, y2]
 
   // flip top/bottom, left/right if needed
   const normalizedRectangle = PDFJS.Util.normalizeRect(viewportRectangle)

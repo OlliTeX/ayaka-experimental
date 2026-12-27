@@ -109,6 +109,7 @@ const updateProjectSettingsSchema = z.object({
     compiler: z.string().optional(),
     imageName: z.string().optional(),
     optimizedCompiles: z.boolean().optional(),
+    png2pdf: z.boolean().optional(),
     languageToolEnabled: z.boolean().optional(),
     languageToolPicky: z.boolean().optional(),
     languageToolLanguage: z.string().optional(),
@@ -130,6 +131,7 @@ const updateProjectSettingsFallbackSchema = z.object({
     compiler: z.string().optional(),
     imageName: z.string().optional(),
     optimizedCompiles: z.boolean().optional(),
+    png2pdf: z.boolean().optional(),
     languageToolEnabled: z.boolean().optional(),
     languageToolPicky: z.boolean().optional(),
     languageToolLanguage: z.string().optional(),
@@ -283,10 +285,11 @@ const _ProjectController = {
       )
     }
 
-    if (body.optimizedCompiles != null) {
+    const optimizedCompiles = body.optimizedCompiles ?? body.png2pdf
+    if (optimizedCompiles != null) {
       await EditorController.promises.setOptimizedCompiles(
         projectId,
-        body.optimizedCompiles
+        optimizedCompiles
       )
     }
 

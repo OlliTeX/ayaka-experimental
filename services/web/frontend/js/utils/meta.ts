@@ -90,7 +90,9 @@ export interface Meta {
   'ol-canUseAddSeatsFeature': boolean
   'ol-canUseClsiCache': boolean
   'ol-canUseFlexibleLicensing': boolean
+  'ol-canUseOptimizedCompiles': boolean
   'ol-canUsePng2Pdf': boolean
+  'ol-checkpointingImageNames': string[]
 
   // dynamic keys based on permissions
   'ol-cannot-add-secondary-email': boolean

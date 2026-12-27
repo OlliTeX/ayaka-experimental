@@ -32,25 +32,50 @@ export const startCompileKeypress = (
   }
 }
 
+// Ctrl+Shift+Enter / Cmd+Shift+Enter
+export const startWholeCompileKeypress = (
+  event: KeyboardEvent | React.KeyboardEvent<Element>
+) =>
+  (event.ctrlKey || event.metaKey) &&
+  event.shiftKey &&
+  !event.altKey &&
+  event.key === 'Enter'
+
 export default function useCompileTriggers(
-  startCompile: (...args: any[]) => Promise<void>,
+  startCompile: (options?: {
+    compileTrigger?: 'button' | 'shortcut'
+  }) => Promise<void>,
   setChangedAt: (...args: any[]) => void,
-  networkStalled: boolean
+  networkStalled: boolean,
+  // when compiles of the visible region are enabled, the keyboard shortcut
+  // runs one instead of a full compile, and Ctrl/Cmd+Shift+Enter runs the
+  // whole document compile; the pdf:recompile event always runs a full
+  // compile
+  compileVisibleRegion?: (trigger?: 'button' | 'shortcut') => Promise<void>
 ) {
   const handleKeyDown = useCallback(
     (event: KeyboardEvent) => {
       if (startCompileKeypress(event)) {
         event.preventDefault()
         if (!networkStalled) {
-          startCompile()
+          if (compileVisibleRegion) {
+            compileVisibleRegion('shortcut')
+          } else {
+            startCompile({ compileTrigger: 'shortcut' })
+          }
+        }
+      } else if (compileVisibleRegion && startWholeCompileKeypress(event)) {
+        event.preventDefault()
+        if (!networkStalled) {
+          startCompile({ compileTrigger: 'shortcut' })
         }
       }
     },
-    [startCompile, networkStalled]
+    [compileVisibleRegion, startCompile, networkStalled]
   )
 
   const handleStartCompile = useCallback(() => {
-    startCompile()
+    startCompile({ compileTrigger: 'shortcut' })
   }, [startCompile])
   useEventListener('pdf:recompile', handleStartCompile)
 

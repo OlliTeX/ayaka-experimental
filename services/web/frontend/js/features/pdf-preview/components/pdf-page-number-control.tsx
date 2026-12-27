@@ -57,6 +57,7 @@ function PdfPageNumberControl({
       <div className="pdfjs-page-number-input">
         <form onSubmit={handleSubmit}>
           <input
+            name="pdfjs-page-number-input"
             aria-label={t('page_current', { page })}
             inputMode="numeric"
             value={pageInputValue}
