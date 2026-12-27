@@ -26,6 +26,7 @@ import (
 	"ollitex/go/services/gitbridge/server"
 	"ollitex/go/services/gitbridge/snapshot"
 	"ollitex/go/services/gitbridge/swap"
+	"ollitex/go/services/gitbridge/util"
 	"ollitex/go/services/gitbridge/wglog"
 )
 
@@ -46,6 +47,14 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage: git_bridge serve <runtime.json> | git_bridge hook (env: PROJECT, HOST, OAUTH2_TOKEN?, GIT_BRIDGE_CONFIG?)")
 	os.Exit(2)
+}
+
+// configureSnapshotURLs initializes both URL bases used by the snapshot and
+// push paths. CandidateSnapshot JSONRepresentation relies on
+// util.postbackURL; without this call it emits relative api/... URLs.
+func configureSnapshotURLs(cfg *config.Config) {
+	snapshot.SetAPIBaseURL(cfg.APIBaseURL)
+	util.SetPostbackURL(cfg.PostbackURL)
 }
 
 // serve wires the full bridge (repo store, sqlite db store, swap store,
@@ -73,7 +82,7 @@ func serve() {
 	}
 	swapStore := swap.FromConfigStore(cfg.SwapStore)
 
-	snapshot.SetAPIBaseURL(cfg.APIBaseURL)
+	configureSnapshotURLs(cfg)
 	api := &snapshot.NetSnapshotApi{}
 	br := bridge.BridgeFromConfig(cfg, repoStore, dbStore, swapStore, api)
 
@@ -133,7 +142,7 @@ func hookMode() {
 	}
 	swapStore := swap.FromConfigStore(cfg.SwapStore)
 
-	snapshot.SetAPIBaseURL(cfg.APIBaseURL)
+	configureSnapshotURLs(cfg)
 	api := &snapshot.NetSnapshotApi{}
 	br := bridge.BridgeFromConfig(cfg, repoStore, dbStore, swapStore, api)
 
