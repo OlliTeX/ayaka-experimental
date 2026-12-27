@@ -56,6 +56,11 @@ async function convertToLaTeX(
     throw new OError('unsupported conversion type', { conversionType })
   }
   await fs.mkdir(conversionDir, { recursive: true })
+  // 0777 so the sandbox user can write regardless of CLSI's uid: the monolith
+  // runs CLSI as uid 33 while the sandbox user is 'tex' (uid 1000), and
+  // CapDrop:['ALL'] strips the DAC override even from root (see DockerRunner).
+  // CompileManager chmods compile dirs the same way; conversion dirs need it too.
+  await fs.chmod(conversionDir, 0o777)
   const newSourcePath = Path.join(conversionDir, config.inputFilename)
   await fs.copyFile(inputPath, newSourcePath)
   const outputName = crypto.randomUUID() + '.zip'
@@ -258,7 +263,9 @@ async function convertLaTeXToDocumentInDir(
   //   - zip runs with the same cwd, so `zip -r ../<id>.zip .` produces an
   //     archive whose root is main.<ext> + the media files (no uuid leak,
   //     no collision with anything already in compileDir).
-  await fs.mkdir(Path.join(compileDir, outputId), { recursive: true })
+  const outputDir = Path.join(compileDir, outputId)
+  await fs.mkdir(outputDir, { recursive: true })
+  await fs.chmod(outputDir, 0o777)
 
   const outputName = `main.${config.fileExtension}`
   const finalOutputName = `${outputId}.zip`
@@ -342,6 +349,7 @@ async function convertPDFToJPEGWithLock(conversionId, inputPath, mode) {
 async function convertPDFToJPEG(conversionId, conversionDir, inputPath, mode) {
   const config = PDF_TO_JPEG_CONFIGS[mode]
   await fs.mkdir(conversionDir, { recursive: true })
+  await fs.chmod(conversionDir, 0o777)
   const newSourcePath = Path.join(conversionDir, PDF_TO_JPEG_INPUT_FILENAME)
   await fs.copyFile(inputPath, newSourcePath)
   const dstPath = Path.join(conversionDir, PDF_TO_JPEG_OUTPUT_FILENAME)
