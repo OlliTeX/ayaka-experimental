@@ -1,7 +1,7 @@
 import { getEnvironmentName } from './environments'
 import { EditorState } from '@codemirror/state'
 import { SyntaxNode, SyntaxNodeRef } from '@lezer/common'
-import { ancestorNodeOfType } from './ancestors'
+import { ancestorNodeOfType, descendantsOfNodeWithType } from './ancestors'
 
 export type MathContainer = {
   content: string
@@ -62,4 +62,33 @@ export const parseMathContainer = (
   }
 
   return { content, displayMode, passToMathJax, pos }
+}
+
+/**
+ * Resolve the equation under the editor cursor (empty selection) into the
+ * canonical form the Equation Editor modal expects, plus the equation's range
+ * in the document. Returns null when the selection is not empty or the cursor
+ * is not inside a math container.
+ *
+ * Shared by the source-editor toolbar button and the math-preview tooltip so
+ * both open the Equation Editor identically: display math ($$...$$ / \[...\])
+ * is normalised to \[...\], equation/eqnarray environments arrive whole, and
+ * inline math arrives as the bare body.
+ */
+export const equationAtCursor = (
+  state: EditorState
+): { latex: string; from: number; to: number } | null => {
+  const range = state.selection.main
+  if (!range.empty) return null
+  const ancestorNode = mathAncestorNode(state, range.from)
+  if (!ancestorNode) return null
+  const [node] = descendantsOfNodeWithType(ancestorNode, 'Math', 'Math')
+  if (!node) return null
+  const mathContainer = parseMathContainer(state, node, ancestorNode)
+  if (!mathContainer) return null
+  let latex = mathContainer.content
+  if (mathContainer.displayMode && !/\\begin\{/.test(latex)) {
+    latex = `\\[${latex}\\]`
+  }
+  return { latex, from: ancestorNode.from, to: ancestorNode.to }
 }

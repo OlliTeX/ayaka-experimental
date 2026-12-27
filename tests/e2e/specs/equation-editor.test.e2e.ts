@@ -112,4 +112,39 @@ test.describe('equation editor (MathLive)', () => {
     expect(after, 'insertion must be wrapped inline math "$x+y=2$"').toContain('$x+y=2$')
     expect(pageErrors, 'no pageerrors: ' + pageErrors.join(' | ')).toEqual([])
   })
+
+  test('toolbar button detects an equation under the cursor (Item IV)', async () => {
+    await page.goto(B + '/Project/' + pid, { waitUntil: 'load' })
+    await page.waitForSelector('.cm-content', { timeout: 25000 })
+    await page.waitForTimeout(2500)
+
+    // Known document: select-all + type an inline equation, then step the
+    // cursor LEFT so it sits INSIDE the equation (not after it).
+    const content = page.locator('.cm-content').first()
+    await content.click()
+    await page.waitForTimeout(300)
+    await page.keyboard.press('Control+a')
+    await page.waitForTimeout(200)
+    await page.keyboard.press('Delete')
+    await page.waitForTimeout(200)
+    await page.keyboard.type('$x^2$', { delay: 60 })
+    await page.waitForTimeout(500)
+    await page.keyboard.press('ArrowLeft')
+    await page.waitForTimeout(300)
+
+    await page.locator('[aria-label="Equation Editor"]').first().click()
+    await page.waitForSelector('.latex-editor-header', { timeout: 10000 })
+    await page.waitForTimeout(4000)
+
+    const mf = page.locator('math-field, .latex-editor-mathfield').first()
+    await expect(mf, 'MathLive must mount').toBeVisible({ timeout: 10000 })
+    const val = await mf.evaluate((el: any) => el.getValue('latex'))
+    expect(
+      val,
+      'toolbar button must open the editor pre-filled with the equation under the cursor (got ' +
+        JSON.stringify(val) +
+        ')'
+    ).toContain('x^2')
+    expect(pageErrors, 'no pageerrors: ' + pageErrors.join(' | ')).toEqual([])
+  })
 })

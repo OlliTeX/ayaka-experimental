@@ -5,6 +5,8 @@ import OLButton from '@/shared/components/ol/ol-button'
 import getMeta from '@/utils/meta'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
+import { useCodeMirrorStateContext } from '@/features/source-editor/components/codemirror-context'
+import { equationAtCursor } from '@/features/source-editor/utils/tree-operations/math'
 
 const equationEditorAvailable = getMeta('ol-latexEditorAvailable')
 
@@ -33,6 +35,10 @@ const LatexEditorToolbarButton: FC = () => {
   // the experimental fix db31ec1f: the gate must read the open-document
   // NAME state, not the openDoc action's .name which is always 'openDoc'.)
   const { openDocName } = useEditorOpenDocContext()
+  // Read the live editor state so the button can detect an equation under the
+  // cursor (same detection the math-preview tooltip uses) instead of always
+  // opening an empty editor.
+  const state = useCodeMirrorStateContext()
   const activeFileIsTex = !!openDocName && /\.tex$/i.test(openDocName)
 
   if (!equationEditorAvailable || !activeFileIsTex || isToolbarMigration) {
@@ -43,14 +49,21 @@ const LatexEditorToolbarButton: FC = () => {
     <OLButton
       variant="secondary"
       size="sm"
-      onClick={() =>
+      onClick={() => {
+        // Detect an equation under the cursor and open the editor pre-filled
+        // with it (plus its document range) when present — matching the math
+        // preview tooltip's "Open in Equation Editor" behaviour. Falls back to
+        // an empty editor when the cursor is not inside an equation.
+        const equation = equationAtCursor(state)
         document.dispatchEvent(
           new CustomEvent('latex-editor:open', {
             bubbles: true,
-            detail: { latex: '' },
+            detail: equation
+              ? { latex: equation.latex, from: equation.from, to: equation.to }
+              : { latex: '' },
           })
         )
-      }
+      }}
       aria-label={t('equation_editor')}
     >
       <MaterialIcon

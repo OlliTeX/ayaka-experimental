@@ -26,11 +26,7 @@ import ReactDOM from 'react-dom'
 import DropdownMenuItem from '@/shared/components/dropdown/dropdown-menu-item'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import getMeta from '@/utils/meta'
-import {
-  mathAncestorNode,
-  parseMathContainer,
-} from '../utils/tree-operations/math'
-import { descendantsOfNodeWithType } from '../utils/tree-operations/ancestors'
+import { equationAtCursor } from '../utils/tree-operations/math'
 
 const MathPreviewTooltipContainer: FC = () => {
   const state = useCodeMirrorStateContext()
@@ -80,52 +76,21 @@ const MathPreviewTooltipMenu: FC = () => {
   }, [])
 
   const onOpenEquationEditor = useCallback(() => {
-    const range = state.selection.main
-    if (range.empty) {
-      const ancestorNode = mathAncestorNode(state, range.from)
-      if (ancestorNode) {
-        const [node] = descendantsOfNodeWithType(ancestorNode, 'Math', 'Math')
-        if (node) {
-          const mathContainer = parseMathContainer(
-            state,
-            node,
-            ancestorNode
-          )
-          if (mathContainer) {
-            // Dispatch the equation in its canonical form so the modal can
-            // split it into body + environment:
-            // - equation/eqnarray environments arrive whole (content already
-            //   includes the environment)
-            // - display math ($$...$$ / \[...\]) is canonicalised to \[...\]
-            // - inline math arrives as bare body
-            let latex = mathContainer.content
-            if (mathContainer.displayMode && !/\\begin\{/.test(latex)) {
-              latex = `\\[${latex}\\]`
-            }
-            // bubbles: the toolbar button listens on window via
-            // useEventListener — a document-dispatched custom event must
-            // bubble to reach it. from/to mark the equation's range in the
-            // document so the button can select it (Export then replaces it)
-            document.dispatchEvent(
-              new CustomEvent('latex-editor:open', {
-                bubbles: true,
-                detail: {
-                  latex,
-                  from: ancestorNode.from,
-                  to: ancestorNode.to,
-                },
-              })
-            )
-            return
-          }
-        }
-      }
-    }
-    // Fallback: open the editor with empty content
+    // Shared detection (equationAtCursor) — the same helper the source-editor
+    // toolbar button uses, so both open the Equation Editor identically. It
+    // resolves the equation under the cursor into canonical form (display math
+    // normalised to \[...\], environments whole, inline math as bare body) and
+    // returns the equation's document range; null when the cursor is not in an
+    // equation (then we open an empty editor).
+    const equation = equationAtCursor(state)
+    // bubbles: a document-dispatched custom event must bubble to reach the
+    // listener. from/to mark the equation's range so Export replaces it.
     document.dispatchEvent(
       new CustomEvent('latex-editor:open', {
         bubbles: true,
-        detail: { latex: '' },
+        detail: equation
+          ? { latex: equation.latex, from: equation.from, to: equation.to }
+          : { latex: '' },
       })
     )
   }, [state])
