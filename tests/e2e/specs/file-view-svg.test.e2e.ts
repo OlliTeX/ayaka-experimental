@@ -80,7 +80,7 @@ test.describe('file view renders .svg as an image (0b605251 pin)', () => {
     page.on('response', (r: any) => { if (r.status() >= 500) fivex.push(r.status()) })
 
     await loginRobust(page, USER.email, USER.password)
-    await page.goto(`${BASE}/editor/${pid}`, { waitUntil: 'load' })
+    await page.goto(`${BASE}/Project/${pid}`, { waitUntil: 'load' })
     await page.waitForTimeout(2_500)
     fivex.length = 0
 

@@ -138,7 +138,7 @@ RUN --mount=type=cache,target=/root/.cache \
 
 # Enable Yarn PnP resolution for all Node.js processes
 # -----------------------------------------------------
-ENV NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs"
+ENV NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs --disable-warning=DEP0040"
 
 # Copy runit service startup scripts to its location
 # --------------------------------------------------

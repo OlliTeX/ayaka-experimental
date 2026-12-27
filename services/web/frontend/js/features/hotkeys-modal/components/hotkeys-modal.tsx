@@ -12,6 +12,55 @@ import OLButton from '@/shared/components/ol/ol-button'
 import OLRow from '@/shared/components/ol/ol-row'
 import OLCol from '@/shared/components/ol/ol-col'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import { useUserSettingsContext } from '@/shared/context/user-settings-context'
+
+/** owner r21 (F1): render a canonical key string ('mod-shift-f', 'mod-Space')
+ *  as the display combination ('Ctrl + Shift + F' / 'Cmd + Shift + F'). */
+function formatCombo(ks: string, isMac: boolean): string {
+  if (!ks) return ''
+  const out: string[] = []
+  for (const part of ks.split('-')) {
+    if (!part) continue
+    const lp = part.toLowerCase()
+    if (lp === 'mod' || lp === 'ctrl' || lp === 'control' || lp === 'cmd' || lp === 'meta') {
+      out.push(isMac ? 'Cmd' : 'Ctrl')
+    } else if (lp === 'shift') {
+      out.push('Shift')
+    } else if (lp === 'alt') {
+      out.push(isMac ? 'Option' : 'Alt')
+    } else if (lp === 'space') {
+      out.push('Space')
+    } else if (lp === 'enter' || lp === 'return') {
+      out.push('Enter')
+    } else if (lp === 'tab') {
+      out.push('Tab')
+    } else if (lp === 'escape' || lp === 'esc') {
+      out.push('Esc')
+    } else if (part.length === 1) {
+      out.push(part.toUpperCase())
+    } else {
+      out.push(part)
+    }
+  }
+  return out.join(' + ')
+}
+
+/** owner r21 (F1): modal hotkey row -> rebindable keybinding action id.
+ *  Rows without an entry here are not rebindable (no /user/keybind action)
+ *  and keep their fixed stock combination. */
+const HOTKEY_ACTION_IDS: Record<string, string> = {
+  hotkey_find_and_replace: 'find',
+  hotkey_compile: 'compile',
+  hotkey_undo: 'undo',
+  hotkey_redo: 'redo',
+  hotkey_toggle_comment: 'toggle-comment',
+  hotkey_delete_current_line: 'delete-line',
+  hotkey_select_all: 'select-all',
+  hotkey_bold_text: 'format-bold',
+  hotkey_italic_text: 'format-italics',
+  hotkey_autocomplete_menu: 'autocomplete',
+  hotkey_toggle_track_changes: 'toggle-track-changes',
+}
 
 export default memo(function HotkeysModal({
   animation = true,
@@ -31,6 +80,18 @@ export default memo(function HotkeysModal({
 
   const ctrl = isMac ? 'Cmd' : 'Ctrl'
 
+  // owner r21 (F1): populate each rebindable hotkey from the user's personal
+  // keybind values (/user/keybind -> userSettings.customKeybindings), falling
+  // back to the stock combination when unbound.
+  const { userSettings } = useUserSettingsContext()
+  const customKeybindings: Record<string, string> =
+    (userSettings?.customKeybindings as Record<string, string>) || {}
+  const combo = (i18nKey: string, fallback: string): string => {
+    const actionId = HOTKEY_ACTION_IDS[i18nKey]
+    const ks = actionId ? customKeybindings[actionId] : undefined
+    return typeof ks === 'string' && ks.length > 0 ? formatCombo(ks, isMac) : fallback
+  }
+
   return (
     <OLModal
       size="lg"
@@ -49,23 +110,23 @@ export default memo(function HotkeysModal({
         <OLRow>
           <OLCol xs={4}>
             <Hotkey
-              combination={`${ctrl} + F`}
+              combination={combo('hotkey_find_and_replace', `${ctrl} + F`)}
               description={t('hotkey_find_and_replace')}
             />
             <Hotkey
-              combination={`${ctrl} + Enter`}
+              combination={combo('hotkey_compile', `${ctrl} + Enter`)}
               description={t('hotkey_compile')}
             />
           </OLCol>
           <OLCol xs={4}>
             <Hotkey
-              combination={`${ctrl} + Z`}
+              combination={combo('hotkey_undo', `${ctrl} + Z`)}
               description={t('hotkey_undo')}
             />
           </OLCol>
           <OLCol xs={4}>
             <Hotkey
-              combination={`${ctrl} + Y`}
+              combination={combo('hotkey_redo', `${ctrl} + Y`)}
               description={t('hotkey_redo')}
             />
           </OLCol>
@@ -99,15 +160,15 @@ export default memo(function HotkeysModal({
         <OLRow>
           <OLCol xs={4}>
             <Hotkey
-              combination={`${ctrl} + /`}
+              combination={combo('hotkey_toggle_comment', `${ctrl} + /`)}
               description={t('hotkey_toggle_comment')}
             />
             <Hotkey
-              combination={`${ctrl} + D`}
+              combination={combo('hotkey_delete_current_line', `${ctrl} + D`)}
               description={t('hotkey_delete_current_line')}
             />
             <Hotkey
-              combination={`${ctrl} + A`}
+              combination={combo('hotkey_select_all', `${ctrl} + A`)}
               description={t('hotkey_select_all')}
             />
           </OLCol>
@@ -129,11 +190,11 @@ export default memo(function HotkeysModal({
 
           <OLCol xs={4}>
             <Hotkey
-              combination={`${ctrl} + B`}
+              combination={combo('hotkey_bold_text', `${ctrl} + B`)}
               description={t('hotkey_bold_text')}
             />
             <Hotkey
-              combination={`${ctrl} + I`}
+              combination={combo('hotkey_italic_text', `${ctrl} + I`)}
               description={t('hotkey_italic_text')}
             />
           </OLCol>
@@ -144,7 +205,7 @@ export default memo(function HotkeysModal({
         <OLRow>
           <OLCol xs={4}>
             <Hotkey
-              combination="Ctrl + Space"
+              combination={combo('hotkey_autocomplete_menu', "Ctrl + Space")}
               description={t('hotkey_autocomplete_menu')}
             />
           </OLCol>
@@ -191,7 +252,7 @@ export default memo(function HotkeysModal({
               </OLCol>
               <OLCol xs={4}>
                 <Hotkey
-                  combination={`${ctrl} + Shift + A`}
+                  combination={combo('hotkey_toggle_track_changes', `${ctrl} + Shift + A`)}
                   description={t('hotkey_toggle_track_changes')}
                 />
               </OLCol>

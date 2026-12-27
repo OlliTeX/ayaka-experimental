@@ -22,7 +22,7 @@ switch (process.argv.pop()) {
           // cannot resolve workspace packages (@overleaf/editor-core etc.)
           // under nodeLinker=pnp.
           console.log(
-            'export NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs"'
+            'export NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs --disable-warning=DEP0040"'
           )
           // precompile pug AFTER install: running it in the background raced
           // the install and failed with ERR_MODULE_NOT_FOUND (no .pnp.cjs yet)

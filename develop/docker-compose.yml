@@ -154,7 +154,7 @@ services:
     env_file:
       - dev.env
     environment:
-      - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs
+      - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs --disable-warning=DEP0040
 
   mongo:
     image: mongo:${MONGO_VERSION:-9.0}
@@ -257,7 +257,7 @@ services:
       - authentication/authentication.env
       - dev.env
     environment:
-      - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs
+      - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs --disable-warning=DEP0040
       # overleaf-lab (owner review 2026-12-22, topic B.2): the edge nginx is
       # this compose's own nginx on a private docker network; trusting private
       # hops makes req.ip the real client IP (admin sessions view) instead of
@@ -369,7 +369,7 @@ services:
       target: webpack
     environment:
       - NODE_ENV=development
-      - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs
+      - NODE_OPTIONS=--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs --disable-warning=DEP0040
       - OVERLEAF_CONFIG=/overleaf/services/web/config/settings.webpack.js
       # The dev client overlay would block pointer events on a benign wasm
       # target warning; the config reads this escape hatch.

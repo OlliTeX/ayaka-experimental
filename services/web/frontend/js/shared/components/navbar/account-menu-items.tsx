@@ -26,6 +26,15 @@ export function AccountMenuItems({
   const dsNavStyle = useDsNavStyle()
   const hasOverallThemes = Boolean(getMeta('ol-overallThemes'))
   const wakaTimeEnabled = Boolean(getMeta('ol-ExposedSettings')?.wakaTimeEnabled)
+  // owner r21 (D): the Project synchronisation page only carries content when
+  // a sync surface exists (gitBridge / wakatime / nextcloud / SaaS) — mirror
+  // ProjectSynchronisationSection's own renderSyncSection condition so the
+  // Account-dropdown item never links to a header-only page.
+  const syncSurfaceVisible =
+    Boolean(getMeta('ol-gitBridgeEnabled')) ||
+    Boolean(getMeta('ol-isSaas')) ||
+    wakaTimeEnabled ||
+    Boolean(getMeta('ol-ExposedSettings')?.nextcloudSyncEnabled)
   // owner r21 (C2): the Reference managers page only makes sense when at
   // least one reference-manager connector has server-wide credentials; hide
   // the account-menu link otherwise (matches ReferenceManagersSection).
@@ -40,9 +49,11 @@ export function AccountMenuItems({
       <NavDropdownLinkItem href="/user/settings">
         {t('account_settings')}
       </NavDropdownLinkItem>
-      <NavDropdownLinkItem href="/user/project-synchronisation">
-        {t('project_synchronisation')}
-      </NavDropdownLinkItem>
+      {syncSurfaceVisible ? (
+        <NavDropdownLinkItem href="/user/project-synchronisation">
+          {t('project_synchronisation')}
+        </NavDropdownLinkItem>
+      ) : null}
       {(zotero || mendeley) ? (
         <NavDropdownLinkItem href="/user/reference-managers">
           {t('reference_managers')}
