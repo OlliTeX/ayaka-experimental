@@ -141,6 +141,11 @@ services:
       # python-runner module: test stack exercises it (CE flag via
       # splitTestOverrides; see settings.defaults.js 'overleaf-code')
       ENABLE_PYTHON_RUNNER: 'true'
+      # Z6 (base-converter-deps, PR #151): pandoc docx/markdown import
+      # conversions. clsi docker-runs Settings.pandocImage (host socket is
+      # mounted); default to the fork's own pandoc image.
+      ENABLE_PANDOC_CONVERSIONS: ${ENABLE_PANDOC_CONVERSIONS:-true}
+      PANDOC_IMAGE: ${PANDOC_IMAGE:-ollitex/ayaka-experimental-pandoc:3.14}
       OT_JWT_AUTH_KEY: ${OT_JWT_AUTH_KEY}
       OVERLEAF_SESSION_SECRET: ${OVERLEAF_SESSION_SECRET}
       OVERLEAF_INVITE_TOKEN_SECRET: ${OVERLEAF_INVITE_TOKEN_SECRET}

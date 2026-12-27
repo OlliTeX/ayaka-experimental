@@ -61,7 +61,10 @@ async function api(p: Page, method: string, path: string, body?: any): Promise<{
   const csrf = (await p.locator('meta[name="ol-csrfToken"]').getAttribute('content').catch(() => null)) || ''
   const res = await p.request.fetch(BASE + path, {
     method: method as any,
-    headers: { ...(csrf ? { 'X-Csrf-Token': csrf } : {}) },
+    headers: {
+      ...(csrf ? { 'X-Csrf-Token': csrf } : {}),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
     data: body === undefined ? undefined : JSON.stringify(body),
   })
   const text = (await res.text().catch(() => '')).slice(0, 1000000)
@@ -138,7 +141,7 @@ function mxfileXmlTwo(labelA: string, labelB: string): string {
 }
 
 async function openEditor(p: Page, pid: string) {
-  await p.goto('/editor/' + pid, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  await p.goto('/Project/' + pid, { waitUntil: 'domcontentloaded', timeout: 60_000 })
   await p.waitForSelector('[role="treeitem"]', { timeout: 90_000 })
   await p.waitForTimeout(1_500)
 }
@@ -151,9 +154,10 @@ async function openDrawioFile(p: Page) {
 /** flip the Code/Visual toggle (pinned DOM) so the VISIBLE CodeMirror
  * surface is the raw XML source */
 async function switchToCode(p: Page) {
-  // TWO instances exist: the main-toolbar one is collapsed (0x0, labels
-  // invisible); the viewer-header one is the actionable segmented control
-  // (both 'Code' and 'Visual' pills visible). Iterate and use the visible.
+  // The Code/Visual radio pair lives in div.editor-toggle-switch (main
+  // toolbar). Depending on the viewport/pane layout the labelled pills may
+  // be collapsed, so try the visible label first and fall back to a forced
+  // click on the underlying radio input.
   const insts = p.locator('div.editor-toggle-switch')
   const n = await insts.count()
   for (let k = 0; k < n; k++) {
@@ -162,6 +166,12 @@ async function switchToCode(p: Page) {
     try {
       await code.waitFor({ state: 'visible', timeout: 2_500 })
       await code.click({ timeout: 6_000 })
+      await p.locator('.cm-content:visible').first().waitFor({ timeout: 25_000 })
+      return
+    } catch { /* ignored */ }
+    const input = sw.locator('input.toggle-switch-input[value="cm6"]').first()
+    try {
+      await input.click({ force: true, timeout: 2_500 })
       await p.locator('.cm-content:visible').first().waitFor({ timeout: 25_000 })
       return
     } catch { /* ignored */ }
@@ -182,7 +192,7 @@ test('DR1 canvas surface mounts for the .drawio file (default visual)', async ({
   const mk = await api(p, 'POST', '/project/new', { projectName: 'dio-' + RUN })
   PID = ((mk.text.match(/"[0-9a-f]{24}"/) || [null])[0] || '').replace(/"/g, '')
   expect(PID).toMatch(/^[0-9a-f]{24}$/)
-  DOC = seedDrawio(PID, 'diagram.drawio', mxfileXml('s1orig' + RUN, ORIG_LABEL))
+  _DOC = seedDrawio(PID, 'diagram.drawio', mxfileXml('s1orig' + RUN, ORIG_LABEL))
 
   await openEditor(p, PID)
   await openDrawioFile(p)

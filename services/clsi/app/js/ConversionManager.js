@@ -32,7 +32,7 @@ const PDF_TO_JPEG_OUTPUT_BASENAME = Path.basename(
 
 async function convertToLaTeXWithLock(conversionId, inputPath, conversionType) {
   const conversionDir = Path.join(Settings.path.compilesDir, conversionId)
-  const lock = LockManager.acquire(conversionDir)
+  const lock = await LockManager.acquire(conversionDir)
   try {
     return await convertToLaTeX(
       conversionId,
@@ -184,7 +184,7 @@ async function convertLaTeXToDocumentInDirWithLock(
   rootDocPath,
   type
 ) {
-  const lock = LockManager.acquire(compileDir)
+  const lock = await LockManager.acquire(compileDir)
   try {
     return await convertLaTeXToDocumentInDir(
       conversionId,
@@ -331,7 +331,7 @@ async function convertLaTeXToDocumentInDir(
 
 async function convertPDFToJPEGWithLock(conversionId, inputPath, mode) {
   const conversionDir = Path.join(Settings.path.compilesDir, conversionId)
-  const lock = LockManager.acquire(conversionDir)
+  const lock = await LockManager.acquire(conversionDir)
   try {
     return await convertPDFToJPEG(conversionId, conversionDir, inputPath, mode)
   } finally {
