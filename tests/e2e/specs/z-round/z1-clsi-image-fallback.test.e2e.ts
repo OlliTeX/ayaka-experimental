@@ -31,6 +31,7 @@ import { api, killProject, mongoEval } from '../../parity/harness'
 import { USER } from '../../fixtures/credentials'
 
 let PID = ''
+let PAGE: any = null
 let STORED_IMAGE = ''
 
 test.describe('Z1 clsi compile-image fallback', () => {
@@ -43,7 +44,7 @@ test.describe('Z1 clsi compile-image fallback', () => {
     await loginRobust(p, USER.email, USER.password)
     const r = await api(p, 'POST', '/project/new', { projectName: 'e2e-z1-image-fallback' })
     PID = String((await r.json())?.project_id || '')
-    await c.close()
+    PAGE = p // kept alive for afterAll cleanup (killProject needs a page)
     // the image a fresh project stores on THIS deployment (empty when the
     // deployment runs no image allowlist)
     STORED_IMAGE = String(
@@ -52,7 +53,8 @@ test.describe('Z1 clsi compile-image fallback', () => {
   })
 
   test.afterAll(async () => {
-    if (PID) await killProject(PID).catch(() => {})
+    if (PID && PAGE) await killProject(PAGE, PID).catch(() => {})
+    PAGE = null
   })
 
   test('T1: baseline compile produces output.pdf', async ({ browser }) => {

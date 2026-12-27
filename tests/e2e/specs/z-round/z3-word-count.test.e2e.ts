@@ -24,6 +24,7 @@ import { USER } from '../../fixtures/credentials'
 const B = 'http://127.0.0.1:7420'
 
 let PID = ''
+let PAGE: any = null
 
 test.describe('Z3 selective word count', () => {
   test.describe.configure({ mode: 'serial' })
@@ -35,11 +36,12 @@ test.describe('Z3 selective word count', () => {
     await loginRobust(p, USER.email, USER.password)
     const r = await api(p, 'POST', '/project/new', { projectName: 'e2e-z3-wordcount' })
     PID = String((await r.json())?.project_id || '')
-    await c.close()
+    PAGE = p // kept alive for afterAll cleanup (killProject needs a page)
   })
 
   test.afterAll(async () => {
-    if (PID) await killProject(PID).catch(() => {})
+    if (PID && PAGE) await killProject(PAGE, PID).catch(() => {})
+    PAGE = null
   })
 
   test('T1: word count command is registered and reachable from the File menu', async ({ browser }) => {
