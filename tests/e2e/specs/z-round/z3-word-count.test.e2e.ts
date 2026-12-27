@@ -108,6 +108,7 @@ test.describe('Z3 selective word count', () => {
         await expect(item, 'Word count entry must be enabled once a PDF exists').toBeEnabled({ timeout: 5_000 })
         await item.click({ timeout: 5_000 }).catch(() => {})
         opened = true
+        break // Escape below would close the modal we just opened
       }
       await p.keyboard.press('Escape').catch(() => {})
       await p.waitForTimeout(300)
@@ -115,7 +116,7 @@ test.describe('Z3 selective word count', () => {
     expect(opened, 'Word count entry must be clickable once a PDF exists').toBe(true)
 
     // modal content: document word count leg
-    const modal = p.locator("#word-count-modal, [data-testid=\"word-count-modal\"]").first()
+    const modal = p.locator(".modal .modal-content, #word-count-modal, [data-testid=\"word-count-modal\"]").first()
     await expect(modal).toBeVisible({ timeout: 15_000 })
     const bodyText = await p.locator('body').innerText()
     expect(bodyText).toMatch(/word/i)
@@ -139,6 +140,7 @@ test.describe('Z3 selective word count', () => {
       if ((await item.count()) > 0) {
         await item.click({ timeout: 5_000 }).catch(() => {})
         opened2 = true
+        break // Escape below would close the modal we just opened
       }
       await p.keyboard.press('Escape').catch(() => {})
       await p.waitForTimeout(300)
