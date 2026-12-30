@@ -75,6 +75,12 @@ describe('TpdsUpdateSender', function () {
     ctx.UserGetter = {
       promises: { getUsers },
     }
+    ctx.project = { _id: projectId, overleaf: { history: {} } }
+    ctx.ProjectGetter = {
+      promises: {
+        getProject: sinon.stub().resolves(ctx.project),
+      },
+    }
 
     vi.doMock('mongodb-legacy', () => ({
       default: { ObjectId },
@@ -92,6 +98,10 @@ describe('TpdsUpdateSender', function () {
         default: ctx.CollaboratorsGetter,
       })
     )
+
+    vi.doMock('../../../../app/src/Features/Project/ProjectGetter.mjs', () => ({
+      default: ctx.ProjectGetter,
+    }))
 
     vi.doMock('../../../../app/src/Features/User/UserGetter.mjs', () => ({
       default: ctx.UserGetter,
@@ -393,6 +403,39 @@ describe('TpdsUpdateSender', function () {
           },
         }
       )
+    })
+
+    it('does not sync projects named . or ..', async function (ctx) {
+      for (const name of ['.', '..']) {
+        await ctx.TpdsUpdateSender.promises.addDoc({
+          projectId,
+          docId: 'doc-id',
+          path: '/main.tex',
+          projectName: name,
+        })
+        await ctx.TpdsUpdateSender.promises.deleteEntity({
+          projectId,
+          path: '/main.tex',
+          projectName: name,
+        })
+        await ctx.TpdsUpdateSender.promises.moveEntity({
+          projectId,
+          projectName: name,
+          startPath: '/a.tex',
+          endPath: '/b.tex',
+        })
+        await ctx.TpdsUpdateSender.promises.moveEntity({
+          projectId,
+          projectName: 'old',
+          newProjectName: name,
+        })
+        await ctx.TpdsUpdateSender.promises.createProject({
+          projectId,
+          projectName: name,
+          userId,
+        })
+      }
+      ctx.FetchUtils.fetchNothing.should.not.have.been.called
     })
 
     it('pollDropboxForUser', async function (ctx) {

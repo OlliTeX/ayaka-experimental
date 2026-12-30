@@ -409,4 +409,136 @@ describe('UpdateMerger :', function () {
       expect(ctx.deleteUpdateResult).to.be.instanceOf(ObjectId)
     })
   })
+
+  describe('getFileTypeForUpdate', function () {
+    beforeEach(function (ctx) {
+      ctx.getFileTypeForUpdate = ctx.UpdateMerger.promises.getFileTypeForUpdate
+    })
+
+    it('passes the name, fsPath and existing file type to FileTypeManager', async function (ctx) {
+      ctx.FileTypeManager.promises.getType.resolves({
+        binary: false,
+        encoding: 'utf-8',
+      })
+      await ctx.getFileTypeForUpdate({
+        name: ctx.docPath,
+        fsPath: ctx.fsPath,
+        existingFileType: 'doc',
+      })
+      expect(ctx.FileTypeManager.promises.getType).to.have.been.calledWith(
+        ctx.docPath,
+        ctx.fsPath,
+        'doc'
+      )
+    })
+
+    describe('when no entity exists at the path', function () {
+      it('returns doc for utf-8 text content', async function (ctx) {
+        ctx.FileTypeManager.promises.getType.resolves({
+          binary: false,
+          encoding: 'utf-8',
+        })
+        expect(
+          await ctx.getFileTypeForUpdate({
+            name: ctx.docPath,
+            fsPath: ctx.fsPath,
+            existingFileType: null,
+          })
+        ).to.equal('doc')
+      })
+
+      it('returns file for latin1 text content', async function (ctx) {
+        ctx.FileTypeManager.promises.getType.resolves({
+          binary: false,
+          encoding: 'latin1',
+        })
+        expect(
+          await ctx.getFileTypeForUpdate({
+            name: ctx.docPath,
+            fsPath: ctx.fsPath,
+            existingFileType: null,
+          })
+        ).to.equal('file')
+      })
+
+      it('returns file for utf-16le text content', async function (ctx) {
+        ctx.FileTypeManager.promises.getType.resolves({
+          binary: false,
+          encoding: 'utf-16le',
+        })
+        expect(
+          await ctx.getFileTypeForUpdate({
+            name: ctx.docPath,
+            fsPath: ctx.fsPath,
+            existingFileType: null,
+          })
+        ).to.equal('file')
+      })
+
+      it('returns file for binary content', async function (ctx) {
+        ctx.FileTypeManager.promises.getType.resolves({ binary: true })
+        expect(
+          await ctx.getFileTypeForUpdate({
+            name: ctx.filePath,
+            fsPath: ctx.fsPath,
+            existingFileType: null,
+          })
+        ).to.equal('file')
+      })
+    })
+
+    describe('when a doc exists at the path', function () {
+      it('returns doc for utf-8 text content', async function (ctx) {
+        ctx.FileTypeManager.promises.getType.resolves({
+          binary: false,
+          encoding: 'utf-8',
+        })
+        expect(
+          await ctx.getFileTypeForUpdate({
+            name: ctx.existingDocPath,
+            fsPath: ctx.fsPath,
+            existingFileType: 'doc',
+          })
+        ).to.equal('doc')
+      })
+
+      it('returns file for binary content', async function (ctx) {
+        ctx.FileTypeManager.promises.getType.resolves({ binary: true })
+        expect(
+          await ctx.getFileTypeForUpdate({
+            name: ctx.existingDocPath,
+            fsPath: ctx.fsPath,
+            existingFileType: 'doc',
+          })
+        ).to.equal('file')
+      })
+    })
+
+    describe('when a file exists at the path', function () {
+      it('returns file even for utf-8 text content', async function (ctx) {
+        ctx.FileTypeManager.promises.getType.resolves({
+          binary: false,
+          encoding: 'utf-8',
+        })
+        expect(
+          await ctx.getFileTypeForUpdate({
+            name: ctx.existingFilePath,
+            fsPath: ctx.fsPath,
+            existingFileType: 'file',
+          })
+        ).to.equal('file')
+      })
+
+      it('returns file for binary content', async function (ctx) {
+        ctx.FileTypeManager.promises.getType.resolves({ binary: true })
+        expect(
+          await ctx.getFileTypeForUpdate({
+            name: ctx.existingFilePath,
+            fsPath: ctx.fsPath,
+            existingFileType: 'file',
+          })
+        ).to.equal('file')
+      })
+    })
+  })
 })

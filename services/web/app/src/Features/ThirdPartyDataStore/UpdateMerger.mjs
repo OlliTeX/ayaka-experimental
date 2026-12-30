@@ -58,10 +58,16 @@ async function _determineFileType(projectId, path, fsPath) {
   // check if there is an existing file with the same path (we either need
   // to overwrite it or delete it)
   const existingFileType = await _findExistingFileType(projectId, path)
+  return await getFileTypeForUpdate({ name: path, fsPath, existingFileType })
+}
 
+// Decide whether an update becomes a 'doc' or a binary 'file';
+// existingFileType lets callers supply the current entity type from a source
+// other than the mongo file tree.
+async function getFileTypeForUpdate({ name, fsPath, existingFileType }) {
   // determine whether the update should create a doc or binary file
   const { binary, encoding } = await FileTypeManager.promises.getType(
-    path,
+    name,
     fsPath,
     existingFileType
   )
@@ -195,5 +201,8 @@ export default {
     _mergeUpdate, // called by GitBridgeHandler
     deleteUpdate,
     createFolder,
+    // for tests: the decision table below is worth exercising directly rather than
+    // through a merge, which would need a store stubbed per case to reach it.
+    getFileTypeForUpdate,
   },
 }

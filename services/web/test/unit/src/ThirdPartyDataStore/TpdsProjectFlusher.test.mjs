@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import mongodb from 'mongodb-legacy'
+import { HISTORY_FILE_TREE_STAGE } from '@overleaf/editor-core'
 import { Project } from '../../../../app/src/models/Project.mjs'
 
 const { ObjectId } = mongodb
@@ -60,10 +61,9 @@ describe('TpdsProjectFlusher', function () {
       promises: {
         addDoc: sinon.stub().resolves(),
         addFile: sinon.stub().resolves(),
+        syncProject: sinon.stub().resolves(),
       },
     }
-    ctx.ProjectMock = sinon.mock(Project)
-
     vi.doMock(
       '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler',
       () => ({
@@ -96,10 +96,6 @@ describe('TpdsProjectFlusher', function () {
     ctx.TpdsProjectFlusher = (await import(MODULE_PATH)).default
   })
 
-  afterEach(function (ctx) {
-    ctx.ProjectMock.restore()
-  })
-
   describe('flushProjectToTpds', function () {
     describe('usually', function () {
       beforeEach(async function (ctx) {
@@ -108,10 +104,27 @@ describe('TpdsProjectFlusher', function () {
         )
       })
 
+      it('should load the OT migration stage', function (ctx) {
+        expect(ctx.ProjectGetter.promises.getProject).to.have.been.calledWith(
+          ctx.project._id,
+          {
+            name: true,
+            deferredTpdsFlushCounter: true,
+            'overleaf.history.id': 1,
+            'overleaf.history.otMigrationStage': 1,
+          }
+        )
+      })
+
       it('should flush the project from the doc updater', function (ctx) {
         expect(
           ctx.DocumentUpdaterHandler.promises.flushProjectToMongo
         ).to.have.been.calledWith(ctx.project._id)
+      })
+
+      it('should not request a project sync', function (ctx) {
+        expect(ctx.TpdsUpdateSender.promises.syncProject).to.not.have.been
+          .called
       })
 
       it('should flush each doc to the TPDS', function (ctx) {
@@ -148,7 +161,9 @@ describe('TpdsProjectFlusher', function () {
     describe('when a TPDS flush is pending', function () {
       beforeEach(async function (ctx) {
         ctx.project.deferredTpdsFlushCounter = 2
-        ctx.ProjectMock.expects('updateOne')
+        ctx.updateOneExecStub = sinon.stub().resolves()
+        ctx.updateOneStub = sinon
+          .stub(Project, 'updateOne')
           .withArgs(
             {
               _id: ctx.project._id,
@@ -156,37 +171,101 @@ describe('TpdsProjectFlusher', function () {
             },
             { $set: { deferredTpdsFlushCounter: 0 } }
           )
-          .chain('exec')
-          .resolves()
+          .returns({ exec: ctx.updateOneExecStub })
         await ctx.TpdsProjectFlusher.promises.flushProjectToTpds(
           ctx.project._id
         )
       })
 
       it('resets the deferred flush counter', function (ctx) {
-        ctx.ProjectMock.verify()
+        expect(ctx.updateOneStub).to.have.been.called
+        expect(ctx.updateOneExecStub).to.have.been.called
+      })
+    })
+
+    describe('when the project is one stage below the history one', function () {
+      beforeEach(async function (ctx) {
+        ctx.project.overleaf.history.otMigrationStage =
+          HISTORY_FILE_TREE_STAGE - 1
+        await ctx.TpdsProjectFlusher.promises.flushProjectToTpds(
+          ctx.project._id
+        )
+      })
+
+      it('should flush each doc and file to the TPDS', function (ctx) {
+        expect(ctx.TpdsUpdateSender.promises.addDoc).to.have.callCount(2)
+        expect(ctx.TpdsUpdateSender.promises.addFile).to.have.callCount(2)
+      })
+
+      it('should not request a project sync', function (ctx) {
+        expect(ctx.TpdsUpdateSender.promises.syncProject).to.not.have.been
+          .called
+      })
+    })
+
+    describe('when the project is at the history file tree stage', function () {
+      beforeEach(async function (ctx) {
+        ctx.project.overleaf.history.otMigrationStage = HISTORY_FILE_TREE_STAGE
+        ctx.project.deferredTpdsFlushCounter = 2
+        ctx.updateOneExecStub = sinon.stub().resolves()
+        ctx.updateOneStub = sinon
+          .stub(Project, 'updateOne')
+          .withArgs(
+            {
+              _id: ctx.project._id,
+              deferredTpdsFlushCounter: { $lte: 2 },
+            },
+            { $set: { deferredTpdsFlushCounter: 0 } }
+          )
+          .returns({ exec: ctx.updateOneExecStub })
+        await ctx.TpdsProjectFlusher.promises.flushProjectToTpds(
+          ctx.project._id
+        )
+      })
+
+      it('should request a project sync', function (ctx) {
+        expect(
+          ctx.TpdsUpdateSender.promises.syncProject
+        ).to.have.been.calledWith({ projectId: ctx.project._id })
+      })
+
+      it('should not flush the project from the doc updater', function (ctx) {
+        expect(ctx.DocumentUpdaterHandler.promises.flushProjectToMongo).to.not
+          .have.been.called
+      })
+
+      it('should not flush any doc or file to the TPDS', function (ctx) {
+        expect(ctx.TpdsUpdateSender.promises.addDoc).to.not.have.been.called
+        expect(ctx.TpdsUpdateSender.promises.addFile).to.not.have.been.called
+      })
+
+      it('resets the deferred flush counter', function (ctx) {
+        expect(ctx.updateOneStub).to.have.been.called
+        expect(ctx.updateOneExecStub).to.have.been.called
       })
     })
   })
 
   describe('deferProjectFlushToTpds', function () {
     beforeEach(async function (ctx) {
-      ctx.ProjectMock.expects('updateOne')
+      ctx.updateOneExecStub = sinon.stub().resolves()
+      ctx.updateOneStub = sinon
+        .stub(Project, 'updateOne')
         .withArgs(
           {
             _id: ctx.project._id,
           },
           { $inc: { deferredTpdsFlushCounter: 1 } }
         )
-        .chain('exec')
-        .resolves()
+        .returns({ exec: ctx.updateOneExecStub })
       await ctx.TpdsProjectFlusher.promises.deferProjectFlushToTpds(
         ctx.project._id
       )
     })
 
     it('increments the deferred flush counter', function (ctx) {
-      ctx.ProjectMock.verify()
+      expect(ctx.updateOneStub).to.have.been.called
+      expect(ctx.updateOneExecStub).to.have.been.called
     })
   })
 
@@ -221,7 +300,9 @@ describe('TpdsProjectFlusher', function () {
       describe(`when the deferred flush counter is ${counterValue}`, function () {
         beforeEach(async function (ctx) {
           ctx.project.deferredTpdsFlushCounter = counterValue
-          ctx.ProjectMock.expects('updateOne')
+          ctx.updateOneExecStub = sinon.stub().resolves()
+          ctx.updateOneStub = sinon
+            .stub(Project, 'updateOne')
             .withArgs(
               {
                 _id: ctx.project._id,
@@ -229,8 +310,7 @@ describe('TpdsProjectFlusher', function () {
               },
               { $set: { deferredTpdsFlushCounter: 0 } }
             )
-            .chain('exec')
-            .resolves()
+            .returns({ exec: ctx.updateOneExecStub })
           await ctx.TpdsProjectFlusher.promises.flushProjectToTpdsIfNeeded(
             ctx.project
           )
@@ -275,8 +355,46 @@ describe('TpdsProjectFlusher', function () {
         })
 
         it('resets the deferred flush counter', function (ctx) {
-          ctx.ProjectMock.verify()
+          expect(ctx.updateOneStub).to.have.been.called
+          expect(ctx.updateOneExecStub).to.have.been.called
         })
+      })
+    })
+
+    describe('when the project is at the history file tree stage', function () {
+      beforeEach(async function (ctx) {
+        ctx.project.overleaf.history.otMigrationStage = HISTORY_FILE_TREE_STAGE
+        ctx.project.deferredTpdsFlushCounter = 1
+        ctx.updateOneExecStub = sinon.stub().resolves()
+        ctx.updateOneStub = sinon
+          .stub(Project, 'updateOne')
+          .withArgs(
+            {
+              _id: ctx.project._id,
+              deferredTpdsFlushCounter: { $lte: 1 },
+            },
+            { $set: { deferredTpdsFlushCounter: 0 } }
+          )
+          .returns({ exec: ctx.updateOneExecStub })
+        await ctx.TpdsProjectFlusher.promises.flushProjectToTpdsIfNeeded(
+          ctx.project
+        )
+      })
+
+      it('requests a project sync', function (ctx) {
+        expect(
+          ctx.TpdsUpdateSender.promises.syncProject
+        ).to.have.been.calledWith({ projectId: ctx.project._id })
+      })
+
+      it("doesn't flush any doc or file to the TPDS", function (ctx) {
+        expect(ctx.TpdsUpdateSender.promises.addDoc).to.not.have.been.called
+        expect(ctx.TpdsUpdateSender.promises.addFile).to.not.have.been.called
+      })
+
+      it('resets the deferred flush counter', function (ctx) {
+        expect(ctx.updateOneStub).to.have.been.called
+        expect(ctx.updateOneExecStub).to.have.been.called
       })
     })
   })

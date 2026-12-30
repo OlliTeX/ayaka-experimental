@@ -1,15 +1,20 @@
 import { callbackify } from 'node:util'
 import UpdateMerger from './UpdateMerger.mjs'
+import TpdsOverLimitTracker from './TpdsOverLimitTracker.mjs'
 import logger from '@overleaf/logger'
+import metrics from '@overleaf/metrics'
+import Errors from '../Errors/Errors.js'
 import CollaboratorsGetter from '../Collaborators/CollaboratorsGetter.mjs'
 import NotificationsBuilder from '../Notifications/NotificationsBuilder.mjs'
 import ProjectCreationHandler from '../Project/ProjectCreationHandler.mjs'
 import ProjectDeleter from '../Project/ProjectDeleter.mjs'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
 import ProjectHelper from '../Project/ProjectHelper.mjs'
+import ProjectLocator from '../Project/ProjectLocator.mjs'
 import ProjectRootDocManager from '../Project/ProjectRootDocManager.mjs'
 import FileTypeManager from '../Uploads/FileTypeManager.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
+import { ProjectCreationSources } from '../Project/ProjectCreationSources.mjs'
 
 const { ProjectAccess } = CollaboratorsGetter
 
@@ -31,14 +36,49 @@ async function newUpdate(
     return null
   }
 
-  const metadata = await UpdateMerger.promises.mergeUpdate(
-    userId,
-    project._id,
-    path,
-    updateRequest,
-    source
-  )
-  return metadata
+  if (await TpdsOverLimitTracker.isProjectOverLimit(project._id)) {
+    // only inserts can exceed the limit
+    // edits to existing entities are allowed
+    if (!(await entityExists(project._id, path))) {
+      metrics.inc('tpds.merge-update-over-limit-skip')
+      throw new Errors.TooManyFilesError('project has too many files')
+    }
+  }
+
+  try {
+    return await UpdateMerger.promises.mergeUpdate(
+      userId,
+      project._id,
+      path,
+      updateRequest,
+      source
+    )
+  } catch (err) {
+    if (err instanceof Errors.TooManyFilesError) {
+      // Runs outside the project lock, so it can overwrite
+      // a clear from a concurrent delete.
+      // It is an edge case in which case user needs to wait
+      // for the TTL to expire before syncs can resume.
+      await TpdsOverLimitTracker.markProjectOverLimit(project._id)
+    }
+    throw err
+  }
+}
+
+async function entityExists(projectId, path) {
+  try {
+    await ProjectLocator.promises.findElementByPath({
+      project_id: projectId,
+      path,
+      exactCaseMatch: true,
+    })
+    return true
+  } catch (err) {
+    if (err instanceof Errors.NotFoundError) {
+      return false
+    }
+    throw err
+  }
 }
 
 async function deleteUpdate(userId, projectId, projectName, path, source) {
@@ -105,10 +145,10 @@ async function findProjectByIdWithRWAccess(userId, projectId) {
   if (project == null) {
     return null
   }
-  const projectAccess = new ProjectAccess(project)
+  const projectAccess = await ProjectAccess.fromProject(project)
   if (
     !projectAccess.isOwner(userId) &&
-    !projectAccess.isUserInvitedReadWriteMember(userId)
+    !projectAccess.isUserDirectReadWriteMember(userId)
   ) {
     return null
   }
@@ -129,7 +169,8 @@ async function getOrCreateProjectByName(userId, projectName) {
     // found. Create one.
     const project = await ProjectCreationHandler.promises.createBlankProject(
       userId,
-      projectName
+      projectName,
+      { segmentation: { source: ProjectCreationSources.DROPBOX } }
     )
 
     // have a crack at setting the root doc after a while, on creation

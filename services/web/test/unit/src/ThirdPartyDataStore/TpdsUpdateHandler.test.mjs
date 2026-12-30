@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import mongodb from 'mongodb-legacy'
+import Errors from '../../../../app/src/Features/Errors/Errors.js'
 
 const ObjectId = mongodb.ObjectId
 
@@ -76,6 +77,13 @@ describe('TpdsUpdateHandler', function () {
     ctx.ProjectHelper = {
       isArchivedOrTrashed: sinon.stub().returns(false),
     }
+    ctx.ProjectLocator = {
+      promises: {
+        findElementByPath: sinon
+          .stub()
+          .rejects(new Errors.NotFoundError('element not found in project')),
+      },
+    }
     ctx.ProjectHelper.isArchivedOrTrashed
       .withArgs(ctx.projects.archived1, ctx.userId)
       .returns(true)
@@ -95,6 +103,21 @@ describe('TpdsUpdateHandler', function () {
         createFolder: sinon.stub().resolves(ctx.folder),
       },
     }
+    ctx.TpdsOverLimitTracker = {
+      isProjectOverLimit: sinon.stub().resolves(false),
+      markProjectOverLimit: sinon.stub().resolves(),
+    }
+
+    vi.doMock('../../../../app/src/Features/Errors/Errors.js', () => ({
+      default: Errors,
+    }))
+
+    vi.doMock(
+      '../../../../app/src/Features/ThirdPartyDataStore/TpdsOverLimitTracker',
+      () => ({
+        default: ctx.TpdsOverLimitTracker,
+      })
+    )
 
     vi.doMock('../../../../app/src/Features/Uploads/FileTypeManager', () => ({
       default: ctx.FileTypeManager,
@@ -135,6 +158,10 @@ describe('TpdsUpdateHandler', function () {
 
     vi.doMock('../../../../app/src/Features/Project/ProjectHelper', () => ({
       default: ctx.ProjectHelper,
+    }))
+
+    vi.doMock('../../../../app/src/Features/Project/ProjectLocator', () => ({
+      default: ctx.ProjectLocator,
     }))
 
     vi.doMock(
@@ -213,6 +240,80 @@ describe('TpdsUpdateHandler', function () {
       expectProjectNotCreated()
       expectUpdateNotProcessed()
       expectDropboxNotUnlinked()
+    })
+
+    describe('new file in a project marked as over the file limit', function () {
+      setupMatchingProjects(['active1'])
+      setupProjectOverLimit()
+      beforeEach(function (ctx) {
+        ctx.expectError = true
+      })
+      receiveUpdate()
+      expectUpdateNotProcessed()
+
+      it('rejects with TooManyFilesError', function (ctx) {
+        expect(ctx.error).to.be.instanceOf(Errors.TooManyFilesError)
+      })
+
+      it('does not mark the project again', function (ctx) {
+        expect(ctx.TpdsOverLimitTracker.markProjectOverLimit).not.to.have.been
+          .called
+      })
+    })
+
+    describe('existing file in a project marked as over the file limit', function () {
+      setupMatchingProjects(['active1'])
+      setupProjectOverLimit()
+      beforeEach(function (ctx) {
+        ctx.ProjectLocator.promises.findElementByPath
+          .withArgs({
+            project_id: ctx.projects.active1._id,
+            path: ctx.path,
+            exactCaseMatch: true,
+          })
+          .resolves({ element: {}, type: 'doc' })
+      })
+      receiveUpdate()
+      expectUpdateProcessed()
+
+      it('does not reject', function (ctx) {
+        expect(ctx.error).to.be.undefined
+      })
+    })
+
+    describe('update that pushes the project over the file limit', function () {
+      setupMatchingProjects(['active1'])
+      beforeEach(function (ctx) {
+        ctx.expectError = true
+        ctx.UpdateMerger.promises.mergeUpdate.rejects(
+          new Errors.TooManyFilesError('project has too many files')
+        )
+      })
+      receiveUpdate()
+
+      it('rethrows the error', function (ctx) {
+        expect(ctx.error).to.be.instanceOf(Errors.TooManyFilesError)
+      })
+
+      it('marks the project as over the limit', function (ctx) {
+        expect(
+          ctx.TpdsOverLimitTracker.markProjectOverLimit
+        ).to.have.been.calledWith(ctx.projects.active1._id)
+      })
+    })
+
+    describe('update that fails for another reason', function () {
+      setupMatchingProjects(['active1'])
+      beforeEach(function (ctx) {
+        ctx.expectError = true
+        ctx.UpdateMerger.promises.mergeUpdate.rejects(new Error('boom'))
+      })
+      receiveUpdate()
+
+      it('does not mark the project as over the limit', function (ctx) {
+        expect(ctx.TpdsOverLimitTracker.markProjectOverLimit).not.to.have.been
+          .called
+      })
     })
   })
 
@@ -410,18 +511,33 @@ function setupMatchingProjects(projectKeys) {
   })
 }
 
+function setupProjectOverLimit() {
+  beforeEach(function (ctx) {
+    ctx.TpdsOverLimitTracker.isProjectOverLimit
+      .withArgs(ctx.projects.active1._id)
+      .resolves(true)
+  })
+}
+
 /* Test helpers */
 
 function receiveUpdate() {
   beforeEach(async function (ctx) {
-    await ctx.TpdsUpdateHandler.promises.newUpdate(
-      ctx.userId,
-      '', // projectId
-      ctx.projectName,
-      ctx.path,
-      ctx.update,
-      ctx.source
-    )
+    try {
+      await ctx.TpdsUpdateHandler.promises.newUpdate(
+        ctx.userId,
+        '', // projectId
+        ctx.projectName,
+        ctx.path,
+        ctx.update,
+        ctx.source
+      )
+    } catch (err) {
+      if (!ctx.expectError) {
+        throw err
+      }
+      ctx.error = err
+    }
   })
 }
 
@@ -477,7 +593,9 @@ function expectProjectCreated() {
   it('creates a project', function (ctx) {
     expect(
       ctx.ProjectCreationHandler.promises.createBlankProject
-    ).to.have.been.calledWith(ctx.userId, ctx.projectName)
+    ).to.have.been.calledWith(ctx.userId, ctx.projectName, {
+      segmentation: { source: 'dropbox' },
+    })
   })
 
   it('sets the root doc', function (ctx) {

@@ -4,6 +4,7 @@ import DocumentUpdaterHandler from '../DocumentUpdater/DocumentUpdaterHandler.mj
 import ProjectGetter from '../Project/ProjectGetter.mjs'
 import ProjectEntityHandler from '../Project/ProjectEntityHandler.mjs'
 import { Project } from '../../models/Project.mjs'
+import { HISTORY_FILE_TREE_STAGE } from '@overleaf/editor-core'
 import TpdsUpdateSender from './TpdsUpdateSender.mjs'
 import OError from '@overleaf/o-error'
 
@@ -26,6 +27,7 @@ async function flushProjectToTpds(projectId) {
     name: true,
     deferredTpdsFlushCounter: true,
     'overleaf.history.id': 1,
+    'overleaf.history.otMigrationStage': 1,
   })
   await _flushProjectToTpds(project)
 }
@@ -34,7 +36,7 @@ async function flushProjectToTpds(projectId) {
  * Flush a project to TPDS if a flush is pending.  This is called when
  * projects are loaded in the editor and triggers a sync to dropbox for
  * projects that were imported from Overleaf v1.
- * @param {{name: string, deferredTpdsFlushCounter: number, overleaf: { history: { id: (string|number)}} }} project
+ * @param {{name: string, deferredTpdsFlushCounter: number, overleaf: { history: { id: (string|number), otMigrationStage?: number}} }} project
  * @return {Promise<void>}
  */
 async function flushProjectToTpdsIfNeeded(project) {
@@ -51,6 +53,13 @@ async function _flushProjectToTpds(project) {
   }
   logger.debug({ projectId: project._id }, 'flushing project to TPDS')
   logger.debug({ projectId: project._id }, 'finished flushing project to TPDS')
+  if (
+    (project.overleaf.history.otMigrationStage ?? 0) >= HISTORY_FILE_TREE_STAGE
+  ) {
+    await TpdsUpdateSender.promises.syncProject({ projectId: project._id })
+    await _resetDeferredTpdsFlushCounter(project)
+    return
+  }
   await DocumentUpdaterHandler.promises.flushProjectToMongo(project._id)
   const [docs, files] = await Promise.all([
     ProjectEntityHandler.promises.getAllDocs(project._id),

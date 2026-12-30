@@ -24,6 +24,12 @@ const tpdsUrl = _.get(settings, ['apis', 'thirdPartyDataStore', 'url'])
 // default request timeout of 180s.
 const PROJECT_SYNC_TIMEOUT_MS = 570 * 1000
 
+// Project names "." and ".." are valid, but the Dropbox paths built below
+// would collapse them onto the parent folder, so such projects are not synced.
+function isUnsyncableProjectName(projectName) {
+  return projectName === '.' || projectName === '..'
+}
+
 async function addDoc(params) {
   metrics.inc('tpds.add-doc')
   const { projectId, path, docId, projectName, rev, folderId } = params
@@ -56,6 +62,7 @@ async function addEntity(params) {
     entityId,
     entityType,
   } = params
+  if (isUnsyncableProjectName(projectName)) return
 
   const { userIds, otMigrationStage } = await getProjectSyncTargets(projectId)
 
@@ -139,6 +146,7 @@ async function deleteEntity(params) {
     entityType,
     subtreeEntityIds,
   } = params
+  if (isUnsyncableProjectName(projectName)) return
 
   const { userIds, otMigrationStage } = await getProjectSyncTargets(projectId)
 
@@ -171,6 +179,7 @@ async function createProject(params) {
   if (!tpdsUrl) return // Overleaf Community Edition/Server Pro
 
   const { projectId, projectName, userId } = params
+  if (isUnsyncableProjectName(projectName)) return
 
   const job = {
     method: 'post',
@@ -252,6 +261,12 @@ async function getProjectSyncTargets(projectId) {
 async function moveEntity(params) {
   metrics.inc('tpds.move-entity')
   const { projectId, rev, entityId, entityType, folderId } = params
+  if (
+    isUnsyncableProjectName(params.projectName) ||
+    isUnsyncableProjectName(params.newProjectName)
+  ) {
+    return
+  }
 
   const { userIds, otMigrationStage } = await getProjectSyncTargets(projectId)
 
