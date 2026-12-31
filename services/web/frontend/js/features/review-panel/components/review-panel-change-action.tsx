@@ -1,9 +1,12 @@
-import OLTooltip from '@/shared/components/ol/ol-tooltip'
-import { ComponentProps, memo, MouseEventHandler } from 'react'
+import OLTooltip, { OLTooltipProps } from '@/shared/components/ol/ol-tooltip'
+import { memo, MouseEventHandler } from 'react'
 import { PreventSelectingEntry } from '@/features/review-panel/components/review-panel-prevent-selecting'
 import MaterialIcon from '@/shared/components/material-icon'
 
-const changeActionTooltipProps: Partial<ComponentProps<typeof OLTooltip>> = {
+const changeActionTooltipProps: Pick<
+  OLTooltipProps,
+  'overlayProps' | 'tooltipProps'
+> = {
   overlayProps: { placement: 'bottom' },
   tooltipProps: { className: 'review-panel-tooltip' },
 }
@@ -16,7 +19,12 @@ export const ChangeAction = memo<{
 }>(function ChangeAction({ id, label, type, handleClick }) {
   return (
     <PreventSelectingEntry>
-      <OLTooltip id={id} description={label} {...changeActionTooltipProps}>
+      <OLTooltip
+        id={id}
+        type="label"
+        description={label}
+        {...changeActionTooltipProps}
+      >
         <button
           type="button"
           className="btn"
@@ -26,7 +34,6 @@ export const ChangeAction = memo<{
           <MaterialIcon
             type={type}
             className="review-panel-entry-actions-icon"
-            accessibilityLabel={label}
           />
         </button>
       </OLTooltip>

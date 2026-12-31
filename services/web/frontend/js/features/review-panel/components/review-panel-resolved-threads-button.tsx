@@ -15,6 +15,7 @@ export const ReviewPanelResolvedThreadsButton: FC = () => {
     <>
       <OLTooltip
         id="resolved-comments"
+        type="label"
         overlayProps={{ placement: 'bottom' }}
         description={t('resolved_comments')}
       >
@@ -22,7 +23,6 @@ export const ReviewPanelResolvedThreadsButton: FC = () => {
           className="review-panel-resolved-comments-toggle"
           ref={buttonRef}
           onClick={() => setExpanded(true)}
-          aria-label={t('resolved_comments')}
         >
           <MaterialIcon type="inbox" />
         </button>

@@ -26,6 +26,7 @@ export function HorizontalToggler({
   return (
     <OLTooltip
       id={id}
+      type="label"
       description={description}
       overlayProps={{
         placement: togglerType === 'east' ? 'left' : 'right',
@@ -40,7 +41,6 @@ export function HorizontalToggler({
             'custom-toggler-closed': !isOpen,
           }
         )}
-        aria-label={description}
         title=""
         onClick={() => setIsOpen(!isOpen)}
       >

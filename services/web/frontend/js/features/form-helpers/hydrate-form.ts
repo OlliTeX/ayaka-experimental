@@ -41,7 +41,35 @@ interface MessageBagItem {
   hints?: string[]
 }
 
+// Ignore submits within el while any of the sources is pending
+export function preventResubmit(
+  el: HTMLElement,
+  sources: HTMLElement[] = [el]
+) {
+  let inflight = false
+  sources.forEach(source => {
+    source.addEventListener('pending', () => {
+      inflight = true
+    })
+    source.addEventListener('idle', () => {
+      inflight = false
+    })
+  })
+  el.addEventListener(
+    'submit',
+    e => {
+      if (inflight) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      }
+    },
+    true
+  )
+}
+
 function formSubmitHelper(formEl: HTMLFormElement) {
+  preventResubmit(formEl)
+
   formEl.addEventListener('submit', async (e: Event) => {
     e.preventDefault()
 
@@ -474,9 +502,30 @@ export function toggleDisplay(
   })
 }
 
-function hydrateAsyncForm(el: HTMLFormElement) {
+// The form is still pending when the page is restored from the bfcache
+function idleOnRestoreHelper(el: HTMLFormElement) {
+  window.addEventListener('pageshow', e => {
+    if (e.persisted) {
+      el.dispatchEvent(new Event('idle'))
+    }
+  })
+}
+
+// Submit buttons of async forms start out disabled in the HTML so that the
+// browser can't submit the form natively before the submit handler exists.
+function enableHydratedButtons(el: HTMLFormElement) {
+  el.querySelectorAll<HTMLButtonElement>(
+    '[data-ol-disabled-until-hydrated]'
+  ).forEach(button => {
+    button.disabled = false
+  })
+}
+
+export function hydrateAsyncForm(el: HTMLFormElement) {
   formSubmitHelper(el)
+  enableHydratedButtons(el)
   inflightHelper(el)
+  idleOnRestoreHelper(el)
   formSentHelper(el)
   formValidationHelper(el)
   formAutoSubmitHelper(el)
@@ -484,7 +533,9 @@ function hydrateAsyncForm(el: HTMLFormElement) {
 
 function hydrateRegularForm(el: HTMLFormElement) {
   inflightHelper(el)
+  idleOnRestoreHelper(el)
   formValidationHelper(el)
+  preventResubmit(el)
 
   el.addEventListener('submit', () => {
     el.dispatchEvent(new Event('pending'))

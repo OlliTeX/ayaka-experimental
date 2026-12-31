@@ -8,7 +8,7 @@ function ReviewPanelEmptyState() {
     <div className="review-panel-empty-state">
       <div className="review-panel-empty-state-inner">
         <div className="review-panel-empty-state-comment-icon">
-          <MaterialIcon type="question_answer" />
+          <MaterialIcon type="rate_review" />
         </div>
         <p>
           <strong>{t('no_comments_or_suggestions')}</strong>

@@ -1,24 +1,36 @@
 import { expect } from 'chai'
 
 const MODULE_PATH = '../../../../frontend/js/features/multi-submit/index.js'
+const HYDRATE_PATH = '../../../../frontend/js/features/form-helpers/hydrate-form'
+const INPUT_VALIDATOR_PATH =
+  '../../../../frontend/js/features/form-helpers/input-validator'
 
 describe('multi-submit disabled controls', function () {
-  let originalModule
+  let originalModules
 
   beforeEach(function () {
     document.body.replaceChildren()
-    originalModule = require.cache[require.resolve(MODULE_PATH)]
-    delete require.cache[require.resolve(MODULE_PATH)]
+    originalModules = new Map()
+    for (const modulePath of [MODULE_PATH, HYDRATE_PATH, INPUT_VALIDATOR_PATH]) {
+      const resolved = require.resolve(modulePath)
+      originalModules.set(resolved, require.cache[resolved])
+      delete require.cache[resolved]
+    }
+    const inputValidatorPath = require.resolve(INPUT_VALIDATOR_PATH)
+    require.cache[inputValidatorPath] = {
+      id: inputValidatorPath,
+      filename: inputValidatorPath,
+      loaded: true,
+      exports: { __esModule: true, default: () => {} },
+    }
   })
 
   afterEach(function () {
-    document.body.replaceChildren()
-    const modulePath = require.resolve(MODULE_PATH)
-    if (originalModule) {
-      require.cache[modulePath] = originalModule
-    } else {
-      delete require.cache[modulePath]
+    for (const [resolved, original] of originalModules) {
+      if (original) require.cache[resolved] = original
+      else delete require.cache[resolved]
     }
+    document.body.replaceChildren()
   })
 
   it('disables and re-enables controls through pending and idle events', function () {

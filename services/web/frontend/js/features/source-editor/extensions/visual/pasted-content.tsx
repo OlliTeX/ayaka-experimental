@@ -122,7 +122,7 @@ export const pastedContent = StateField.define<{
     return null
   },
   update(value, tr) {
-    if (tr.docChanged) {
+    if (tr.docChanged || tr.selection) {
       // TODO: exclude remote changes (if they don't intersect with changed ranges)?
       value = null
     } else {

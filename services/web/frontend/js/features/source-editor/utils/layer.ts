@@ -192,7 +192,7 @@ function rectanglesForRange(
       className,
       left - base.left,
       top - base.top - Epsilon,
-      right - left,
+      Math.max(0, right - left),
       bottom - top + Epsilon
     )
   }

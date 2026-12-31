@@ -10,69 +10,95 @@ export const CopyToClipboard = memo<{
   tooltipId: string
   kind?: 'text' | 'icon' | 'button'
   unfilled?: boolean
+  accessibilityLabel?: string
   onClick?: () => void
-}>(({ content, tooltipId, kind = 'icon', unfilled = false, onClick }) => {
-  const { t } = useTranslation()
+}>(
+  ({
+    content,
+    tooltipId,
+    kind = 'icon',
+    unfilled = false,
+    accessibilityLabel,
+    onClick,
+  }) => {
+    const { t } = useTranslation()
 
-  const [copied, setCopied] = useState(false)
+    const [copied, setCopied] = useState(false)
 
-  const handleClick = useCallback(() => {
-    navigator.clipboard.writeText(content).then(() => {
-      setCopied(true)
-      window.setTimeout(() => {
-        setCopied(false)
-      }, 1500)
-    })
-    if (onClick) {
-      onClick()
+    const handleClick = useCallback(() => {
+      navigator.clipboard.writeText(content).then(() => {
+        setCopied(true)
+        window.setTimeout(() => {
+          setCopied(false)
+        }, 1500)
+      })
+      if (onClick) {
+        onClick()
+      }
+    }, [content, onClick])
+
+    if (!navigator.clipboard?.writeText) {
+      return null
     }
-  }, [content, onClick])
 
-  if (!navigator.clipboard?.writeText) {
-    return null
+    const buttonText = copied ? t('copied') : t('copy')
+    const copiedText = `${t('copied')}!`
+    const overlayProps = { delay: copied ? 1000 : 250 }
+
+    return (
+      <>
+        {kind === 'icon' ? (
+          <OLIconButton
+            onClick={handleClick}
+            variant="link"
+            size="sm"
+            accessibilityLabel={accessibilityLabel ?? t('copy')}
+            className="copy-button"
+            icon={copied ? 'check' : 'content_copy'}
+            unfilled={unfilled}
+            tooltip={{
+              description: copied ? copiedText : undefined,
+              overlayProps,
+            }}
+          />
+        ) : (
+          <OLTooltip
+            id={tooltipId}
+            type={copied ? 'description' : 'label'}
+            description={copied ? copiedText : t('copy')}
+            overlayProps={overlayProps}
+          >
+            {kind === 'text' ? (
+              <OLButton
+                onClick={handleClick}
+                size="sm"
+                variant="secondary"
+                className="copy-button"
+              >
+                {buttonText}
+              </OLButton>
+            ) : (
+              <OLButton
+                onClick={handleClick}
+                size="sm"
+                variant="ghost"
+                className="copy-button copy-button-ghost"
+              >
+                {copied ? (
+                  <MaterialIcon type="check" />
+                ) : (
+                  <MaterialIcon type="content_copy" unfilled />
+                )}
+                {buttonText}
+              </OLButton>
+            )}
+          </OLTooltip>
+        )}
+        <span role="status" className="visually-hidden">
+          {copied && t('copied')}
+        </span>
+      </>
+    )
   }
-
-  return (
-    <OLTooltip
-      id={tooltipId}
-      description={copied ? `${t('copied')}!` : t('copy')}
-      overlayProps={{ delay: copied ? 1000 : 250 }}
-    >
-      {kind === 'text' ? (
-        <OLButton
-          onClick={handleClick}
-          size="sm"
-          variant="secondary"
-          className="copy-button"
-        >
-          {t('copy')}
-        </OLButton>
-      ) : kind === 'button' ? (
-        <OLButton
-          onClick={handleClick}
-          size="sm"
-          variant="ghost"
-          className="copy-button copy-button-ghost"
-        >
-          {copied ? (
-            <MaterialIcon type="check" />
-          ) : (
-            <MaterialIcon type="content_copy" unfilled />
-          )}
-          {t('copy')}
-        </OLButton>
-      ) : (
-        <OLIconButton
-          onClick={handleClick}
-          variant="link"
-          size="sm"
-          accessibilityLabel={t('copy')}
-          className="copy-button"
-          icon={copied ? 'check' : 'content_copy'}
-          unfilled={unfilled}
-        />
-      )}
-    </OLTooltip>
-  )
-})
+)
 CopyToClipboard.displayName = 'CopyToClipboard'
