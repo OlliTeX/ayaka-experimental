@@ -21,6 +21,7 @@ import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-ope
 import { Folder } from '../../../../types/folder'
 import { MainDocument } from '../../../../types/project-settings'
 import { FindResult } from '@/features/file-tree/util/path'
+import { withLocalFolders } from '@/features/file-tree/util/local-folders'
 import {
   StubSnapshotUtils,
   useSnapshotContext,
@@ -54,7 +55,6 @@ export const FileTreeDataContext = createContext<
   | undefined
 >(undefined)
 
- 
 enum ACTION_TYPES {
   RENAME = 'RENAME',
   RESET = 'RESET',
@@ -62,8 +62,6 @@ enum ACTION_TYPES {
   MOVE = 'MOVE',
   CREATE = 'CREATE',
 }
-
- 
 
 type Action =
   | {
@@ -184,10 +182,19 @@ export const FileTreeDataProvider: FC<React.PropsWithChildren> = ({
   const { project } = useProjectContext()
   const { currentDocumentId, setOpenDocName } = useEditorOpenDocContext()
   const { permissionsLevel } = useIdeReactContext()
-  const { fileTreeFromHistory, snapshot, snapshotVersion } =
-    useSnapshotContext()
+  const {
+    fileTreeFromHistory,
+    historyOt,
+    snapshot,
+    snapshotVersion,
+    snapshotRevision,
+    localFolders,
+  } = useSnapshotContext()
+  // Read-only without a way to write back to history, including until the
+  // snapshot has loaded: changes are built as operations on it.
   const fileTreeReadOnly =
-    permissionsLevel === 'readOnly' || fileTreeFromHistory
+    permissionsLevel === 'readOnly' ||
+    (fileTreeFromHistory && (!historyOt || !snapshot))
 
   const [rootFolder, setRootFolder] = useState(project?.rootFolder)
 
@@ -196,24 +203,37 @@ export const FileTreeDataProvider: FC<React.PropsWithChildren> = ({
     setRootFolder(project?.rootFolder)
   }, [project?.rootFolder, fileTreeFromHistory])
 
-  useEffect(() => {
-    if (!fileTreeFromHistory) return
-    if (!rootFolder || rootFolder?.[0]?._id) {
-      // Init or replace mongo rootFolder with stub while we load the snapshot.
-      // In the future, project:joined should only fire once the snapshot is ready.
-      setRootFolder([createFolder('', '')])
-    }
-  }, [fileTreeFromHistory, rootFolder])
+  // Built during render, not in an effect, so that what follows a change by
+  // pathname, such as a tab, never meets a tree that has yet to catch up.
+  // The snapshot is mutated in place: by operations, which move
+  // `snapshotRevision` but not necessarily the version, and by a poll without
+  // history-OT, which moves only `snapshotVersion`.
+  const historyFileTreeData = useMemo(() => {
+    if (!fileTreeFromHistory) return undefined
+    if (!snapshot) return createFolder('', '')
+    return withLocalFolders(buildFileTree(snapshot), localFolders, createFolder)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    fileTreeFromHistory,
+    snapshot,
+    snapshotVersion,
+    snapshotRevision,
+    localFolders,
+  ])
 
-  useEffect(() => {
-    if (!fileTreeFromHistory || !snapshot) return
-    setRootFolder([buildFileTree(snapshot)])
-  }, [fileTreeFromHistory, snapshot, snapshotVersion])
-
-  const [{ fileTreeData, fileCount }, dispatch] = useReducer(
+  const [mutableFileTree, dispatch] = useReducer(
     fileTreeMutableReducer,
     rootFolder,
     initialState
+  )
+
+  const fileTreeData = historyFileTreeData ?? mutableFileTree.fileTreeData
+  const fileCount = useMemo(
+    () =>
+      historyFileTreeData
+        ? countFiles(historyFileTreeData)
+        : mutableFileTree.fileCount,
+    [historyFileTreeData, mutableFileTree.fileCount]
   )
 
   const [selectedEntities, setSelectedEntities] = useState<FindResult[]>([])

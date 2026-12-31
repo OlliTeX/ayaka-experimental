@@ -20,11 +20,27 @@ import {
 } from '@/features/ide-react/types/file-tree'
 import { debugConsole } from '@/utils/debugging'
 import { convertFileRefToBinaryFile } from '@/features/ide-react/util/file-view'
+import { useFileTreeData } from '@/shared/context/file-tree-data-context'
+import { useSnapshotContext } from '@/features/ide-react/context/snapshot-context'
+import { findInTree } from '@/features/file-tree/util/find-in-tree'
+import { BinaryFile } from '@/features/file-view/types/binary-file'
 import { sendMB } from '@/infrastructure/event-tracking'
 import { FileRef } from '../../../../../types/file-ref'
 import { useLayoutContext } from '@/shared/context/layout-context'
 import { isVisualEditorAvailable } from '@/features/source-editor/utils/visual-editor'
 import { isMarkdownFile } from '@/features/source-editor/utils/file'
+
+/**
+ * Whether `after` is a different file at the same pathname: a new hash (what
+ * the file view fetches by) or a new `importedAt` (a linked file refreshed
+ * onto identical content). The rest is re-rendered from the tree anyway.
+ */
+function replacesFile(before: FileRef | BinaryFile, after: FileRef): boolean {
+  return (
+    before.hash !== after.hash ||
+    before.linkedFileData?.importedAt !== after.linkedFileData?.importedAt
+  )
+}
 
 const FileTreeOpenContext = createContext<
   | {
@@ -52,6 +68,9 @@ export const FileTreeOpenProvider: FC<React.PropsWithChildren> = ({
   const { currentDocumentId } = useEditorOpenDocContext()
   const { showVisualForFile } = useEditorPropertiesContext()
   const { setOpenFile } = useLayoutContext()
+  const { fileTreeData } = useFileTreeData()
+  const { historyOt, historyOtReady, resolveInitialRootDoc } =
+    useSnapshotContext()
   const [openEntity, setOpenEntity] = useState<
     FileTreeDocumentFindResult | FileTreeFileRefFindResult | null
   >(null)
@@ -138,6 +157,31 @@ export const FileTreeOpenProvider: FC<React.PropsWithChildren> = ({
     [fileTreeReady, openDocWithId, projectOwner, setOpenFile, showVisualForFile]
   )
 
+  // Leave the doc that has been removed from under the editor.
+  //
+  // `handleFileTreeDelete` below does this for a tree that comes from mongo, on the
+  // `removeEntity` socket event -- which a history write never produces. Without
+  // this the editor stays on a file the snapshot no longer has: the tree entry is
+  // gone, and the next keystroke fails to apply and is reported as the doc being
+  // out of sync with history, for a doc that was simply deleted.
+  useEffect(() => {
+    const onRenamed = (
+      event: CustomEvent<[{ pathname: string; newPathname: string }[]]>
+    ) => {
+      const [moves] = event.detail
+      const removed = moves.some(
+        move => move.newPathname === '' && move.pathname === currentDocumentId
+      )
+      if (removed && rootDocId && rootDocId !== currentDocumentId) {
+        openDocWithId(rootDocId)
+      }
+    }
+    eventEmitter.on('docs:renamed', onRenamed)
+    return () => {
+      eventEmitter.off('docs:renamed', onRenamed)
+    }
+  }, [eventEmitter, currentDocumentId, openDocWithId, rootDocId])
+
   const handleFileTreeDelete = useCallback(
     (entity: FileTreeFindResult, isFileRestore?: boolean) => {
       eventEmitter.emit('entity:deleted', entity)
@@ -149,14 +193,116 @@ export const FileTreeOpenProvider: FC<React.PropsWithChildren> = ({
     [eventEmitter, currentDocumentId, openDocWithId, rootDocId]
   )
 
-  // Open a document once the file tree and project are ready
+  // Follow what the editor is showing through a change to the tree.
+  //
+  // An entity only becomes the open one when the selection changes, which is enough
+  // while a change arrives as a new entity to select. Where an entity's id is its
+  // pathname neither holds: a file is replaced without its id changing — refreshing a
+  // linked file in a project whose file tree lives in history writes new content at the
+  // same pathname — and a doc that is renamed or moved keeps nothing of the id it had.
+  // So nothing would re-derive what is being shown, and the view would go on displaying
+  // the content it already had, or report a doc as no longer open while the editor is
+  // still on it. The doc the editor holds is where a renamed one went.
+  //
+  // Both are followed for a file: the file view is rendered from `openEntity`, while
+  // `openFile` is what the layout reports as open.
+  useEffect(() => {
+    setOpenEntity(open => {
+      if (open?.type === 'doc') {
+        if (findInTree(fileTreeData, open.entity._id)) {
+          return open
+        }
+        const moved = currentDocumentId
+          ? findInTree(fileTreeData, currentDocumentId)
+          : null
+        return moved?.type === 'doc' ? moved : open
+      }
+      if (open?.type !== 'fileRef') {
+        return open
+      }
+      const found = findInTree(fileTreeData, open.entity._id)
+      if (found?.type !== 'fileRef') {
+        return open
+      }
+      return replacesFile(open.entity, found.entity) ? found : open
+    })
+    setOpenFile(open => {
+      if (!open) {
+        return open
+      }
+      const found = findInTree(fileTreeData, open.id)
+      if (found?.type !== 'fileRef') {
+        return open
+      }
+      return replacesFile(open, found.entity)
+        ? convertFileRefToBinaryFile(found.entity)
+        : open
+    })
+  }, [currentDocumentId, fileTreeData, setOpenFile])
+
+  // Open a document once the file tree and project are ready.
+  //
+  // `historyOtReady` as well, because a history tree is a stub root folder until the
+  // snapshot arrives: the tree reports itself ready on the stub, and joining the
+  // project has nothing to do with the bootstrap that fills it, so without this the
+  // one shot is spent looking for the doc in an empty tree.
+  // Which doc the project opens on, where history owns the file tree: asked of the
+  // snapshot rather than taken from the project, because there `rootDocId` is only the
+  // fallback -- what history records is the answer, and it reaches the project through
+  // a state update that cannot land before this one shot is spent.
+  const [initialDoc, setInitialDoc] = useState<{ pathname?: string }>()
+  const initialResolveStartedRef = useRef(false)
   const initialOpenDoneRef = useRef(false)
   useEffect(() => {
-    if (fileTreeReady && projectJoined && !initialOpenDoneRef.current) {
+    if (initialOpenDoneRef.current) return
+    if (!fileTreeReady || !projectJoined || !historyOtReady) return
+
+    if (!historyOt) {
       initialOpenDoneRef.current = true
       openInitialDoc(rootDocId)
+      return
     }
-  }, [fileTreeReady, openInitialDoc, projectJoined, rootDocId])
+
+    // A doc the user opened while the resolution below was running is the one they
+    // want; the project's own is only what to start on when they have chosen nothing.
+    if (currentDocumentId) {
+      initialOpenDoneRef.current = true
+      return
+    }
+
+    if (!initialResolveStartedRef.current) {
+      initialResolveStartedRef.current = true
+      resolveInitialRootDoc(rootDocId)
+        .then(pathname => setInitialDoc({ pathname }))
+        .catch(error => {
+          debugConsole.error(error)
+          setInitialDoc({})
+        })
+    }
+    if (!initialDoc) return
+
+    // Held back until the file tree can answer for the pathname. The two do not arrive
+    // together: an entity in a tree built from history is named by its pathname, and
+    // the tree is rebuilt from the snapshot a render after the snapshot itself lands,
+    // so the doc can be resolved while the tree is still the empty stub -- and looking
+    // it up there opens nothing and spends the shot. This effect runs again on each
+    // rebuild, `openInitialDoc` changing with the tree.
+    const { pathname } = initialDoc
+    if (pathname && !findInTree(fileTreeData, pathname)) return
+    initialOpenDoneRef.current = true
+    openInitialDoc(pathname)
+  }, [
+    currentDocumentId,
+    fileTreeData,
+    fileTreeReady,
+    historyOt,
+    historyOtReady,
+    initialDoc,
+    openInitialDoc,
+    projectJoined,
+    resolveInitialRootDoc,
+    rootDocId,
+  ])
 
   const value = useMemo(() => {
     return {

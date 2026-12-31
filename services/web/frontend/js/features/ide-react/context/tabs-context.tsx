@@ -20,6 +20,7 @@ import {
   isFileRefResult,
 } from '@/features/ide-react/types/file-tree'
 import { useAreTabsEnabled } from '../hooks/use-are-tabs-enabled'
+import { useIdeReactContext } from './ide-react-context'
 
 type PersistedTabInfo = { id: string; lifetime: Lifetime }
 
@@ -68,6 +69,7 @@ export const TabsProvider: FC<React.PropsWithChildren> = ({ children }) => {
   const { projectId } = useProjectContext()
   const { fileTreeData } = useFileTreeData()
 
+  const { eventEmitter } = useIdeReactContext()
   const { openEntity } = useFileTreeOpenContext()
   const { openDocWithId, openFileWithId } = useEditorManagerContext()
   const tabsEnabled = useAreTabsEnabled()
@@ -271,6 +273,35 @@ export const TabsProvider: FC<React.PropsWithChildren> = ({ children }) => {
       ]
     })
   }, [openEntity, previewTabs, setOpenTabs, tabsEnabled])
+
+  useEffect(() => {
+    const onRenamed = (
+      event: CustomEvent<[{ pathname: string; newPathname: string }[]]>
+    ) => {
+      const [moves] = event.detail
+      setOpenTabs(current => {
+        let followed = current
+        for (const { pathname, newPathname } of moves) {
+          if (!newPathname) {
+            continue
+          }
+          const index = followed.findIndex(tab => tab.id === pathname)
+          if (index === -1) {
+            continue
+          }
+          if (followed === current) {
+            followed = [...current]
+          }
+          followed[index] = { ...followed[index], id: newPathname }
+        }
+        return followed
+      })
+    }
+    eventEmitter.on('docs:renamed', onRenamed)
+    return () => {
+      eventEmitter.off('docs:renamed', onRenamed)
+    }
+  }, [eventEmitter, setOpenTabs])
 
   useEffect(() => {
     if (!tabsEnabled) {
