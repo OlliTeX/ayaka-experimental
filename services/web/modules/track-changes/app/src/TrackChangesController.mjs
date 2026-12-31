@@ -12,6 +12,7 @@ import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater
 import { Project } from '../../../../app/src/models/Project.mjs'
 import { parseReq, z, zz } from '../../../../app/src/infrastructure/Validation.mjs'
 import pLimit from 'p-limit'
+import { RequestFailedError } from '@overleaf/fetch-utils'
 
 const acceptChangesSchema = z.object({
   params: z.strictObject({
@@ -189,6 +190,25 @@ const TrackChangesController = {
       EditorRealTimeController.emitToRoom(project_id, 'delete-message', thread_id, message_id)
       res.sendStatus(204)
     } catch (err) {
+      next(err)
+    }
+  },
+  async deleteOwnMessage(req, res, next) {
+    try {
+      const { project_id, thread_id, message_id } = req.params
+      const user_id = SessionManager.getLoggedInUserId(req.session)
+      if (!user_id) throw new Error('no logged-in user')
+      // chat answers 204 even if it deletes nothing, so check the author first:
+      // the event would hide someone else's message from all open clients
+      const message = await ChatApiHandler.promises.getThreadMessage(project_id, thread_id, message_id)
+      if (message.user_id !== user_id) return HttpErrorHandler.forbidden(req, res)
+      await ChatApiHandler.promises.deleteUserMessage(project_id, thread_id, user_id, message_id)
+      EditorRealTimeController.emitToRoom(project_id, 'delete-message', thread_id, message_id)
+      res.sendStatus(204)
+    } catch (err) {
+      if (err instanceof RequestFailedError && err.response.status === 404) {
+        return HttpErrorHandler.notFound(req, res)
+      }
       next(err)
     }
   },
