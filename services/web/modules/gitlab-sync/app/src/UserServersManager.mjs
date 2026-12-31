@@ -8,6 +8,7 @@ import GitLabApiClient, { createApiClient } from './GitLabApiClient.mjs'
 import TokenManager from './TokenManager.mjs'
 import { deriveEndpoints } from './Endpoints.mjs'
 import { assertSafeServerUrl } from '../../../../app/src/Features/Helpers/NetworkGuard.mjs'
+import redactUrl from '../../../../app/src/infrastructure/UrlRedaction.mjs'
 
 const { normalizeQuery } = Mongo
 
@@ -116,7 +117,10 @@ async function addServer(userId, { url, username, pat }) {
     }
   )
 
-  logger.debug({ userId, url: normalized }, 'user registered git server')
+  logger.debug(
+    { userId, url: redactUrl(normalized) },
+    'user registered git server'
+  )
 
   // Non-fatal check that the PAT works, so the user gets immediate feedback
   try {
@@ -125,7 +129,10 @@ async function addServer(userId, { url, username, pat }) {
     const user = await client.getUser(token)
     return { ok: true, login: user.login }
   } catch (err) {
-    logger.warn({ err, userId, url: normalized }, 'PAT connection check failed')
+    logger.warn(
+      { err, userId, url: redactUrl(normalized) },
+      'PAT connection check failed'
+    )
     return { ok: false, message: err.message }
   }
 }

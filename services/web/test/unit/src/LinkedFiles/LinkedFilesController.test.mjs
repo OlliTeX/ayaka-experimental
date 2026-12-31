@@ -1,8 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
-import { setReqValidationModeForTests } from '@overleaf/validation-tools'
+import {
+  InvalidRequestError,
+  setReqValidationModeForTests,
+} from '@overleaf/validation-tools'
 const modulePath =
   '../../../../app/src/Features/LinkedFiles/LinkedFilesController.mjs'
+
+const HISTORY_ID = '123456789'
+const BLOB_HASH = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
+
+// Run one controller action and settle on the response it produces.
+function callController(ctx, action, req) {
+  return new Promise((resolve, reject) => {
+    const res = {
+      json: body => resolve({ statusCode: 200, body }),
+      sendStatus: statusCode => resolve({ statusCode }),
+    }
+    ctx.LinkedFilesController[action](req, res, err =>
+      reject(err || new Error('next called unexpectedly'))
+    )
+  })
+}
 
 describe('LinkedFilesController', function () {
   beforeEach(function (ctx) {
@@ -19,6 +38,12 @@ describe('LinkedFilesController', function () {
   })
 
   beforeEach(async function (ctx) {
+    // With `isolate: false`, a static client import retains the editor-core
+    // classes from before `vi.resetModules()`. Load the client in the same
+    // dynamic module graph as the controller so `instanceof MoveFileOperation`
+    // checks see the same class identities.
+    ctx.HistoryV1Client = (await import('@overleaf/editor-core/lib/client'))
+      .HistoryV1Client
     ctx.userId = 'user-id'
     ctx.Agent = {
       promises: {
@@ -40,7 +65,7 @@ describe('LinkedFilesController', function () {
         getFileById: sinon.stub(),
       },
     }
-    ctx.AnalyticsManager = {}
+    ctx.AnalyticsManager = { recordEventForSession: sinon.stub() }
     ctx.SessionManager = {
       getLoggedInUserId: sinon.stub().returns(ctx.userId),
     }
@@ -65,6 +90,58 @@ describe('LinkedFilesController', function () {
     ctx.SplitTestHandler = {
       promises: { featureFlagEnabled: sinon.stub().resolves(false) },
     }
+    ctx.project = {
+      _id: ctx.projectId,
+      overleaf: { history: { id: HISTORY_ID, otMigrationStage: 11 } },
+    }
+    ctx.ProjectGetter = {
+      promises: { getProject: sinon.stub().resolves(ctx.project) },
+    }
+    ctx.snapshotFiles = {}
+    ctx.historyChanges = []
+    ctx.historyVersion = 0
+    // History holds `ctx.snapshotFiles` at `ctx.historyVersion`, reached by
+    // `ctx.historyChanges`.
+    ctx.givenHistory = (version, changes) => {
+      ctx.historyVersion = version
+      ctx.historyChanges = changes
+    }
+    ctx.HistoryManager = { promises: {} }
+    ctx.historyClient = {
+      getLatestChunk: sinon.stub().callsFake(async () => ({
+        chunk: {
+          history: {
+            snapshot: { files: ctx.snapshotFiles },
+            changes: ctx.historyChanges,
+          },
+          startVersion: ctx.historyVersion - ctx.historyChanges.length,
+        },
+      })),
+      getAllChangesSince: sinon.stub().resolves([]),
+      // The chunk fold is the library's, over the stubbed chunk read: what a
+      // test says about a chunk is then what the code under test sees.
+      getHeadSnapshot: historyId =>
+        ctx.HistoryV1Client.prototype.getHeadSnapshot.call(
+          ctx.historyClient,
+          historyId
+        ),
+    }
+
+    vi.doMock('../../../../app/src/Features/Project/ProjectGetter', () => ({
+      default: ctx.ProjectGetter,
+    }))
+
+    vi.doMock(
+      '../../../../app/src/Features/History/HistoryV1Client.mjs',
+      () => ({ default: ctx.historyClient })
+    )
+
+    vi.doMock(
+      '../../../../app/src/Features/History/HistoryManager.mjs',
+      () => ({
+        default: ctx.HistoryManager,
+      })
+    )
 
     vi.doMock(
       '../../../../app/src/Features/SplitTests/SplitTestHandler',
@@ -170,7 +247,7 @@ describe('LinkedFilesController', function () {
                 importedAt: ctx.fakeTime.toISOString(),
               },
               ctx.fileName,
-              ctx.parentFolderId,
+              { parentFolderId: ctx.parentFolderId },
               ctx.userId,
               false
             )
@@ -317,7 +394,7 @@ describe('LinkedFilesController', function () {
                 importedAt: ctx.fakeTime.toISOString(),
               },
               ctx.fileName,
-              'parent-folder-id',
+              { parentFolderId: 'parent-folder-id' },
               ctx.userId,
               false
             )
@@ -407,6 +484,254 @@ describe('LinkedFilesController', function () {
       })
     })
   })
+
+  describe('createLinkedFileByPath', function () {
+    beforeEach(function (ctx) {
+      ctx.pathname = 'refs/linked.bib'
+      ctx.req = {
+        params: { project_id: ctx.projectId },
+        body: {
+          path: ctx.pathname,
+          baseVersion: 0,
+          provider: ctx.provider,
+          data: ctx.data,
+        },
+      }
+      ctx.createLinkedFileByPath = () =>
+        callController(ctx, 'createLinkedFileByPath', ctx.req)
+    })
+
+    it('imports at the pathname and answers with it', async function (ctx) {
+      expect(await ctx.createLinkedFileByPath()).to.deep.equal({
+        statusCode: 200,
+        body: { path: ctx.pathname },
+      })
+
+      expect(ctx.Agent.promises.createLinkedFile).to.have.been.calledWith(
+        ctx.projectId,
+        {
+          url: 'https://example.com/foo',
+          provider: ctx.provider,
+          importedAt: ctx.fakeTime.toISOString(),
+        },
+        'linked.bib',
+        { pathname: ctx.pathname, baseVersion: 0 },
+        ctx.userId,
+        true
+      )
+    })
+
+    it('records a bib file import against the session', async function (ctx) {
+      await ctx.createLinkedFileByPath()
+
+      expect(
+        ctx.AnalyticsManager.recordEventForSession
+      ).to.have.been.calledWith(ctx.req.session, 'linked-bib-file', {
+        integration: ctx.provider,
+      })
+    })
+
+    it('records nothing for a file that is not a bibliography', async function (ctx) {
+      ctx.req.body.path = 'figures/plot.png'
+
+      await ctx.createLinkedFileByPath()
+
+      expect(ctx.AnalyticsManager.recordEventForSession).to.not.have.been.called
+    })
+
+    it('reads the source from history without asking the split test', async function (ctx) {
+      // The split test rolls this out to the projects whose file tree is in mongo. Here
+      // the tree is in history, which is where the source is read from either way.
+      ctx.SplitTestHandler.promises.featureFlagEnabled.resolves(false)
+
+      await ctx.createLinkedFileByPath()
+
+      expect(ctx.SplitTestHandler.promises.featureFlagEnabled).to.not.have.been
+        .called
+      expect(ctx.Agent.promises.createLinkedFile.firstCall.args[5]).to.equal(
+        true
+      )
+    })
+
+    it('refuses a project whose file tree is not in history', async function (ctx) {
+      ctx.project.overleaf.history.otMigrationStage = 10
+
+      expect(await ctx.createLinkedFileByPath()).to.deep.equal({
+        statusCode: 409,
+      })
+      expect(ctx.Agent.promises.createLinkedFile).to.not.have.been.called
+    })
+
+    it('refuses a pathname history would not accept', async function (ctx) {
+      ctx.req.body.path = '../outside.bib'
+
+      await expect(ctx.createLinkedFileByPath()).to.be.rejectedWith(
+        InvalidRequestError
+      )
+      expect(ctx.Agent.promises.createLinkedFile).to.not.have.been.called
+    })
+
+    it('refuses a provider no agent answers for', async function (ctx) {
+      ctx.req.body.provider = 'dropbox'
+
+      await expect(ctx.createLinkedFileByPath()).to.be.rejectedWith(
+        InvalidRequestError
+      )
+      expect(ctx.Agent.promises.createLinkedFile).to.not.have.been.called
+    })
+
+    it('refuses data the provider it names has no field for', async function (ctx) {
+      ctx.req.body.data = { url: 'https://example.com/foo', evil: 1 }
+
+      await expect(ctx.createLinkedFileByPath()).to.be.rejectedWith(
+        InvalidRequestError
+      )
+      expect(ctx.Agent.promises.createLinkedFile).to.not.have.been.called
+    })
+
+    it('refuses data that states the provider itself, which the server stamps', async function (ctx) {
+      ctx.req.body.data = {
+        url: 'https://example.com/foo',
+        provider: 'url',
+      }
+
+      await expect(ctx.createLinkedFileByPath()).to.be.rejectedWith(
+        InvalidRequestError
+      )
+      expect(ctx.Agent.promises.createLinkedFile).to.not.have.been.called
+    })
+  })
+
+  describe('refreshLinkedFileByPath', function () {
+    beforeEach(function (ctx) {
+      ctx.pathname = 'refs/linked.bib'
+      ctx.linkedFileData = {
+        provider: ctx.provider,
+        importedAt: new Date(2020, 1, 1).toISOString(),
+      }
+      ctx.snapshotFiles = {
+        [ctx.pathname]: {
+          hash: BLOB_HASH,
+          stringLength: 42,
+          metadata: ctx.linkedFileData,
+        },
+        'main.tex': { hash: BLOB_HASH, stringLength: 42 },
+      }
+      ctx.req = {
+        params: { project_id: ctx.projectId },
+        body: { path: ctx.pathname, baseVersion: 0 },
+      }
+      ctx.refreshLinkedFileByPath = () =>
+        callController(ctx, 'refreshLinkedFileByPath', ctx.req)
+    })
+
+    it('refreshes the file the snapshot holds at the pathname', async function (ctx) {
+      expect(await ctx.refreshLinkedFileByPath()).to.deep.equal({
+        statusCode: 200,
+        body: { path: ctx.pathname },
+      })
+
+      expect(ctx.historyClient.getLatestChunk).to.have.been.calledWith(
+        HISTORY_ID
+      )
+      expect(ctx.Agent.promises.refreshLinkedFile).to.have.been.calledWith(
+        ctx.projectId,
+        {
+          provider: ctx.provider,
+          importedAt: ctx.fakeTime.toISOString(),
+        },
+        'linked.bib',
+        { pathname: ctx.pathname, baseVersion: 0 },
+        ctx.userId,
+        true
+      )
+    })
+
+    it('follows a rename of the file since the version the client read', async function (ctx) {
+      const renamed = 'refs/renamed.bib'
+      // History has taken a rename, so the client's pathname names the file
+      // only as of version 0.
+      ctx.givenHistory(1, [
+        {
+          operations: [{ pathname: ctx.pathname, newPathname: renamed }],
+          timestamp: '2026-01-02T03:04:05.000Z',
+          authors: [],
+        },
+      ])
+
+      expect(await ctx.refreshLinkedFileByPath()).to.deep.equal({
+        statusCode: 200,
+        body: { path: renamed },
+      })
+
+      expect(ctx.Agent.promises.refreshLinkedFile).to.have.been.calledWith(
+        ctx.projectId,
+        {
+          provider: ctx.provider,
+          importedAt: ctx.fakeTime.toISOString(),
+        },
+        'renamed.bib',
+        // The version the pathname was resolved at, so the import does not
+        // follow this rename twice.
+        { pathname: renamed, baseVersion: 1 },
+        ctx.userId,
+        true
+      )
+    })
+
+    it('refuses a project whose file tree is not in history', async function (ctx) {
+      ctx.project.overleaf.history.otMigrationStage = 10
+
+      expect(await ctx.refreshLinkedFileByPath()).to.deep.equal({
+        statusCode: 409,
+      })
+      expect(ctx.historyClient.getLatestChunk).to.not.have.been.called
+    })
+
+    it('refuses a pathname history would not accept', async function (ctx) {
+      ctx.req.body.path = '../outside.bib'
+
+      await expect(ctx.refreshLinkedFileByPath()).to.be.rejectedWith(
+        InvalidRequestError
+      )
+      expect(ctx.Agent.promises.refreshLinkedFile).to.not.have.been.called
+    })
+
+    it('reports a pathname that holds no file', async function (ctx) {
+      ctx.req.body.path = 'refs/other.bib'
+
+      expect(await ctx.refreshLinkedFileByPath()).to.deep.equal({
+        statusCode: 404,
+      })
+      expect(ctx.Agent.promises.refreshLinkedFile).to.not.have.been.called
+    })
+
+    it('reports a file that is not linked', async function (ctx) {
+      ctx.req.body.path = 'main.tex'
+
+      expect(await ctx.refreshLinkedFileByPath()).to.deep.equal({
+        statusCode: 409,
+      })
+      expect(ctx.Agent.promises.refreshLinkedFile).to.not.have.been.called
+    })
+
+    it('informs clients to re-index bib references', async function (ctx) {
+      const clientId = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
+      ctx.req.body.shouldReindexReferences = true
+      ctx.req.body.clientId = clientId
+
+      await ctx.refreshLinkedFileByPath()
+
+      expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
+        ctx.projectId,
+        'references:keys:updated',
+        [],
+        true,
+        clientId
+      )
+    })
+  })
+
   describe('handleError', function () {
     function redactedDataFor(ctx, linkedFileData) {
       ctx.LinkedFilesController.handleError(

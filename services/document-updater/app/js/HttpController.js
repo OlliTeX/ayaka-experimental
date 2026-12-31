@@ -798,6 +798,36 @@ async function acceptChanges(req, res) {
   res.status(200).json({ changeContributors, previews })
 }
 
+const addCommentSchema = z.object({
+  params: docParamsSchema,
+  body: z.strictObject({
+    thread_id: zz.objectId(),
+    user_id: zz.objectId(),
+    text: z.string(),
+    offset: z.number().int().nonnegative(),
+    version: z.number().int().nonnegative(),
+  }),
+})
+
+async function addComment(req, res) {
+  const { params, body } = parseReq(req, addCommentSchema, {
+    logOnly: true,
+  })
+  const { project_id: projectId, doc_id: docId } = params
+  const { thread_id: threadId, user_id: userId, text, offset, version } = body
+  logger.debug({ projectId, docId, threadId }, 'adding comment via http')
+  await DocumentManager.promises.addCommentWithLock(
+    projectId,
+    docId,
+    threadId,
+    userId,
+    text,
+    offset,
+    version
+  )
+  res.sendStatus(204) // No Content
+}
+
 const commentWithUserSchema = z.object({
   params: commentParamsSchema,
   body: z.strictObject({
@@ -1143,6 +1173,7 @@ module.exports = {
   deleteProject: expressify(deleteProject),
   deleteMultipleProjects: expressify(deleteMultipleProjects),
   acceptChanges: expressify(acceptChanges),
+  addComment: expressify(addComment),
   resolveComment: expressify(resolveComment),
   reopenComment: expressify(reopenComment),
   deleteComment: expressify(deleteComment),

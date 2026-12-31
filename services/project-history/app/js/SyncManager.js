@@ -7,7 +7,7 @@ import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import Metrics from '@overleaf/metrics'
 import OError from '@overleaf/o-error'
-import { File, Range, TextOperation } from '@overleaf/editor-core'
+import { File, Range, TextOperation, isResolved } from '@overleaf/editor-core'
 import {
   TooLongError,
   UnprocessableError,
@@ -1136,7 +1136,11 @@ class SyncUpdateExpander {
         persistedComment &&
         commentRangesAreInSyncHistoryOT(persistedComment, expectedComment)
       ) {
-        if (expectedComment.resolved === persistedComment.resolved) {
+        // Compared as booleans: history may record who resolved a comment
+        if (
+          isResolved(expectedComment.resolved) ===
+          isResolved(persistedComment.resolved)
+        ) {
           // Both comments are identical; do nothing
         } else {
           // Only the resolved state differs
@@ -1220,7 +1224,7 @@ class SyncUpdateExpander {
         persistedComment != null &&
         commentRangesAreInSync(persistedComment, expectedComment)
       ) {
-        if (expectedCommentResolved === persistedComment.resolved) {
+        if (expectedCommentResolved === isResolved(persistedComment.resolved)) {
           // Both comments are identical; do nothing
         } else {
           // Only the resolved state differs

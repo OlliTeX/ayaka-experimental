@@ -38,6 +38,9 @@ import { useDebugDiffTracker } from '../hooks/use-debug-diff-tracker'
 import { convertFileRefToBinaryFile } from '@/features/ide-react/util/file-view'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
+import { useSnapshotContext } from '@/features/ide-react/context/snapshot-context'
+import { useProjectContext } from '@/shared/context/project-context'
+import { findDocInTree } from '@/features/file-tree/util/doc-in-tree'
 import { showConnectionRestoredToast } from '@/features/ide-react/components/connection-restored-toast'
 import { useDeepLinkContext } from '@/features/ide-react/context/deep-link-context'
 
@@ -115,6 +118,10 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
     setCurrentDocument,
   } = useEditorOpenDocContext()
 
+  // Written only by openDoc, never synced from state: an effect left over from an earlier render would put back what a later open has replaced.
+  // The doc openDoc made current last, for the next open to leave.
+  const openedDocumentRef = useRef(currentDocument)
+
   const wantTrackChangesRef = useRef(wantTrackChanges)
   useEffect(() => {
     wantTrackChangesRef.current = wantTrackChanges
@@ -127,6 +134,7 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
   } = useDeepLinkContext()
 
   const { fileTreeData } = useFileTreeData()
+  const { project } = useProjectContext()
   const fileTreeDataRef = useRef(fileTreeData)
   useEffect(() => {
     fileTreeDataRef.current = fileTreeData
@@ -182,19 +190,45 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
     }
   }, [genericModalVisible])
 
+  // Read once: whether a project's docs live in history is fixed for the page.
+  const { historyOt, historyOtDocs } = useSnapshotContext()
   const [openDocs] = useState(
-    () => new OpenDocuments(socket, globalEditorWatchdogManager, eventEmitter)
+    () =>
+      new OpenDocuments(
+        socket,
+        globalEditorWatchdogManager,
+        eventEmitter,
+        historyOt ? historyOtDocs : undefined
+      )
   )
 
   const currentDocumentIdStorageKey = `doc.open_id.${projectId}`
 
-  // Persist the open document ID to local storage
+  // A doc from the history snapshot is named by its pathname, so a rename
+  // changes its id. The tab, the position sent to collaborators and the stored
+  // open doc all read the id from here.
+  useEffect(() => {
+    if (!currentDocument) return
+    const onRenamed = (_previousId: string, docId: string) => {
+      setCurrentDocumentId(docId as DocId)
+      // Update the name too. dispatchRename keeps it in step on the mongo path
+      // but never runs for a history rename, and synctex, the editor config
+      // and downloads all read it.
+      setOpenDocName(docId.split('/').pop() ?? docId)
+    }
+    currentDocument.on('renamed', onRenamed)
+    return () => {
+      currentDocument.off('renamed', onRenamed)
+    }
+  }, [currentDocument, setCurrentDocumentId, setOpenDocName])
+
   useEffect(() => {
     if (currentDocumentId) {
       customLocalStorage.setItem(currentDocumentIdStorageKey, currentDocumentId)
     }
   }, [currentDocumentId, currentDocumentIdStorageKey])
 
+  // Taken once by each openDoc and checked after each of its steps: once a later openDoc has taken the next one, the earlier open stops.
   const editorOpenDocEpochRef = useRef(0)
 
   const getEditorType = useCallback((): EditorType | null => {
@@ -251,7 +285,11 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
         }
         if (
           update.meta.type === 'external' &&
-          (update.meta.source === 'git-bridge' || update.meta.source === 'nextcloud')
+          (
+            update.meta.source === 'git-bridge' ||
+            update.meta.source === 'nextcloud' ||
+            update.meta.source === 'mcp'
+          )
         ) {
           return
         }
@@ -306,7 +344,7 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
   )
 
   const doOpenNewDocument = useCallback(
-    (doc: Doc) =>
+    (doc: Doc, epoch: number) =>
       new Promise<DocumentContainer>((resolve, reject) => {
         debugConsole.log('[doOpenNewDocument] Opening...')
         const newDocument = openDocs.getDocument(doc._id)
@@ -315,7 +353,6 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
           reject(new Error('no open document found'))
           return
         }
-        const preJoinEpoch = ++editorOpenDocEpochRef.current
         newDocument.join(error => {
           if (error) {
             debugConsole.log(
@@ -326,9 +363,9 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
             return
           }
 
-          if (editorOpenDocEpochRef.current !== preJoinEpoch) {
+          if (editorOpenDocEpochRef.current !== epoch) {
             debugConsole.log(
-              `[doOpenNewDocument] editorOpenDocEpoch mismatch ${editorOpenDocEpochRef.current} vs ${preJoinEpoch}`
+              `[doOpenNewDocument] editorOpenDocEpoch mismatch ${editorOpenDocEpochRef.current} vs ${epoch}`
             )
             newDocument.leaveAndCleanUp()
             reject(new Error('another document was loaded'))
@@ -342,12 +379,13 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
   )
 
   const openNewDocument = useCallback(
-    async (doc: Doc): Promise<DocumentContainer> => {
+    async (doc: Doc, epoch: number): Promise<DocumentContainer> => {
       // Leave the current document
       //  - when we are opening a different new one, to avoid race conditions
       //     between leaving and joining the same document
       //  - when the current one has pending ops that need flushing, to avoid
       //     race conditions from cleanup
+      const currentDocument = openedDocumentRef.current
       const currentDocumentId = currentDocument?.doc_id
       const hasBufferedOps = currentDocument && currentDocument.hasBufferedOps()
       const changingDoc = currentDocument && currentDocumentId !== doc._id
@@ -364,8 +402,6 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
         // By the time this completes, the Document instance is no longer
         //  registered in OpenDocuments and doOpenNewDocument can start
         //  from scratch -- read: no corrupted internal state.
-        const preLeaveEpoch = ++editorOpenDocEpochRef.current
-
         try {
           await currentDocument.leaveAndCleanUpPromise()
         } catch (error) {
@@ -376,16 +412,16 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
           throw error
         }
 
-        if (editorOpenDocEpochRef.current !== preLeaveEpoch) {
+        if (editorOpenDocEpochRef.current !== epoch) {
           debugConsole.log(
-            `[openNewDocument] editorOpenDocEpoch mismatch ${editorOpenDocEpochRef.current} vs ${preLeaveEpoch}`
+            `[openNewDocument] editorOpenDocEpoch mismatch ${editorOpenDocEpochRef.current} vs ${epoch}`
           )
           throw new Error('another document was loaded')
         }
       }
-      return doOpenNewDocument(doc)
+      return doOpenNewDocument(doc, epoch)
     },
-    [attachErrorHandlerToDocument, doOpenNewDocument, currentDocument]
+    [attachErrorHandlerToDocument, doOpenNewDocument]
   )
 
   const currentDocumentIdRef = useRef(currentDocumentId)
@@ -461,15 +497,25 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
       }
 
       // We're now either opening a new document or reloading a broken one.
+      const epoch = ++editorOpenDocEpochRef.current
       currentDocumentIdRef.current = doc._id as DocId
       setCurrentDocumentId(doc._id as DocId)
       setOpenDocName(doc.name)
       setOpening(true)
 
       try {
-        const document = await openNewDocument(doc)
+        const document = await openNewDocument(doc, epoch)
+        // Another doc can be asked for after the join's own check and before this resumes.
+        if (editorOpenDocEpochRef.current !== epoch) {
+          debugConsole.log(
+            `[openDoc] another document was asked for while ${doc._id} was loading`
+          )
+          document.leaveAndCleanUp()
+          return
+        }
         syncTrackChangesState(document)
         setOpening(false)
+        openedDocumentRef.current = document
         setCurrentDocument(document)
         done(true)
       } catch (error: any) {
@@ -505,15 +551,21 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
     ]
   )
 
+  const findDocById = useCallback(
+    (docId: string) =>
+      findDocInTree(fileTreeData, project?.rootFolder?.[0], docId),
+    [fileTreeData, project?.rootFolder]
+  )
+
   const openDocWithId = useCallback(
     async (docId: string, options: OpenDocOptions = {}) => {
-      const doc = findDocEntityById(fileTreeData, docId)
+      const doc = findDocById(docId)
       if (!doc) {
         return
       }
       return await openDoc(doc, options)
     },
-    [fileTreeData, openDoc]
+    [findDocById, openDoc]
   )
 
   const openFileWithId = useCallback(
@@ -547,8 +599,15 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
         }
       }
 
+      const stored = customLocalStorage.getItem(currentDocumentIdStorageKey)
+      // The only place an id this session did not read from the file tree comes in, and
+      // so the only place one of the older shape has to be dealt with: a project whose
+      // tree comes from history names every doc by its pathname, and an id stored
+      // before that was so can be a mongo id, which names nothing in the tree now.
       const docId =
-        customLocalStorage.getItem(currentDocumentIdStorageKey) || fallbackDocId
+        (historyOt && stored
+          ? historyOtDocs.resolveStoredDocId(stored)
+          : stored) || fallbackDocId
       if (docId) {
         return await openDocWithId(docId)
       }
@@ -558,6 +617,8 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
       deepLinkedDocId,
       deepLinkedThreadId,
       fileTreeData,
+      historyOt,
+      historyOtDocs,
       openDoc,
       openDocWithId,
       reportDeepLinkedThreadNotFound,
@@ -575,9 +636,17 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
 
       if (message.includes('maxDocLength')) {
         openDoc(doc, { forceReopen: true })
-        const hasTrackedDeletes =
-          document.ranges != null &&
-          document.ranges.changes.some(change => 'd' in change.op)
+        let hasTrackedDeletes = false
+        if (document.doc && document.isHistoryOT()) {
+          hasTrackedDeletes = document.historyOTShareDoc.snapshot
+            .getTrackedChanges()
+            .asSorted()
+            .some(change => change.tracking.type === 'delete')
+        } else if (document.ranges != null) {
+          hasTrackedDeletes = document.ranges.changes.some(
+            change => 'd' in change.op
+          )
+        }
         const explanation = hasTrackedDeletes
           ? `${t('document_too_long_detail')} ${t('document_too_long_tracked_deletes')}`
           : t('document_too_long_detail')
@@ -594,7 +663,6 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
         document.off('error')
 
         // Preserve the sharejs contents before the teardown.
-         
         editorContent =
           typeof editorContent === 'string'
             ? editorContent
@@ -683,6 +751,7 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
           findDocEntityById(fileTreeDataRef.current, docId)?.name) ||
         null
       showUnableToSyncModal({
+        reason: 'offline',
         baseContent,
         targetContent: editorContent,
         docName: resolvedDocName,

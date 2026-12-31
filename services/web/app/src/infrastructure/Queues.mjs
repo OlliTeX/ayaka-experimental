@@ -1,7 +1,6 @@
-import Queue from 'bull'
 import Settings from '@overleaf/settings'
 import Features from '../infrastructure/Features.mjs'
-import { addConnectionDrainer } from './GracefulShutdown.mjs'
+import { createQueue } from './BullQueues.mjs'
 
 // Bull will keep a fixed number of the most recently completed jobs. This is
 // useful to inspect recently completed jobs. The bull prometheus exporter also
@@ -32,9 +31,6 @@ const QUEUES_JOB_OPTIONS = {
   },
   'analytics-package-usage': {
     removeOnFail: MAX_FAILED_JOBS_RETAINED_ANALYTICS,
-  },
-  'emails-onboarding': {
-    removeOnFail: MAX_FAILED_JOBS_RETAINED,
   },
   'post-registration-analytics': {
     removeOnFail: MAX_FAILED_JOBS_RETAINED_ANALYTICS,
@@ -99,7 +95,7 @@ function getQueue(queueName) {
       : Settings.redis.queues
     const queueOptions = QUEUE_OPTIONS[queueName] || {}
     const jobOptions = QUEUES_JOB_OPTIONS[queueName] || {}
-    queues[queueName] = new Queue(queueName, {
+    queues[queueName] = createQueue(queueName, {
       // this configuration is duplicated in /services/analytics/app/js/Queues.js
       // and needs to be manually kept in sync whenever modified
       redis: redisOptions,
@@ -113,11 +109,6 @@ function getQueue(queueName) {
         },
         ...jobOptions,
       },
-    })
-
-    // Disconnect from redis eventually.
-    addConnectionDrainer(`bull queue ${queueName}`, async () => {
-      await queues[queueName].disconnect()
     })
   }
   return queues[queueName]

@@ -13,7 +13,7 @@ async function createLinkedFile(
   projectId,
   linkedFileData,
   name,
-  parentFolderId,
+  destination,
   userId,
   _historySource
 ) {
@@ -30,7 +30,7 @@ async function createLinkedFile(
       readStream,
       linkedFileData,
       name,
-      parentFolderId,
+      destination,
       userId
     )
     return file._id
@@ -50,7 +50,7 @@ async function refreshLinkedFile(
   projectId,
   linkedFileData,
   name,
-  parentFolderId,
+  destination,
   userId,
   historySource
 ) {
@@ -58,7 +58,7 @@ async function refreshLinkedFile(
     projectId,
     linkedFileData,
     name,
-    parentFolderId,
+    destination,
     userId,
     historySource
   )

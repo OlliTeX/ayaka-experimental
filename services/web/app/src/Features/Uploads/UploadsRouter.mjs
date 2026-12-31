@@ -83,5 +83,17 @@ export default {
         multerErrorHandler
       )
     }
+
+    // changes/apply, with the blobs the change names.
+    webRouter.post(
+      '/project/:Project_id/changes/upload',
+      fileUploadRateLimit,
+      AsyncLocalStorage.middleware,
+      AuthorizationMiddleware.blockRestrictedUserFromProject,
+      AuthorizationMiddleware.ensureUserCanWriteProjectContent,
+      ProjectUploadController.changeMulterMiddleware,
+      ProjectUploadController.uploadChange,
+      multerErrorHandler
+    )
   },
 }

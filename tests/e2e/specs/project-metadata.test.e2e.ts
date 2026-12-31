@@ -13,10 +13,8 @@
  *     {} (no fields) → 204 no-op; compiler:"typst-0.13" → 204 + doc.compiler
  *       persisted (mongo-verified)
  *   Metadata read:
- *     GET  /project/:pid/metadata  → 200 {projectId, projectMeta:{docId:{
- *        labels:[] , packages:{pkg:[{caption,meta,score,snippet}...]} , ...}}
- *        (per-doc editor meta — labels + command-palette package map;
- *        doc id in projectMeta keys = the y-doc id (project_id+1))
+ *     GET  /project/:pid/metadata  → ** 404 after the 6.4.1 client-only
+ *        metadata migration; extraction and completions are browser-side
  *     GET  /project/:pid/details   → ** 404 in this build (route NOT WIRED)
  *                                     — the metadata surface is /metadata
  *     GET  /project/:pid/entities  → 200 {project_id, entities:[{path,type}]}
@@ -94,18 +92,10 @@ test('D1 create + settings pins: 204 acks, description-absent 400, compiler pers
   expect(back.status, 'compiler back → 204 (got ' + back.status + ')').toBe(204)
 })
 
-test('D2 metadata GET: {projectId, projectMeta:{docId:{labels,packages}}} pinned', async ({ browser }) => {
+test('D2 metadata GET is retired; extraction is client-side', async ({ browser }) => {
   const p = await page(browser)
   const r = await api(p, 'GET', '/project/' + PID + '/metadata')
-  expect(r.status, 'GET /metadata → PINNED 200 (got ' + r.status + ')').toBe(200)
-  const j: any = JSON.parse(r.text)
-  expect(j.projectId, 'projectId echo').toBe(PID)
-  expect(j.projectMeta, 'projectMeta object').toBeTruthy()
-  const docKeys = Object.keys(j.projectMeta || {})
-  expect(docKeys.length, 'at least one doc entry').toBeGreaterThanOrEqual(1)
-  const first = j.projectMeta[docKeys[0]]
-  expect(Array.isArray(first?.labels), 'entry.labels array (got ' + JSON.stringify(first || null).slice(0, 100) + ')').toBe(true)
-  expect(first?.packages, 'entry.packages (command-palette map)').toBeTruthy()
+  expect(r.status, 'GET /metadata → 404 after client-only migration (got ' + r.status + ')').toBe(404)
 
   // details route retired (404 page) in this build — pin
   const det = await api(p, 'GET', '/project/' + PID + '/details')

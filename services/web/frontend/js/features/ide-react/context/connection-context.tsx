@@ -19,6 +19,7 @@ import {
 import { Socket } from '@/features/ide-react/connection/types/socket'
 import { secondsUntil } from '@/features/ide-react/connection/utils'
 import { useLocation } from '@/shared/hooks/use-location'
+import { useEditorSession } from '@/features/ide-react/context/editor-session-context'
 
 type ConnectionContextValue = {
   socket: Socket
@@ -40,8 +41,11 @@ export const ConnectionProvider: FC<React.PropsWithChildren> = ({
   children,
 }) => {
   const location = useLocation()
+  const editorSession = useEditorSession()
 
-  const [connectionManager] = useState(() => new ConnectionManager())
+  const [connectionManager] = useState(
+    () => new ConnectionManager(editorSession)
+  )
   const [connectionState, setConnectionState] = useState(
     connectionManager.state
   )

@@ -13,7 +13,10 @@ import OError from '@overleaf/o-error'
 const notificationsApi = _.get(settings, ['apis', 'notifications', 'url'])
 const oneSecond = 1000
 
-async function getUserNotifications(userId) {
+async function getUserNotifications(
+  userId,
+  { throwOnRequestFailure = false } = {}
+) {
   if (!notificationsApi) return []
 
   const url = new URL(notificationsApi)
@@ -25,6 +28,10 @@ async function getUserNotifications(userId) {
     })
     return body || []
   } catch (err) {
+    // page loads carry on without notifications, unless the caller wants to know
+    if (throwOnRequestFailure) {
+      throw OError.tag(err, 'getUserNotifications failed')
+    }
     logger.err({ err, userId }, 'something went wrong getting notifications')
     return []
   }
@@ -36,7 +43,8 @@ async function createNotification(
   templateKey,
   messageOpts,
   expiryDateTime,
-  forceCreate = true
+  forceCreate = true,
+  { throwOnRequestFailure = false } = {}
 ) {
   if (!notificationsApi) return
 
@@ -58,14 +66,18 @@ async function createNotification(
       signal: AbortSignal.timeout(oneSecond),
     })
   } catch (err) {
-    // keep the behavior from `request`
-    if (!(err instanceof RequestFailedError)) {
+    // keep the behavior from `request`, unless the caller wants to know
+    if (throwOnRequestFailure || !(err instanceof RequestFailedError)) {
       throw OError.tag(err, 'Failed create notification')
     }
   }
 }
 
-async function markAsReadWithKey(userId, key) {
+async function markAsReadWithKey(
+  userId,
+  key,
+  { throwOnRequestFailure = false } = {}
+) {
   if (!notificationsApi) return
 
   const url = new URL(notificationsApi)
@@ -77,8 +89,8 @@ async function markAsReadWithKey(userId, key) {
       signal: AbortSignal.timeout(oneSecond),
     })
   } catch (err) {
-    // keep the behavior from `request`
-    if (!(err instanceof RequestFailedError)) {
+    // keep the behavior from `request`, unless the caller wants to know
+    if (throwOnRequestFailure || !(err instanceof RequestFailedError)) {
       throw OError.tag(err, 'markAsReadWithKey failed')
     }
   }

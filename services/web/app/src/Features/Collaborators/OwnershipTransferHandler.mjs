@@ -16,10 +16,13 @@ import LimitationsManager from '../Subscription/LimitationsManager.mjs'
 import AsyncLocalStorage from '../../infrastructure/AsyncLocalStorage.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
 
+/** @import { ObjectId } from "mongodb-legacy" */
+
 export default {
   promises: {
     transferOwnership,
     transferAllProjectsToUser,
+    tagTransferredProjects,
   },
 }
 
@@ -52,18 +55,10 @@ async function transferAllProjectsToUser({ fromUserId, toUserId, ipAddress }) {
   // - Get all owned projects for fromUserId
   const projects = await Project.find({ owner_ref: fromUserId }, { _id: 1 })
 
-  // - Create new tag on toUserId
-  const newTag = await TagsHandler.promises.createTag(
+  // - Tag the projects on toUserId (can happen before ownership is transferred)
+  const newTag = await tagTransferredProjects(
     toUserId,
-    `transferred-from-${fromUser.email}`,
-    TAG_COLOR_BLUE,
-    { truncate: true }
-  )
-
-  // - Add tag to projects (can happen before ownership is transferred)
-  await TagsHandler.promises.addProjectsToTag(
-    toUserId,
-    newTag._id,
+    fromUser.email,
     projects.map(p => p._id)
   )
 
@@ -83,12 +78,44 @@ async function transferAllProjectsToUser({ fromUserId, toUserId, ipAddress }) {
   return { projectCount: projects.length, newTagName: newTag.name }
 }
 
+/**
+ * @param {ObjectId | string} toUserId
+ * @param {string} fromUserEmail
+ * @param {Array<ObjectId | string>} projectIds
+ */
+async function tagTransferredProjects(toUserId, fromUserEmail, projectIds) {
+  const tag = await TagsHandler.promises.createTag(
+    toUserId,
+    `transferred-from-${fromUserEmail}`,
+    TAG_COLOR_BLUE,
+    { truncate: true }
+  )
+  await TagsHandler.promises.addProjectsToTag(toUserId, tag._id, projectIds)
+  return tag
+}
+
+/**
+ * @param {ObjectId | string} projectId
+ * @param {ObjectId | string} newOwnerId
+ * @param {object} [options]
+ * @param {boolean} [options.allowTransferToNonCollaborators]
+ * @param {ObjectId | string} [options.sessionUserId]
+ * @param {boolean} [options.skipEmails]
+ * @param {string} [options.ipAddress]
+ * @param {boolean} [options.revokePreviousOwnerAccess]
+ * @param {ObjectId | string} [options.expectedOwnerId]
+ * @param {ObjectId | string} [options.expectedWorkspaceId]
+ * @returns {Promise<boolean>}
+ */
 async function transferOwnership(projectId, newOwnerId, options = {}) {
   const {
     allowTransferToNonCollaborators,
     sessionUserId,
     skipEmails,
     ipAddress,
+    revokePreviousOwnerAccess,
+    expectedOwnerId,
+    expectedWorkspaceId,
   } = options
 
   // Fetch project and user
@@ -100,7 +127,7 @@ async function transferOwnership(projectId, newOwnerId, options = {}) {
   // Exit early if the transferee is already the project owner
   const previousOwnerId = project.owner_ref
   if (previousOwnerId.equals(newOwnerId)) {
-    return
+    return false
   }
 
   // Check that user is already a collaborator
@@ -111,6 +138,15 @@ async function transferOwnership(projectId, newOwnerId, options = {}) {
     throw new Errors.UserNotCollaboratorError({ info: { userId: newOwnerId } })
   }
 
+  // Transfer ownership
+  const transferred = await _transferOwnership(projectId, newOwnerId, {
+    ownerId: expectedOwnerId,
+    workspaceId: expectedWorkspaceId,
+  })
+  if (!transferred) {
+    return false
+  }
+
   // Track the change of ownership in BigQuery.
   AnalyticsManager.recordEventForUserInBackground(
     previousOwnerId,
@@ -118,7 +154,6 @@ async function transferOwnership(projectId, newOwnerId, options = {}) {
     { projectId, newOwnerId }
   )
 
-  // Transfer ownership
   await ProjectAuditLogHandler.promises.addEntry(
     projectId,
     'transfer-ownership',
@@ -127,21 +162,20 @@ async function transferOwnership(projectId, newOwnerId, options = {}) {
     { previousOwnerId, newOwnerId }
   )
 
-  // Transfer ownership
-  await _transferOwnership(projectId, previousOwnerId, newOwnerId)
+  if (!revokePreviousOwnerAccess) {
+    // Determine which permissions to give old owner (after transfer, so we use new owner's limits)
+    const { privilegeLevel, pendingPrivilegeLevel } =
+      await _determinePrivilegeLevelForPreviousOwner(projectId)
 
-  // Determine which permissions to give old owner (after transfer, so we use new owner's limits)
-  const { privilegeLevel, pendingPrivilegeLevel } =
-    await _determinePrivilegeLevelForPreviousOwner(projectId)
-
-  // Add the previous owner back to the project with determined permissions
-  await CollaboratorsHandler.promises.addUserIdToProject(
-    projectId,
-    newOwnerId,
-    previousOwnerId,
-    privilegeLevel,
-    pendingPrivilegeLevel
-  )
+    // Add the previous owner back to the project with determined permissions
+    await CollaboratorsHandler.promises.addUserIdToProject(
+      projectId,
+      newOwnerId,
+      previousOwnerId,
+      privilegeLevel,
+      pendingPrivilegeLevel
+    )
+  }
 
   // Update notification preferences for both new and previous owner
   try {
@@ -166,6 +200,8 @@ async function transferOwnership(projectId, newOwnerId, options = {}) {
     const previousOwner = await UserGetter.promises.getUser(previousOwnerId)
     await _sendEmails(project, previousOwner, newOwner)
   }
+
+  return true
 }
 
 async function _getProject(projectId) {
@@ -228,18 +264,35 @@ async function _determinePrivilegeLevelForPreviousOwner(projectId) {
   }
 }
 
-async function _transferOwnership(projectId, previousOwnerId, newOwnerId) {
+/**
+ * @param {ObjectId | string} projectId
+ * @param {ObjectId | string} newOwnerId
+ * @param {{ ownerId?: ObjectId | string, workspaceId?: ObjectId | string }} [conditions]
+ * @returns {Promise<boolean>}
+ */
+async function _transferOwnership(projectId, newOwnerId, conditions = {}) {
   AsyncLocalStorage.removeItem(`projectAccess:${projectId}`)
+  /** @type {Record<string, any>} */
+  const filter = { _id: projectId }
+  if (conditions.ownerId) {
+    filter.owner_ref = conditions.ownerId
+  }
+  if (conditions.workspaceId) {
+    filter.workspace_ref = conditions.workspaceId
+  }
+  // Update project ownership
+  const result = await Project.updateOne(filter, {
+    $set: { owner_ref: newOwnerId },
+  }).exec()
+  if (result.matchedCount === 0) {
+    return false
+  }
   // Remove new owner from collaborators list
   await CollaboratorsHandler.promises.removeUserFromProject(
     projectId,
     newOwnerId
   )
-  // Update project ownership
-  await Project.updateOne(
-    { _id: projectId },
-    { $set: { owner_ref: newOwnerId } }
-  ).exec()
+  return true
 }
 
 async function _sendEmails(project, previousOwner, newOwner) {

@@ -6,6 +6,7 @@ import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
 import { mongoClient } from './app/js/mongodb.js'
 import { app } from './app/js/server.js'
+import { listenForShutdownSignal } from './app/js/GracefulShutdown.js'
 
 const host = Settings.internal.history.host
 const port = Settings.internal.history.port
@@ -13,7 +14,7 @@ const port = Settings.internal.history.port
 mongoClient
   .connect()
   .then(() => {
-    app.listen(port, host, error => {
+    const server = app.listen(port, host, error => {
       if (error) {
         error = OError.tag(error, 'could not start history server')
         logger.error({ error }, error.message)
@@ -21,6 +22,7 @@ mongoClient
         logger.debug({}, `history starting up, listening on ${host}:${port}`)
       }
     })
+    listenForShutdownSignal(server)
   })
   .catch(err => {
     logger.fatal({ err }, 'Cannot connect to mongo. Exiting.')

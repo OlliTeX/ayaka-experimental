@@ -25,7 +25,6 @@ import TutorialController from './Features/Tutorial/TutorialController.mjs'
 import DocumentController from './Features/Documents/DocumentController.mjs'
 import CompileManager from './Features/Compile/CompileManager.mjs'
 import CompileController from './Features/Compile/CompileController.mjs'
-import HealthCheckController from './Features/HealthCheck/HealthCheckController.mjs'
 import ProjectDownloadsController from './Features/Downloads/ProjectDownloadsController.mjs'
 import FileStoreController from './Features/FileStore/FileStoreController.mjs'
 import DocumentUpdaterController from './Features/DocumentUpdater/DocumentUpdaterController.mjs'
@@ -842,17 +841,6 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     ProjectDownloadsController.downloadMultipleProjects
   )
 
-  webRouter.get(
-    '/project/:project_id/metadata',
-    AsyncLocalStorage.middleware,
-    AuthorizationMiddleware.ensureUserCanReadProject,
-    Settings.allowAnonymousReadAndWriteSharing
-      ? (req, res, next) => {
-          next()
-        }
-      : AuthenticationController.requireLogin(),
-    MetaController.getMetadata
-  )
   webRouter.post(
     '/project/:project_id/doc/:doc_id/metadata',
     AsyncLocalStorage.middleware,
@@ -1190,47 +1178,10 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     plainTextResponse(res, 'hello')
   })
 
-  publicApiRouter.get('/status', (req, res) => {
-    if (Settings.shuttingDown) {
-      res.sendStatus(503) // Service unavailable
-    } else if (!Settings.siteIsOpen) {
-      plainTextResponse(res, 'web site is closed (web)')
-    } else if (!Settings.editorIsOpen) {
-      plainTextResponse(res, 'web editor is closed (web)')
-    } else {
-      plainTextResponse(res, 'web is alive (web)')
-    }
-  })
-  privateApiRouter.get('/status', (req, res) => {
-    plainTextResponse(res, 'web is alive (api)')
-  })
-
   // used by kubernetes health-check and acceptance tests
   webRouter.get('/dev/csrf', (req, res) => {
     plainTextResponse(res, res.locals.csrfToken)
   })
-
-  privateApiRouter.get(
-    '/health_check',
-    HealthCheckController.checkActiveHandles,
-    HealthCheckController.checkApi
-  )
-  publicApiRouter.get(
-    '/health_check/api',
-    HealthCheckController.checkActiveHandles,
-    HealthCheckController.checkApi
-  )
-  privateApiRouter.get(
-    '/health_check/api',
-    HealthCheckController.checkActiveHandles,
-    HealthCheckController.checkApi
-  )
-
-  publicApiRouter.get('/health_check/redis', HealthCheckController.checkRedis)
-  privateApiRouter.get('/health_check/redis', HealthCheckController.checkRedis)
-
-  publicApiRouter.get('/health_check/mongo', HealthCheckController.checkMongo)
-  privateApiRouter.get('/health_check/mongo', HealthCheckController.checkMongo)
 
   webRouter.get(
     '/status/compiler/:Project_id',

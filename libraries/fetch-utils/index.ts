@@ -9,14 +9,17 @@ import tls from 'node:tls'
 
 let logger: { warn: (...args: any[]) => void } | undefined
 
+export const NO_TIMEOUT = Symbol('fetch-utils:no-timeout')
+
 type BasicAuthOptions = {
   user: string
   password: string
 }
 
-type FetchRequestOptions = RequestInit & {
+type FetchRequestOptions = Omit<RequestInit, 'signal'> & {
   json?: unknown
   basicAuth?: BasicAuthOptions
+  signal?: AbortSignal | typeof NO_TIMEOUT | null
 }
 
 type FetchHeaders = NonNullable<RequestInit['headers']>
@@ -89,6 +92,8 @@ async function fetchStreamWithResponse(
   abortOnDestroyedResponse(abortController, response)
 
   const stream = response.body
+  // node-fetch/fetch-utils 8 close listeners + streaming the body to res (~4) > 10, give some headroom
+  stream.setMaxListeners(20)
   return { stream, response }
 }
 
@@ -255,7 +260,9 @@ function parseOpts(opts: FetchRequestOptions, url: string | URL) {
   const abortController = new AbortController()
   fetchOpts.signal = abortController.signal
   let detachSignal: () => void
-  if (signal) {
+  if (signal === NO_TIMEOUT) {
+    detachSignal = () => {}
+  } else if (signal) {
     detachSignal = abortOnSignal(abortController, signal)
   } else {
     let overTimeoutStart: bigint | undefined
@@ -391,6 +398,7 @@ class ConnectTimeoutError extends OError {
 
 function tryToCreateConnection(
   createConnection: (options: any) => Duplex,
+  connectEvent: 'connect' | 'secureConnect',
   options: any,
   callback: (err: any, socket: any) => void
 ) {
@@ -411,29 +419,35 @@ function tryToCreateConnection(
   }
   const onError = (err: any) => {
     clearTimeout(timer)
-    socket.off('connect', onConnect)
+    socket.off(connectEvent, onConnect)
     callback(err, null)
   }
-  socket.once('connect', onConnect)
+  socket.once(connectEvent, onConnect)
   socket.once('error', onError)
 }
 
 function withTimeout(
   createConnection: (options: any) => Duplex,
+  connectEvent: 'connect' | 'secureConnect',
   options: any,
   callback: (err: any, socket: any) => void
 ) {
   const attempt = (remainingAttempts: number) => {
     remainingAttempts--
-    tryToCreateConnection(createConnection, options, (err, socket) => {
-      if (err && remainingAttempts > 0) {
-        setTimeout(() => {
-          attempt(remainingAttempts)
-        }, options.connectRetryInterval ?? 100)
-        return
+    tryToCreateConnection(
+      createConnection,
+      connectEvent,
+      options,
+      (err, socket) => {
+        if (err && remainingAttempts > 0) {
+          setTimeout(() => {
+            attempt(remainingAttempts)
+          }, options.connectRetryInterval ?? 100)
+          return
+        }
+        callback(err, socket)
       }
-      callback(err, socket)
-    })
+    )
   }
   attempt(3)
 }
@@ -448,7 +462,7 @@ class CustomHttpAgent extends http.Agent {
     super(options)
   }
   createConnection(options: any, callback: any) {
-    withTimeout(net.createConnection, options, callback)
+    withTimeout(net.createConnection, 'connect', options, callback)
     return undefined
   }
 }
@@ -463,7 +477,9 @@ class CustomHttpsAgent extends https.Agent {
     super(options)
   }
   createConnection(options: any, callback: any) {
-    withTimeout(tls.connect, options, callback)
+    // NOTE: on Node 24.24.0, handing over the socket at TCP 'connect', before
+    // the TLS handshake ends, fails about 1 request in 200 with "socket hang up".
+    withTimeout(tls.connect, 'secureConnect', options, callback)
     return undefined
   }
 }

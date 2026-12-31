@@ -91,7 +91,10 @@ type ResourceCacheIface interface {
 
 // repoShim adapts the concrete *repo.FSGitRepoStore into the narrow RepoStore
 // seam, translating the concrete *repo.Project returns into ProjectRepo.
-type repoShim struct{ fs *repo.FSGitRepoStore }
+type repoShim struct {
+	fs        *repo.FSGitRepoStore
+	skipPurge bool
+}
 
 func (s repoShim) GetRootDirectory() string { return s.fs.GetRootDirectory() }
 func (s repoShim) InitRepo(project string) (ProjectRepo, error) {
@@ -109,6 +112,9 @@ func (s repoShim) GetExistingRepo(project string) (ProjectRepo, error) {
 	return p, nil
 }
 func (s repoShim) PurgeNonexistentProjects(existing []string) error {
+	if s.skipPurge {
+		return nil
+	}
 	return s.fs.PurgeNonexistentProjects(existing)
 }
 func (s repoShim) Remove(project string) error { return s.fs.Remove(project) }
@@ -208,12 +214,24 @@ func NewBridge(
 // NewBridge. repoStore is the concrete store so the swap job can tar it and
 // the GC job can run `git gc` on it.
 func BridgeFromConfig(cfg *config.Config, fsRepoStore *repo.FSGitRepoStore, dbStore db.DBStore, swapStore swap.SwapStore, api snapshot.SnapshotApi) *Bridge {
+	return bridgeFromConfig(cfg, fsRepoStore, dbStore, swapStore, api, false)
+}
+
+// BridgeFromConfigForHook wires the same collaborators as the server, but
+// suppresses the constructor's repository purge. A proc-receive hook runs in
+// a separate process for every push; it must not delete or rewrite other
+// projects while the server is using them.
+func BridgeFromConfigForHook(cfg *config.Config, fsRepoStore *repo.FSGitRepoStore, dbStore db.DBStore, swapStore swap.SwapStore, api snapshot.SnapshotApi) *Bridge {
+	return bridgeFromConfig(cfg, fsRepoStore, dbStore, swapStore, api, true)
+}
+
+func bridgeFromConfig(cfg *config.Config, fsRepoStore *repo.FSGitRepoStore, dbStore db.DBStore, swapStore swap.SwapStore, api snapshot.SnapshotApi, skipPurge bool) *Bridge {
 	lock := data.NewProjectLock(lockWaiter{})
 	swapJob := swap.FromConfig(cfg.SwapJob, lock, fsRepoStore, dbStore, swapStore)
 	gcJob := gc.NewGcJobDefault(gcRepoAdapter{fsRepoStore}, lock)
 	facade := snapshot.NewFacade(api)
 	resourceCache := resource.NewUrlResourceCache(dbStore)
-	return NewBridge(cfg, lock, repoShim{fsRepoStore}, dbStore, swapStore, swapJob, gcJob, facade, resourceCache)
+	return NewBridge(cfg, lock, repoShim{fs: fsRepoStore, skipPurge: skipPurge}, dbStore, swapStore, swapJob, gcJob, facade, resourceCache)
 }
 
 // ---------------------------------------------------------------------------

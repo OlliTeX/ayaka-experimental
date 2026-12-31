@@ -1,0 +1,77 @@
+:root {
+  --paywall-heading-color: var(--green-70);
+  --paywall-check-color: var(--green-50);
+}
+
+@include theme('default') {
+  .modal-themed {
+    --paywall-heading-color: var(--green-30);
+    --paywall-check-color: var(--green-30);
+  }
+}
+
+.paywall-modal {
+  .modal-header {
+    border-bottom: 0;
+
+    .modal-title {
+      color: var(--paywall-heading-color);
+    }
+  }
+
+  .modal-body {
+    padding-top: 0;
+    padding-inline: calc(
+      var(--bs-modal-padding) - var(--bs-modal-border-width)
+    );
+  }
+}
+
+.paywall-content-illustration img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.paywall-content-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-06);
+  padding: var(--spacing-09);
+}
+
+.paywall-content-headline {
+  @include body-lg;
+
+  margin: 0;
+  font-weight: 600;
+  color: var(--paywall-heading-color);
+}
+
+.paywall-content-features {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-04);
+  margin: 0;
+
+  li {
+    @include body-base;
+
+    display: flex;
+    gap: var(--spacing-04);
+    color: var(--content-secondary-themed);
+  }
+}
+
+.paywall-content-check {
+  flex-shrink: 0;
+  width: 20px;
+  font-size: var(--font-size-05);
+  line-height: var(--line-height-03);
+  text-align: center;
+  color: var(--paywall-check-color);
+}
+
+.paywall-content-cta {
+  padding: 0 var(--spacing-09) var(--spacing-04);
+}

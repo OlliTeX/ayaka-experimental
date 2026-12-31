@@ -76,6 +76,9 @@ describe('UserEmailsController', function () {
         addEntry: vi.fn().mockResolvedValue(undefined),
       },
     }
+    ctx.UserPrimaryEmailCheckHandler = {
+      requiresPrimaryEmailCheck: vi.fn(),
+    }
     ctx.rateLimiter = {
       consume: vi.fn().mockResolvedValue(undefined),
     }
@@ -160,6 +163,13 @@ describe('UserEmailsController', function () {
     vi.doMock('../../../../app/src/Features/User/UserAuditLogHandler', () => ({
       default: ctx.UserAuditLogHandler,
     }))
+
+    vi.doMock(
+      '../../../../app/src/Features/User/UserPrimaryEmailCheckHandler',
+      () => ({
+        default: ctx.UserPrimaryEmailCheckHandler,
+      })
+    )
 
     vi.doMock(
       '../../../../app/src/infrastructure/RateLimiter',
@@ -965,6 +975,28 @@ describe('UserEmailsController', function () {
           },
         }
       )
+    })
+  })
+
+  describe('primaryEmailCheckPage', function () {
+    it('requests enrollment in the user projection', async function (ctx) {
+      ctx.UserPrimaryEmailCheckHandler.requiresPrimaryEmailCheck.mockReturnValue(
+        false
+      )
+      await ctx.UserEmailsController.primaryEmailCheckPage(ctx.req, ctx.res)
+      expect(ctx.UserGetter.promises.getUser).toHaveBeenCalledWith(
+        ctx.user._id,
+        expect.objectContaining({ enrollment: 1 })
+      )
+      expect(ctx.res.redirectedTo).to.equal('/project')
+    })
+
+    it('renders the page when a primary email check is required', async function (ctx) {
+      ctx.UserPrimaryEmailCheckHandler.requiresPrimaryEmailCheck.mockReturnValue(
+        true
+      )
+      await ctx.UserEmailsController.primaryEmailCheckPage(ctx.req, ctx.res)
+      expect(ctx.res.renderedTemplate).to.equal('user/primaryEmailCheck')
     })
   })
 

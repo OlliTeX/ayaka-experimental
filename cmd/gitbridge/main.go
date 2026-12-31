@@ -144,7 +144,7 @@ func hookMode() {
 
 	configureSnapshotURLs(cfg)
 	api := &snapshot.NetSnapshotApi{}
-	br := bridge.BridgeFromConfig(cfg, repoStore, dbStore, swapStore, api)
+	br := bridge.BridgeFromConfigForHook(cfg, repoStore, dbStore, swapStore, api)
 
 	cwd, err := os.Getwd()
 	if err != nil {

@@ -1,4 +1,10 @@
 import NotificationsHandler from './NotificationsHandler.mjs'
+import {
+  BILLING_ADDRESS_PENDING,
+  BILLING_ADDRESS_PENDING_RECURLY,
+  BILLING_ADDRESS_SUBSCRIPTION_ENDED,
+  PAYMENT_METHOD_PENDING,
+} from './BillingRemediationTemplateKeys.mjs'
 import { callbackifyAll } from '@overleaf/promise-utils'
 import { fetchJson } from '@overleaf/fetch-utils'
 import settings from '@overleaf/settings'
@@ -260,6 +266,62 @@ function oldDebugProjects(userId) {
   }
 }
 
+// Recurly-migration remediation notices, keyed by Stripe subscription. The UI
+// only snoozes them, so each create upserts: a notice reconciled away can come
+// back, and a moved renewal date updates. Request failures are thrown so the
+// reconcile can log them.
+function billingRemediation(userId, templateKey, subscriptionId) {
+  return {
+    key: `${templateKey}-${subscriptionId}`,
+    /**
+     * @param {Record<string, any>} messageOpts
+     * @param {Date} expires
+     */
+    async create(messageOpts, expires) {
+      return await NotificationsHandler.promises.createNotification(
+        userId,
+        this.key,
+        templateKey,
+        messageOpts,
+        expires,
+        true,
+        { throwOnRequestFailure: true }
+      )
+    },
+    async read() {
+      return await NotificationsHandler.promises.markAsReadWithKey(
+        userId,
+        this.key,
+        { throwOnRequestFailure: true }
+      )
+    },
+  }
+}
+
+function billingAddressPending(userId, subscriptionId) {
+  return billingRemediation(userId, BILLING_ADDRESS_PENDING, subscriptionId)
+}
+
+function billingAddressPendingRecurly(userId, recurlySubscriptionId) {
+  return billingRemediation(
+    userId,
+    BILLING_ADDRESS_PENDING_RECURLY,
+    recurlySubscriptionId
+  )
+}
+
+function paymentMethodPending(userId, subscriptionId) {
+  return billingRemediation(userId, PAYMENT_METHOD_PENDING, subscriptionId)
+}
+
+function billingAddressSubscriptionEnded(userId, subscriptionId) {
+  return billingRemediation(
+    userId,
+    BILLING_ADDRESS_SUBSCRIPTION_ENDED,
+    subscriptionId
+  )
+}
+
 /** @type {Record<string, any>} */
 const NotificationsBuilder = {
   // Note: notification keys should be url-safe
@@ -304,6 +366,10 @@ NotificationsBuilder.promises = {
   personalAndGroupSubscriptions,
   tpdsFileLimit,
   oldDebugProjects,
+  billingAddressPending,
+  billingAddressPendingRecurly,
+  paymentMethodPending,
+  billingAddressSubscriptionEnded,
 }
 
 export default NotificationsBuilder

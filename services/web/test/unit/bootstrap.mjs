@@ -41,7 +41,10 @@ vi.mock('@overleaf/logger', async () => {
 })
 
 // Mock metrics in unit tests, can be overridden
-vi.mock('@overleaf/metrics', () => {
+vi.mock('@overleaf/metrics', async () => {
+  // The real prom-client, so that a module defining its own metrics gets ones
+  // that behave. Only the metrics library around it is stubbed out.
+  const prom = await import('prom-client')
   return {
     default: {
       inc: sinon.stub(),
@@ -49,6 +52,7 @@ vi.mock('@overleaf/metrics', () => {
       timing: sinon.stub(),
       summary: sinon.stub(),
       gauge: sinon.stub(),
+      histogram: sinon.stub(),
       Timer: class {
         constructor() {
           this.labels = {}
@@ -61,7 +65,7 @@ vi.mock('@overleaf/metrics', () => {
       http: {
         getRoutePath: sinon.stub().returns('project_Project_id'),
       },
-      prom: { Counter: sinon.stub(), Histogram: sinon.stub() },
+      prom,
       mongodb: { monitor: sinon.stub() },
     },
   }
@@ -83,6 +87,7 @@ beforeEach(ctx => {
 afterEach(() => {
   vi.resetAllMocks()
   vi.resetModules()
+  Metrics.prom.register.clear()
   sinon.restore()
   sinon.resetHistory()
   const modelNames = mongoose.modelNames()

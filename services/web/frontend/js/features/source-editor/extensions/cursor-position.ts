@@ -8,8 +8,7 @@ import { EditorView, ViewPlugin } from '@codemirror/view'
 import { findValidPosition } from '../utils/position'
 import customLocalStorage from '../../../infrastructure/local-storage'
 import { debugConsole } from '@/utils/debugging'
-
-const buildStorageKey = (docId: string) => `doc.position.${docId}`
+import { buildStorageKey } from '../utils/stored-doc-position'
 
 /**
  * A custom extension that:
@@ -67,7 +66,7 @@ export const cursorPosition = ({
 }
 
 // convert the selection head to a row and column
-const buildCursorPosition = (state: EditorState) => {
+export const buildCursorPosition = (state: EditorState) => {
   const pos = state.selection.main.head
   const line = state.doc.lineAt(pos)
   const row = line.number - 1 // 0-indexed
@@ -133,7 +132,8 @@ const createClampedSelection = (max: number, from: number, to?: number) => {
 const dispatchSelectionAndScroll = (
   view: EditorView,
   from: number,
-  to?: number
+  to?: number,
+  onDispatched?: () => void
 ) => {
   window.setTimeout(() => {
     const selection = createClampedSelection(view.state.doc.length, from, to)
@@ -142,6 +142,7 @@ const dispatchSelectionAndScroll = (
       effects: EditorView.scrollIntoView(selection, { y: 'center' }),
     })
     view.focus()
+    onDispatched?.()
   })
 }
 
@@ -149,7 +150,8 @@ export const setCursorLineAndScroll = (
   view: EditorView,
   lineNumber: number,
   columnNumber?: number,
-  selectText?: string
+  selectText?: string,
+  onDispatched?: () => void
 ) => {
   // TODO: map the position through any changes since the previous compile?
 
@@ -165,20 +167,20 @@ export const setCursorLineAndScroll = (
       if (index > -1 && index === line.text.lastIndexOf(selectText)) {
         const from = line.from + index
         const to = from + selectText.length
-        dispatchSelectionAndScroll(view, from, to)
+        dispatchSelectionAndScroll(view, from, to, onDispatched)
         return
       }
     } else {
       // at this exact position
       const to = from + selectText.length
       if (doc.sliceString(from, to) === selectText) {
-        dispatchSelectionAndScroll(view, from, to)
+        dispatchSelectionAndScroll(view, from, to, onDispatched)
         return
       }
     }
   }
 
-  dispatchSelectionAndScroll(view, from)
+  dispatchSelectionAndScroll(view, from, undefined, onDispatched)
 }
 
 export const setCursorPositionAndScroll = (view: EditorView, pos: number) => {

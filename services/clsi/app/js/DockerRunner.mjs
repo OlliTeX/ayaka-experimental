@@ -5,7 +5,8 @@ import Docker from 'dockerode'
 import crypto from 'node:crypto'
 import async from 'async'
 import LockManager from './LockManager.js'
-import { getLastProjectAccessTime } from './LastProjectAccess.js'
+import * as CompileState from './CompileState.js'
+import Modules from './Modules.js'
 import Path from 'node:path'
 import _ from 'lodash'
 
@@ -267,7 +268,8 @@ const DockerRunner = {
     const year = match ? match[1] : 'rolling'
 
     env.PATH = `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/texlive/${year}/bin/x86_64-linux/`
-    const options = {
+    const hookedEnv = Modules.applySync('containerEnvironment', env, { image })
+    let options = {
       Cmd: command,
       Image: image,
       WorkingDir: cwd ? Path.posix.join('/compile', cwd) : '/compile',
@@ -279,10 +281,13 @@ const DockerRunner = {
       // from root, so a uid mismatch would otherwise fail every compile
       // with "Cannot write file 'output.aux'".
       User: Settings.clsi.docker.user,
-      Env: Object.entries(env).map(([key, value]) => `${key}=${value}`),
+      Env: Object.entries(hookedEnv).map(([key, value]) => `${key}=${value}`),
       HostConfig: {
+        NetworkMode: 'none',
         // Memory only takes effect inside HostConfig
-        Memory: 1024 * 1024 * 1024, // 1 Gb
+        Memory:
+          Settings.clsi.docker.memoryLimitBytes ?? 1024 * 1024 * 1024,
+        MemorySwap: Settings.clsi.docker.memoryLimitBytes ?? 1024 * 1024 * 1024,
         Binds: Object.entries(volumes).map(
           ([hostVol, dockerVol]) => `${hostVol}:${dockerVol}`
         ),
@@ -322,6 +327,10 @@ const DockerRunner = {
     }
 
     // Allow per-compile group overriding of individual settings
+    options = Modules.applySync('containerOptions', options, {
+      env: hookedEnv,
+    })
+
     if (
       Settings.clsi.docker.compileGroupConfig &&
       Settings.clsi.docker.compileGroupConfig[compileGroup]
@@ -582,11 +591,14 @@ const DockerRunner = {
         if (name.slice(0, 9) === '/project-' && ttl <= 0) {
           // containers are reused across compiles, keep those of projects
           // compiled within MAX_CONTAINER_AGE
-          const projectId = name.match(/^\/project-([a-f0-9]{24})-/)?.[1]
+          const compileName = name.match(
+            /^\/project-([a-f0-9]{24}(?:-[a-f0-9]{24})?)-/
+          )?.[1]
+          const projectId = compileName?.slice(0, 24)
+          const cutoff = Date.now() - DockerRunner.MAX_CONTAINER_AGE
           if (
-            projectId &&
-            getLastProjectAccessTime(projectId) >
-              Date.now() - DockerRunner.MAX_CONTAINER_AGE
+            (projectId && CompileState.getLastUse(projectId) > cutoff) ||
+            (compileName && CompileState.getLastUse(compileName) > cutoff)
           ) {
             continue
           }
@@ -644,11 +656,18 @@ const DockerRunner = {
   },
 
   /**
-   * 6.4.1 CompileManager calls CommandRunner.computeLoadFactor(request); the
-   * sandboxed Docker runner always compiles one-at-a-time per container, so
-   * the load factor is 1 (same value as upstream's LocalCommandRunner).
+   * Return the compile group's CPU quota share, capped at one whole CPU.
+   * CompileManager calls this when assigning a compile to a runner.
    */
-  computeLoadFactor() {
+  computeLoadFactor(request) {
+    const compileGroup = request?.compileGroup
+    const groupConfig =
+      Settings.clsi.docker.compileGroupConfig?.[compileGroup]
+    const period = _.get(groupConfig, 'HostConfig.CpuPeriod')
+    const quota = _.get(groupConfig, 'HostConfig.CpuQuota')
+    if (period > 0 && quota > 0) {
+      return Math.min(1, quota / period)
+    }
     return 1
   },
 }

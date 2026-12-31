@@ -12,13 +12,12 @@ import {
 import { useIdeReactContext } from '@/features/ide-react/context/ide-react-context'
 import { useConnectionContext } from '@/features/ide-react/context/connection-context'
 import { ShareJsDoc } from '@/features/ide-react/editor/share-js-doc'
+import { HistoryOtDoc } from '@/features/ide-react/editor/history-ot-doc'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { findDocEntityById } from '@/features/ide-react/util/find-doc-entity-by-id'
 import { IdeEvents } from '@/features/ide-react/create-ide-event-emitter'
 import useEventListener from '@/shared/hooks/use-event-listener'
-import { useProjectContext } from '@/shared/context/project-context'
-import { useEditorManagerContext } from './editor-manager-context'
-import { signalWithTimeout } from '@/utils/abort-signal'
+import { useProjectFiles } from '@/features/ide-react/hooks/use-project-files'
 import { postJSON } from '@/infrastructure/fetch-json'
 import { debugConsole } from '@/utils/debugging'
 import type { ReferenceIndexer } from '../references/reference-indexer'
@@ -44,8 +43,7 @@ export const ReferencesProvider: FC<React.PropsWithChildren> = ({
   const { eventEmitter, projectId, permissionsLevel, projectJoined } =
     useIdeReactContext()
   const { socket } = useConnectionContext()
-  const { projectSnapshot } = useProjectContext()
-  const { openDocs } = useEditorManagerContext()
+  const { files, refresh } = useProjectFiles()
   const abortControllerRef = useRef<AbortController | null>(null)
 
   const [referenceKeys, setReferenceKeys] = useState(new Set<string>())
@@ -67,6 +65,9 @@ export const ReferencesProvider: FC<React.PropsWithChildren> = ({
         // Not going to search the references, so let's not index them.
         return
       }
+      if (!files) {
+        return
+      }
       sendMBOnce('client-side-references-index')
       abortControllerRef.current?.abort()
 
@@ -77,15 +78,14 @@ export const ReferencesProvider: FC<React.PropsWithChildren> = ({
       abortControllerRef.current = new AbortController()
       const signal = abortControllerRef.current.signal
 
-      await openDocs.awaitBufferedOps(signalWithTimeout(signal, 5000))
-      await projectSnapshot.refresh()
+      await refresh(signal)
 
       if (signal.aborted) {
         return
       }
 
       const indexer = await indexerRef.current
-      const keys = await indexer.updateFromSnapshot(projectSnapshot, { signal })
+      const keys = await indexer.updateFromSnapshot(files, { signal })
       if (signal.aborted) {
         return
       }
@@ -100,11 +100,11 @@ export const ReferencesProvider: FC<React.PropsWithChildren> = ({
         })
       }
     },
-    [projectSnapshot, openDocs, projectId, permissionsLevel]
+    [files, refresh, projectId, permissionsLevel]
   )
 
   const indexReferencesIfDocModified = useCallback(
-    (doc: ShareJsDoc, shouldBroadcast: boolean) => {
+    (doc: ShareJsDoc | HistoryOtDoc, shouldBroadcast: boolean) => {
       // avoid reindexing references if the bib file has not changed since the
       // last time they were indexed
       const docId = doc.doc_id
@@ -150,7 +150,7 @@ export const ReferencesProvider: FC<React.PropsWithChildren> = ({
   }, [eventEmitter, fileTreeData, indexReferencesIfDocModified])
 
   useEventListener(
-    'reference:added',
+    'references:changed',
     useCallback(() => {
       indexAllReferences(true)
     }, [indexAllReferences])
@@ -160,7 +160,7 @@ export const ReferencesProvider: FC<React.PropsWithChildren> = ({
   useEffect(() => {
     // We wait for projectJoined to ensure that the correct permission level
     // has been received and stored on the client.
-    if (projectJoined && !doneInitialIndex.current) {
+    if (projectJoined && files && !doneInitialIndex.current) {
       doneInitialIndex.current = true
       indexAllReferences(false)
     }
@@ -186,7 +186,7 @@ export const ReferencesProvider: FC<React.PropsWithChildren> = ({
         )
       }
     }
-  }, [projectJoined, indexAllReferences, socket])
+  }, [projectJoined, files, indexAllReferences, socket])
 
   const searchLocalReferences = useCallback(
     async (query: string): Promise<AdvancedReferenceSearchResult> => {

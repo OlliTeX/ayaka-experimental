@@ -18,7 +18,7 @@ import {
  * Notification preference storage.
  *
  * Collection `notificationsPreferences` (migration 20251110151140):
- * - per project: { user_id, project_id, <12 preference keys> }
+ * - per project: { user_id, project_id, <13 preference keys> }
  * - global:      { user_id, project_id: null, muteAllNotifications, ... }
  *
  * Both variants share the unique index `user_id_1_project_id_1`

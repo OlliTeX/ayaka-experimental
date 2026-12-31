@@ -1,5 +1,6 @@
 import Settings from '@overleaf/settings'
 import { URL } from 'node:url'
+import redactUrl from '../../infrastructure/UrlRedaction.mjs'
 
 const PROTO = new URL(Settings.siteUrl).protocol
 
@@ -30,6 +31,7 @@ function getSafeAdminDomainRedirect(path) {
 
 export default {
   getCanonicalURL,
+  redactUrl,
   getSafeRedirectPath,
   getSafeAdminDomainRedirect,
   wrapUrlWithProxy(url) {

@@ -1,0 +1,105 @@
+@use 'sass:list';
+@import 'user-color-palette';
+
+// User colours identify a user wherever they appear, e.g. avatars and
+// collaborator cursors. getUserColorClassName in
+// frontend/js/shared/utils/user-colors.ts gives each user one. Each colour has a
+// pastel and a saturated expression, and the place decides which shows. Both
+// come in a light-surface and a dark-surface set.
+// The colours are defined in shared/user-colors.json.
+
+// A colour class, or .user-color-neutral, sets custom properties on its element
+// and everything inside it, so anything that shows a user can use them:
+//   --user-color-bg, --user-color-text: the expression getUserColorClassName
+//     chose, pastel by default
+//   --user-color-{pastel,saturated}-{bg,text}: either expression, on the page
+//     theme's surface unless user-color-surface re-points them
+// For example, a dot for the user: background: var(--user-color-bg)
+
+// Shows the user colour of an element in the given expression, whichever its
+// classes chose. Include it on the element that has the colour class.
+@mixin user-color-expression($expression) {
+  --user-color-bg: var(--user-color-#{$expression}-bg);
+  --user-color-text: var(--user-color-#{$expression}-text);
+}
+
+// Takes both expressions from the given surface's set, for places whose
+// surface differs from the page theme's. Include it on the element that has
+// the colour class.
+@mixin user-color-surface($surface) {
+  --user-color-pastel-bg: var(--user-color-pastel-bg-#{$surface});
+  --user-color-saturated-bg: var(--user-color-saturated-bg-#{$surface});
+}
+
+@mixin user-colors(
+  $pastel-bg-light,
+  $saturated-bg-light,
+  $pastel-bg-dark,
+  $saturated-bg-dark
+) {
+  --user-color-pastel-bg-light: #{$pastel-bg-light};
+  --user-color-saturated-bg-light: #{$saturated-bg-light};
+  --user-color-pastel-bg-dark: #{$pastel-bg-dark};
+  --user-color-saturated-bg-dark: #{$saturated-bg-dark};
+}
+
+$user-color-classes: '.user-color-neutral';
+
+@for $i from 1 through list.length($user-color-backgrounds) {
+  $user-color-classes: list.append(
+    $user-color-classes,
+    '.user-color-#{$i - 1}',
+    $separator: comma
+  );
+
+  .user-color-#{$i - 1} {
+    @include user-colors(list.nth($user-color-backgrounds, $i)...);
+  }
+}
+
+#{$user-color-classes} {
+  --user-color-pastel-text: #{$user-color-pastel-text};
+  --user-color-saturated-text: #{$user-color-saturated-text};
+
+  @include user-color-surface(dark);
+  @include user-color-expression(pastel);
+}
+
+// :where() keeps this at a colour class's specificity, so that a place that
+// re-points the surface wins even when its styles come first, e.g.
+// userColorsTheme, which CodeMirror injects ahead of this stylesheet
+:where([data-theme='light']) {
+  #{$user-color-classes} {
+    @include user-color-surface(light);
+  }
+}
+
+// Never assigned to a user by hash: the "+N" overflow counter, and deleted or
+// anonymous users. One look in both expressions and in both themes, except in
+// a light editor (see userColorsTheme). After the shared rule, so that its text
+// wins.
+.user-color-neutral {
+  @include user-colors(
+    $user-color-neutral-bg,
+    $user-color-neutral-bg,
+    $user-color-neutral-bg,
+    $user-color-neutral-bg
+  );
+
+  --user-color-pastel-text: #{$user-color-neutral-text};
+  --user-color-saturated-text: #{$user-color-neutral-text};
+}
+
+// After the colour classes, so that it wins when on the same element
+.user-color-saturated {
+  @include user-color-expression(saturated);
+}
+
+// Saturated on the light theme and pastel on the dark one. In the editor,
+// .user-color-follows-editor-theme does the same by the editor's theme (see
+// userColorsTheme in source-editor/extensions).
+@include theme('light') {
+  .user-color-follows-theme {
+    @include user-color-expression(saturated);
+  }
+}

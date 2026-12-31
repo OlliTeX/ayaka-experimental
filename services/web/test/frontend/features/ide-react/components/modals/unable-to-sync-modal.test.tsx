@@ -4,6 +4,8 @@ import fetchMock from 'fetch-mock'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import UnableToSyncModal from '@/features/ide-react/components/modals/unable-to-sync-modal'
 import * as eventTracking from '@/infrastructure/event-tracking'
+import { PermissionsLevel } from '@/features/ide-react/types/permissions'
+import { SplitTestProvider } from '@/shared/context/split-test-context'
 
 const PROJECT_ID = 'project-123'
 const ROOT_FOLDER_ID = 'root-folder-id'
@@ -15,15 +17,37 @@ describe('<UnableToSyncModal />', function () {
 
   const renderModal = (props: { show?: boolean } = {}) =>
     render(
-      <UnableToSyncModal
-        baseContent="server content"
-        targetContent="offline content"
-        docName="main.tex"
-        rootFolderId={ROOT_FOLDER_ID}
-        show
-        onHide={onHide}
-        {...props}
-      />
+      <SplitTestProvider>
+        <UnableToSyncModal
+          reason="offline"
+          baseContent="server content"
+          targetContent="offline content"
+          docName="main.tex"
+          rootFolderId={ROOT_FOLDER_ID}
+          show
+          onHide={onHide}
+          {...props}
+        />
+      </SplitTestProvider>
+    )
+
+  const renderRefused = ({
+    beforeClose = sinon.stub().resolves(),
+    permissionsLevel = 'readOnly',
+  }: {
+    beforeClose?: () => Promise<void>
+    permissionsLevel?: PermissionsLevel
+  } = {}) =>
+    render(
+      <SplitTestProvider>
+        <UnableToSyncModal
+          reason="refused"
+          beforeClose={beforeClose}
+          permissionsLevel={permissionsLevel}
+          show
+          onHide={onHide}
+        />
+      </SplitTestProvider>
     )
 
   const clickSaveAsNewFile = () =>
@@ -125,6 +149,66 @@ describe('<UnableToSyncModal />', function () {
 
       // Let the deferred revokeObjectURL run before the shims are removed.
       await new Promise(resolve => setTimeout(resolve, 0))
+    })
+  })
+
+  describe('when history refused the changes', function () {
+    it('says the user now has view-only access, and offers to discard the changes', function () {
+      renderRefused()
+
+      screen.getByText('Your offline edits couldn’t be synced')
+      screen.getByText(
+        'You now have view-only access to this project, so we couldn’t add your offline changes.'
+      )
+      screen.getByRole('button', { name: 'Discard changes' })
+    })
+
+    it('says the user now has review-only access, when they can still review', function () {
+      renderRefused({ permissionsLevel: 'review' })
+
+      screen.getByText(
+        'You now have review-only access to this project, so we couldn’t add your offline changes.'
+      )
+    })
+
+    it('lets go of the kept work before hiding, when the changes are discarded', async function () {
+      const beforeClose = sinon.stub().resolves()
+      renderRefused({ beforeClose })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+
+      await waitFor(() => expect(onHide).to.have.been.calledOnce)
+      expect(beforeClose).to.have.been.calledOnce
+      expect(beforeClose).to.have.been.calledBefore(onHide)
+    })
+
+    it('shows the discard as in progress until the kept work is let go of', async function () {
+      let letGo: () => void = () => {}
+      const beforeClose = sinon.stub().returns(
+        new Promise<void>(resolve => {
+          letGo = resolve
+        })
+      )
+      renderRefused({ beforeClose })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+
+      const busy = await screen.findByRole('button', { name: 'Loading' })
+      expect(busy.getAttribute('aria-disabled')).to.equal('true')
+      expect(onHide).to.not.have.been.called
+
+      letGo()
+      await waitFor(() => expect(onHide).to.have.been.calledOnce)
+    })
+
+    it('stays open and says so when the kept work could not be let go of', async function () {
+      const beforeClose = sinon.stub().rejects(new Error('still stored'))
+      renderRefused({ beforeClose })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+
+      await screen.findByText('We couldn’t discard your changes. Try again.')
+      expect(onHide).to.not.have.been.called
     })
   })
 })

@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react'
 type ValidateResponse = {
   valid: boolean
   projectName?: string
-  redirect?: boolean
+  redirect?: boolean | string
 }
 
 export default function InviteRoot() {
@@ -38,7 +38,9 @@ export default function InviteRoot() {
             })
           )
           setValidateResponse(result)
-          if (result.redirect) {
+          if (typeof result.redirect === 'string') {
+            location.replace(result.redirect)
+          } else if (result.redirect) {
             location.replace(`/project/${projectId}`)
           }
         } catch (err) {

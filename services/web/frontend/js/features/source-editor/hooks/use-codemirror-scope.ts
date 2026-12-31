@@ -6,6 +6,7 @@ import useEventListener from '../../../shared/hooks/use-event-listener'
 import { createExtensions } from '../extensions'
 import { setEditorTheme, setOptionsTheme } from '../extensions/theme'
 import {
+  buildCursorPosition,
   restoreCursorPosition,
   setCursorLineAndScroll,
   setCursorPositionAndScroll,
@@ -580,8 +581,12 @@ function useCodeMirrorScope(view: EditorView) {
   }, [referencesSearchMode])
 
   const emitSyncToPdf = useCallback(() => {
-    window.dispatchEvent(new CustomEvent('cursor:editor:syncToPdf'))
-  }, [])
+    window.dispatchEvent(
+      new CustomEvent('cursor:editor:syncToPdf', {
+        detail: buildCursorPosition(view.state),
+      })
+    )
+  }, [view])
 
   // select and scroll to position on editor:gotoLine event (from synctex)
   useEventListener(
@@ -593,11 +598,9 @@ function useCodeMirrorScope(view: EditorView) {
           view,
           options.gotoLine,
           options.gotoColumn,
-          options.selectText
+          options.selectText,
+          options.syncToPdf ? emitSyncToPdf : undefined
         )
-        if (options.syncToPdf) {
-          emitSyncToPdf()
-        }
       },
       [emitSyncToPdf, view]
     )

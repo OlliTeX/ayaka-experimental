@@ -33,6 +33,7 @@ export const EditorContext = createContext<
       insertSymbol?: (symbol: SymbolWithCharacter) => void
       isProjectOwner: boolean
       isRestrictedTokenMember?: boolean
+      isLinkSharingDowngraded?: boolean
       isPendingEditor: boolean
       hasSuggestionsLeft: boolean
       suggestionsLeft: number
@@ -189,6 +190,7 @@ export const EditorProvider: FC<React.PropsWithChildren> = ({ children }) => {
       renameProject,
       isProjectOwner: owner?._id === userId,
       isRestrictedTokenMember: getMeta('ol-isRestrictedTokenMember'),
+      isLinkSharingDowngraded: getMeta('ol-isLinkSharingDowngraded'),
       isPendingEditor,
       insertSymbol,
       hasSuggestionsLeft,

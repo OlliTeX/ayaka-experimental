@@ -1,0 +1,49 @@
+// Generated from shared/user-colors.json by
+// test/unit/src/UserColors/UserColorPalette.test.mjs. Don't edit it: change the
+// JSON and run that test with --update.
+
+// Each entry: on a light surface, pastel and saturated background; on a dark
+// surface, pastel and saturated background.
+$user-color-backgrounds: (
+  // 0: Green A
+  ($green-10, $green-50, $green-20, $green-70),
+  // 1: Green B
+  ($green-20, $green-60, $green-30, $green-85),
+  // 2: Blue A
+  ($blue-10, $blue-50, $blue-20, $blue-70),
+  // 3: Blue B
+  ($blue-20, $blue-60, $blue-30, $blue-85),
+  // 4: Red A
+  ($red-10, $red-50, $red-20, $red-70),
+  // 5: Red B
+  ($red-20, $red-60, $red-30, $red-85),
+  // 6: Yellow A
+  ($yellow-10, $yellow-50, $yellow-20, $yellow-70),
+  // 7: Yellow B
+  ($yellow-20, $yellow-60, $yellow-30, $yellow-85),
+  // 8: Lime A
+  (#eaf5ce, #4a6b00, #cde3a3, #2f4109),
+  // 9: Lime B
+  (#cde3a3, #3d5800, #a8cc72, #1f2c06),
+  // 10: Teal A
+  (#e6f7f5, #118577, #a8e4dc, #0a4e45),
+  // 11: Teal B
+  (#a8e4dc, #0d695e, #5ccdc0, #052420),
+  // 12: Indigo A
+  (#ededfd, #2b30c4, #c8cbfb, #181c73),
+  // 13: Indigo B
+  (#c8cbfb, #21259c, #9599f5, #0b0f36),
+  // 14: Purple A
+  (#f3ebfe, #6b1cc4, #dec0fb, #3f1174),
+  // 15: Purple B
+  (#dec0fb, #55169c, #b980f5, #1e0a38),
+  // 16: Pink A
+  (#feecf9, #cc1fa0, #fbbeec, #78125e),
+  // 17: Pink B
+  (#fbbeec, #a21880, #f880d8, #39092b)
+);
+
+$user-color-pastel-text: #000;
+$user-color-saturated-text: $white;
+$user-color-neutral-bg: $neutral-20;
+$user-color-neutral-text: $neutral-70;

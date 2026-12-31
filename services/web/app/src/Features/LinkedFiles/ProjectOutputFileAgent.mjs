@@ -30,7 +30,7 @@ function createLinkedFile(
   projectId,
   linkedFileData,
   name,
-  parentFolderId,
+  destination,
   userId,
   _historySource,
   callback
@@ -52,7 +52,7 @@ function createLinkedFile(
         readStream,
         linkedFileData,
         name,
-        parentFolderId,
+        destination,
         userId,
         (err, file) => {
           if (err) {
@@ -69,7 +69,7 @@ function refreshLinkedFile(
   projectId,
   linkedFileData,
   name,
-  parentFolderId,
+  destination,
   userId,
   _historySource,
   callback
@@ -91,7 +91,7 @@ function refreshLinkedFile(
           readStream,
           linkedFileData,
           name,
-          parentFolderId,
+          destination,
           userId,
           (err, file) => {
             if (err) {

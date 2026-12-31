@@ -80,9 +80,14 @@ describe('DocumentConversionManager', function () {
     )
     ctx.getClsiServerIdFromResponse = sinon.stub().returns('mock-clsi-server')
 
+    vi.doMock(
+      '../../../../app/src/Features/Compile/ClsiCookieManager.mjs',
+      () => ({
+        getClsiServerIdFromResponse: ctx.getClsiServerIdFromResponse,
+      })
+    )
+
     ctx.ClsiManager = {
-      getClsiServerIdFromResponse: ctx.getClsiServerIdFromResponse,
-      CLSI_COOKIES_ENABLED: true,
       promises: {
         buildDocumentConversionRequest: sinon
           .stub()
@@ -424,6 +429,35 @@ describe('DocumentConversionManager', function () {
           sinon.match
             .instanceOf(DocumentConversionError)
             .and(sinon.match.has('message', 'parse error at line 5'))
+        )
+      })
+    })
+
+    describe('when CLSI returns a 422 with an error code', function () {
+      it('should reject with a DocumentConversionError carrying the code', async function (ctx) {
+        const clsiError = new Error('Unprocessable Entity')
+        clsiError.response = { status: 422 }
+        clsiError.body = JSON.stringify({
+          error: 'The conversion timed out.',
+          code: 'timeout',
+        })
+        ctx.fetchUtils.fetchJsonWithResponse.rejects(clsiError)
+
+        await expect(
+          ctx.DocumentConversionManager.promises.convertProjectToDocument(
+            'project-id',
+            'user-id',
+            'docx',
+            {
+              compileFromHistory: false,
+              rootDocPath: 'main.tex',
+            }
+          )
+        ).to.be.rejectedWith(
+          sinon.match
+            .instanceOf(DocumentConversionError)
+            .and(sinon.match.has('message', 'The conversion timed out.'))
+            .and(sinon.match.has('info', sinon.match({ code: 'timeout' })))
         )
       })
     })

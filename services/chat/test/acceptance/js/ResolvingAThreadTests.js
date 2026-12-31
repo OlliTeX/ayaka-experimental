@@ -48,6 +48,47 @@ describe('Resolving a thread', async function () {
     })
   })
 
+  describe('when an already resolved thread is resolved again', async function () {
+    const threadId = new ObjectId().toString()
+    const otherUserId = new ObjectId().toString()
+    let firstResolve
+
+    before(async function () {
+      const { response } = await ChatClient.sendMessage(
+        projectId,
+        threadId,
+        userId,
+        'resolved message'
+      )
+      expect(response.statusCode).to.equal(201)
+
+      const { response: resolved } = await ChatClient.resolveThread(
+        projectId,
+        threadId,
+        userId
+      )
+      expect(resolved.statusCode).to.equal(204)
+
+      const { body: threads } = await ChatClient.getThreads(projectId)
+      firstResolve = threads[threadId]
+
+      const { response: again } = await ChatClient.resolveThread(
+        projectId,
+        threadId,
+        otherUserId
+      )
+      expect(again.statusCode).to.equal(204)
+    })
+
+    it('should keep the first resolver and time', async function () {
+      const { response, body: threads } = await ChatClient.getThreads(projectId)
+      expect(response.statusCode).to.equal(200)
+      expect(threads[threadId].resolved).to.equal(true)
+      expect(threads[threadId].resolved_by_user_id).to.equal(userId)
+      expect(threads[threadId].resolved_at).to.equal(firstResolve.resolved_at)
+    })
+  })
+
   describe('when a thread is not resolved', async function () {
     const threadId = new ObjectId().toString()
     const content = 'open message'
@@ -110,6 +151,48 @@ describe('Resolving a thread', async function () {
         await ChatClient.getResolvedThreadIds(projectId)
       expect(response.statusCode).to.equal(200)
       expect(body.resolvedThreadIds).not.to.include(threadId)
+    })
+  })
+
+  describe('when a reopened thread is resolved again', async function () {
+    const threadId = new ObjectId().toString()
+    const otherUserId = new ObjectId().toString()
+
+    before(async function () {
+      const { response } = await ChatClient.sendMessage(
+        projectId,
+        threadId,
+        userId,
+        'resolved message'
+      )
+      expect(response.statusCode).to.equal(201)
+
+      const { response: resolved } = await ChatClient.resolveThread(
+        projectId,
+        threadId,
+        userId
+      )
+      expect(resolved.statusCode).to.equal(204)
+
+      const { response: reopened } = await ChatClient.reopenThread(
+        projectId,
+        threadId
+      )
+      expect(reopened.statusCode).to.equal(204)
+
+      const { response: again } = await ChatClient.resolveThread(
+        projectId,
+        threadId,
+        otherUserId
+      )
+      expect(again.statusCode).to.equal(204)
+    })
+
+    it('should record the second resolver', async function () {
+      const { response, body: threads } = await ChatClient.getThreads(projectId)
+      expect(response.statusCode).to.equal(200)
+      expect(threads[threadId].resolved).to.equal(true)
+      expect(threads[threadId].resolved_by_user_id).to.equal(otherUserId)
     })
   })
 

@@ -6,7 +6,7 @@ import { useHistoryContext } from '../history-context'
 import type { HistoryContextValue } from '../types/history-context-value'
 import { useErrorBoundary } from 'react-error-boundary'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
-import { findInTree } from '@/features/file-tree/util/find-in-tree'
+import { findRestoredEntity } from './restored-entity'
 import { useCallback, useEffect, useState } from 'react'
 import { RestoreFileResponse } from '@/features/history/services/types/restore-file'
 import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
@@ -33,13 +33,13 @@ export function useRestoreDeletedFile() {
 
   useEffect(() => {
     if (state === 'waitingForFileTree' && restoredFileMetadata) {
-      const result = findInTree(fileTreeData, restoredFileMetadata.id)
+      const result = findRestoredEntity(fileTreeData, restoredFileMetadata)
       if (result) {
         setState('complete')
         const { _id: id } = result.entity
         restoreView()
 
-        if (restoredFileMetadata.type === 'doc') {
+        if (result.type === 'doc') {
           openDocWithId(id)
         } else {
           openFileWithId(id)

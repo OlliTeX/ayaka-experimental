@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { GlobalToastGeneratorEntry } from '@/features/ide-react/components/global-toasts'
 
 const CONNECTION_RESTORED_TOAST_HANDLE = 'connection-restored'
+export const CONNECTION_RESTORED_TOAST_DELAY_MS = 5000
 
 const ConnectionRestoredToastContent = () => {
   const { t } = useTranslation()
@@ -15,7 +16,7 @@ const generators: GlobalToastGeneratorEntry[] = [
       content: <ConnectionRestoredToastContent />,
       type: 'success',
       autoHide: true,
-      delay: 5000,
+      delay: CONNECTION_RESTORED_TOAST_DELAY_MS,
     }),
   },
 ]

@@ -10,6 +10,7 @@ const Errors = require('./Errors')
 const RangesManager = require('./RangesManager')
 const HistoryConversions = require('./HistoryConversions')
 const { extractOriginOrSource } = require('./Utils')
+const BibtexManager = require('@overleaf/bibtex')
 const { getTotalSizeOfLines } = require('./Limits')
 const Settings = require('@overleaf/settings')
 const RangesTracker = require('@overleaf/ranges-tracker')
@@ -141,6 +142,24 @@ const DocumentManager = {
     }
   },
 
+  /**
+   * The doc's lines as docstore stores them (for a history-ot doc, without
+   * tracked deletes), and the doc as getDoc returns it, for passing to setDoc
+   * as `{ doc }`.
+   *
+   * @param {string} projectId
+   * @param {string} docId
+   * @return {Promise<{lines: string[], doc: Awaited<ReturnType<typeof DocumentManager.getDoc>>}>}
+   */
+  async getDocLines(projectId, docId) {
+    const doc = await DocumentManager.getDoc(projectId, docId)
+    const lines =
+      doc.type === 'history-ot'
+        ? StringFileData.fromRaw(doc.lines).getLines()
+        : doc.lines
+    return { lines, doc }
+  },
+
   async appendToDoc(
     projectId,
     docId,
@@ -177,6 +196,268 @@ const DocumentManager = {
       false,
       trackChanges
     )
+  },
+
+  /**
+   * Adds the entries `bibtex` declares to the end of a .bib file, giving any
+   * whose citation key the file already uses a free variation of that key.
+   *
+   * Reading the file and writing it back happen under the same lock, so the key
+   * an entry is given cannot be taken by a concurrent write between the two.
+   *
+   * @returns the setDoc result, plus the key each added entry ended up with
+   */
+  async addBibtexEntries(
+    projectId,
+    docId,
+    bibtex,
+    originOrSource,
+    userId,
+    trackChanges
+  ) {
+    const { lines: currentLines } = await DocumentManager.getDocLines(
+      projectId,
+      docId
+    )
+
+    const { content: newContent, keys } = BibtexManager.addBibtexEntries(
+      currentLines.join('\n'),
+      bibtex
+    )
+    if (keys.length === 0) {
+      return { keys }
+    }
+    const newLines = newContent.split('\n')
+
+    if (getTotalSizeOfLines(newLines) > Settings.max_doc_length) {
+      throw new Errors.FileTooLargeError(
+        'doc would become too large if adding these entries'
+      )
+    }
+
+    const result = await DocumentManager.setDoc(
+      projectId,
+      docId,
+      newLines,
+      originOrSource,
+      userId,
+      false,
+      false,
+      trackChanges
+    )
+    return { ...result, keys }
+  },
+
+  /**
+   * Edits the entry with citation key `oldKey` in a .bib file according to the
+   * new `bibtex` content, giving it a new key if necessary to avoid conflicts.
+   *
+   * Reading the file and writing it back happen under the same lock, so the key
+   * an entry is given cannot be taken by a concurrent write between the two.
+   *
+   * @returns the setDoc result, plus the key of the edited entry
+   */
+  async editBibtexEntry(
+    projectId,
+    docId,
+    oldKey,
+    bibtex,
+    originOrSource,
+    userId,
+    trackChanges
+  ) {
+    const { lines: currentLines, type } = await DocumentManager.getDoc(
+      projectId,
+      docId
+    )
+    const currentContent =
+      type === 'history-ot'
+        ? StringFileData.fromRaw(currentLines).getContent({
+            filterTrackedDeletes: true,
+          })
+        : currentLines.join('\n')
+
+    const { content: newContent, key } = BibtexManager.editBibtexEntry(
+      currentContent,
+      bibtex,
+      oldKey
+    )
+    if (!key) {
+      return { key }
+    }
+    const newLines = newContent.split('\n')
+
+    if (getTotalSizeOfLines(newLines) > Settings.max_doc_length) {
+      throw new Errors.FileTooLargeError(
+        'doc would become too large if editing this entry'
+      )
+    }
+
+    const result = await DocumentManager.setDoc(
+      projectId,
+      docId,
+      newLines,
+      originOrSource,
+      userId,
+      false,
+      false,
+      trackChanges
+    )
+    return { ...result, key }
+  },
+
+  /**
+   * Deletes the entries with the given citation keys from a .bib file.
+   *
+   * Reading the file and writing it back happen under the same lock, so the keys
+   * cannot be taken by a concurrent write between the two.
+   *
+   * @returns the setDoc result, plus the keys of the deleted entries
+   */
+  async deleteBibtexEntries(
+    projectId,
+    docId,
+    userId,
+    keys,
+    source,
+    trackChanges = false
+  ) {
+    const { lines: currentLines, type } = await DocumentManager.getDoc(
+      projectId,
+      docId
+    )
+    const currentContent =
+      type === 'history-ot'
+        ? StringFileData.fromRaw(currentLines).getContent({
+            filterTrackedDeletes: true,
+          })
+        : currentLines.join('\n')
+    const { content: newContent, keys: deletedKeys } =
+      BibtexManager.deleteBibtexEntries(currentContent, keys)
+
+    const result = await DocumentManager.setDoc(
+      projectId,
+      docId,
+      newContent.split('\n'),
+      source,
+      userId,
+      false,
+      false,
+      trackChanges
+    )
+    return { ...result, keys: deletedKeys }
+  },
+
+  /**
+   * Applies `edits` to a doc in order, each to the result of the one before.
+   * An edit replaces `oldText` with `newText`: the only occurrence, or every
+   * occurrence when `replaceAll` is set. Nothing is written if any edit fails.
+   *
+   * Reading the doc and writing it back happen under the same lock, so a
+   * concurrent edit can't be overwritten by content read before it.
+   *
+   * @param {Array<{oldText: string, newText: string, replaceAll?: boolean}>} edits
+   * @returns the setDoc result, plus the number of occurrences replaced
+   */
+  async replaceInDoc(
+    projectId,
+    docId,
+    edits,
+    originOrSource,
+    userId,
+    trackChanges
+  ) {
+    const { lines: currentLines } = await DocumentManager.getDocLines(
+      projectId,
+      docId
+    )
+
+    let content = currentLines.join('\n')
+    let replacements = 0
+    for (const [index, { oldText, newText, replaceAll }] of edits.entries()) {
+      // split('') would match between every character
+      if (oldText.length === 0) {
+        throw new Error('text to replace must not be empty')
+      }
+      // split and join, rather than String.replace, so `$` patterns in
+      // newText are inserted literally
+      const parts = content.split(oldText)
+      const matches = parts.length - 1
+      if (matches === 0 || (matches > 1 && !replaceAll)) {
+        throw new Errors.TextMatchError(matches, index)
+      }
+      const size =
+        content.length + matches * (newText.length - oldText.length) + 1
+      if (size > Settings.max_doc_length) {
+        throw new Errors.FileTooLargeError(
+          'doc would become too large if replacing this text'
+        )
+      }
+      content = parts.join(newText)
+      replacements += matches
+    }
+    const newLines = content.split('\n')
+
+    if (getTotalSizeOfLines(newLines) > Settings.max_doc_length) {
+      throw new Errors.FileTooLargeError(
+        'doc would become too large if replacing this text'
+      )
+    }
+
+    const result = await DocumentManager.setDoc(
+      projectId,
+      docId,
+      newLines,
+      originOrSource,
+      userId,
+      false,
+      true,
+      trackChanges
+    )
+    return { ...result, replacements }
+  },
+
+  /**
+   * Replaces the doc's content with `newLines`, if the doc is still at
+   * `expectedVersion`, so a change made since the caller read the doc is not
+   * overwritten.
+   *
+   * @returns the setDoc result, plus the doc's version after the change
+   */
+  async setDocIfVersion(
+    projectId,
+    docId,
+    newLines,
+    expectedVersion,
+    originOrSource,
+    userId,
+    trackChanges
+  ) {
+    const { lines: currentLines, doc } = await DocumentManager.getDocLines(
+      projectId,
+      docId
+    )
+    const { version } = doc
+    if (version !== expectedVersion) {
+      throw new Errors.VersionMismatchError(version)
+    }
+    if (getTotalSizeOfLines(newLines) > Settings.max_doc_length) {
+      throw new Errors.FileTooLargeError('doc would become too large')
+    }
+
+    const result = await DocumentManager.setDoc(
+      projectId,
+      docId,
+      newLines,
+      originOrSource,
+      userId,
+      false,
+      true,
+      trackChanges
+    )
+    // setDoc applies one update, or none when the content is unchanged
+    const changed = currentLines.join('\n') !== newLines.join('\n')
+    return { ...result, version: changed ? version + 1 : version }
   },
 
   async setDoc(
@@ -752,6 +1033,110 @@ const DocumentManager = {
       projectId,
       docId,
       lines,
+      source,
+      userId,
+      trackChanges
+    )
+  },
+
+  async addBibtexEntriesWithLock(
+    projectId,
+    docId,
+    bibtex,
+    source,
+    userId,
+    trackChanges
+  ) {
+    const UpdateManager = require('./UpdateManager')
+    return await UpdateManager.promises.lockUpdatesAndDo(
+      DocumentManager.addBibtexEntries,
+      projectId,
+      docId,
+      bibtex,
+      source,
+      userId,
+      trackChanges
+    )
+  },
+
+  async editBibtexEntryWithLock(
+    projectId,
+    docId,
+    oldKey,
+    bibtex,
+    source,
+    userId,
+    trackChanges
+  ) {
+    const UpdateManager = require('./UpdateManager')
+    return await UpdateManager.promises.lockUpdatesAndDo(
+      DocumentManager.editBibtexEntry,
+      projectId,
+      docId,
+      oldKey,
+      bibtex,
+      source,
+      userId,
+      trackChanges
+    )
+  },
+
+  async deleteBibtexEntriesWithLock(
+    projectId,
+    docId,
+    userId,
+    keys,
+    source,
+    trackChanges
+  ) {
+    const UpdateManager = require('./UpdateManager')
+    return await UpdateManager.promises.lockUpdatesAndDo(
+      DocumentManager.deleteBibtexEntries,
+      projectId,
+      docId,
+      userId,
+      keys,
+      source,
+      trackChanges
+    )
+  },
+
+  async replaceInDocWithLock(
+    projectId,
+    docId,
+    edits,
+    source,
+    userId,
+    trackChanges
+  ) {
+    const UpdateManager = require('./UpdateManager')
+    return await UpdateManager.promises.lockUpdatesAndDo(
+      DocumentManager.replaceInDoc,
+      projectId,
+      docId,
+      edits,
+      source,
+      userId,
+      trackChanges
+    )
+  },
+
+  async setDocIfVersionWithLock(
+    projectId,
+    docId,
+    newLines,
+    expectedVersion,
+    source,
+    userId,
+    trackChanges
+  ) {
+    const UpdateManager = require('./UpdateManager')
+    return await UpdateManager.promises.lockUpdatesAndDo(
+      DocumentManager.setDocIfVersion,
+      projectId,
+      docId,
+      newLines,
+      expectedVersion,
       source,
       userId,
       trackChanges

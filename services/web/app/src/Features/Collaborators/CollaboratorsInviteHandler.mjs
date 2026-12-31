@@ -87,7 +87,6 @@ const CollaboratorsInviteHandler = {
       sendingUserId: sendingUser._id,
       projectId,
       privileges,
-      reusable: false,
     })
     invite = await invite.save()
     invite = invite.toObject()
@@ -213,20 +212,17 @@ const CollaboratorsInviteHandler = {
       opts
     )
 
-    // Remove single-use invite
-    if (!invite.reusable) {
-      const inviteId = invite._id
-      logger.debug({ projectId, inviteId }, 'removing invite')
-      await ProjectInvite.deleteOne({ _id: inviteId }).exec()
-      CollaboratorsInviteHandler._tryCancelInviteNotification(inviteId).catch(
-        err => {
-          logger.error(
-            { err, projectId, inviteId },
-            'failed to cancel invite notification'
-          )
-        }
-      )
-    }
+    const inviteId = invite._id
+    logger.debug({ projectId, inviteId }, 'removing invite')
+    await ProjectInvite.deleteOne({ _id: inviteId }).exec()
+    CollaboratorsInviteHandler._tryCancelInviteNotification(inviteId).catch(
+      err => {
+        logger.error(
+          { err, projectId, inviteId },
+          'failed to cancel invite notification'
+        )
+      }
+    )
   },
 
   async upgradeUserPrivileges(invite, projectId, user) {
@@ -253,28 +249,6 @@ const CollaboratorsInviteHandler = {
         invitePrivilegeLevel
       )
     }
-  },
-
-  async createSharingLinkInvite(projectId, privileges, subscriptionId) {
-    logger.debug(
-      { projectId, privileges, subscriptionId },
-      'adding sharing link invite'
-    )
-    const token = CollaboratorsInviteHelper.generateToken()
-    const encryptedToken = await CollaboratorsInviteHelper.encryptToken(token)
-    const tokenHmac = CollaboratorsInviteHelper.hashInviteToken(token)
-    let invite = new ProjectInvite({
-      encryptedToken,
-      tokenHmac,
-      projectId,
-      privileges,
-      subscriptionId,
-      reusable: true,
-      expires: null,
-    })
-    invite = await invite.save()
-
-    return invite
   },
 }
 

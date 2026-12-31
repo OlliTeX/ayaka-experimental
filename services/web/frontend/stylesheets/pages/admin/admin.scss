@@ -91,6 +91,10 @@
   }
 }
 
+.admin-form-hint {
+  color: var(--content-secondary-themed);
+}
+
 #user-info-page {
   .confirmed-email-color,
   .trusted-email-color {
@@ -174,16 +178,6 @@
       font-size: 0.875rem;
       min-width: 40px;
       text-align: center;
-    }
-
-    .badge-yes {
-      background-color: #28a745;
-      color: white;
-    }
-
-    .badge-no {
-      background-color: #8b4513;
-      color: white;
     }
   }
 }

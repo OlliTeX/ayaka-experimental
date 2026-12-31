@@ -4,10 +4,19 @@
 
 const assert = require('assert')
 const { FuzzedDataProvider } = require('@jazzer.js/core')
-const TextOperation = require('overleaf-editor-core/lib/operation/text_operation')
-const StringFileData = require('overleaf-editor-core/lib/file_data/string_file_data')
-const TrackingProps = require('overleaf-editor-core/lib/file_data/tracking_props')
-const ClearTrackingProps = require('overleaf-editor-core/lib/file_data/clear_tracking_props')
+const defaultExport = module => module.default ?? module
+const TextOperation = defaultExport(
+  require('@overleaf/editor-core/lib/operation/text_operation')
+)
+const StringFileData = defaultExport(
+  require('@overleaf/editor-core/lib/file_data/string_file_data')
+)
+const TrackingProps = defaultExport(
+  require('@overleaf/editor-core/lib/file_data/tracking_props')
+)
+const ClearTrackingProps = defaultExport(
+  require('@overleaf/editor-core/lib/file_data/clear_tracking_props')
+)
 
 const COMMENT_IDS = ['comment1', 'comment2', 'comment3']
 const USERS = ['user1', 'user2']

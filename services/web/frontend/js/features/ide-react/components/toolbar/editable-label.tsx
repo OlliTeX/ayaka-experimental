@@ -13,6 +13,8 @@ type EditableLabelProps = {
   onChange: (name: string) => void
   onCancel: () => void
   maxLength?: number
+  /** What the input is for, since the label it replaces is gone while it is up. */
+  ariaLabel: string
 }
 
 const EditableLabel = ({
@@ -21,6 +23,7 @@ const EditableLabel = ({
   onChange,
   onCancel,
   maxLength,
+  ariaLabel,
 }: EditableLabelProps) => {
   const [name, setName] = useState(initialText)
 
@@ -59,6 +62,7 @@ const EditableLabel = ({
       className={className}
       ref={inputRef}
       type="text"
+      aria-label={ariaLabel}
       value={name}
       onChange={onInputChange}
       onKeyDown={onKeyDown}

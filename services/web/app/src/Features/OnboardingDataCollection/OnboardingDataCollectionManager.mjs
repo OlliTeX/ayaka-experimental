@@ -39,6 +39,7 @@ async function upsertOnboardingDataCollection({
   nonprofitJobTitle,
   role,
   subjectArea,
+  shouldReceiveUpdates,
   updatedAt,
 }) {
   const odc = await OnboardingDataCollection.findOneAndUpdate(
@@ -57,6 +58,7 @@ async function upsertOnboardingDataCollection({
       nonprofitJobTitle,
       role,
       subjectArea,
+      shouldReceiveUpdates,
       updatedAt,
     },
     { upsert: true }

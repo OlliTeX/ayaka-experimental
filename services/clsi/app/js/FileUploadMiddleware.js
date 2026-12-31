@@ -5,6 +5,7 @@ import logger from '@overleaf/logger'
 const upload = multer({
   dest: Settings.path.uploadFolder,
   limits: {
+    fieldArrayIndexLimit: 10,
     fileSize: Settings.maxUploadSize,
     parts: 2,
   },
@@ -14,6 +15,14 @@ function multerMiddleware(req, res, next) {
   return upload.single('qqfile')(req, res, function (err) {
     if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
       return res.status(422).json({ success: false, error: 'file_too_large' })
+    }
+    if (
+      err instanceof multer.MulterError &&
+      err.code === 'LIMIT_FIELD_ARRAY_INDEX'
+    ) {
+      return res
+        .status(400)
+        .json({ success: false, error: 'invalid_upload_request' })
     }
     if (err) return next(err)
     if (!req.file?.path) {

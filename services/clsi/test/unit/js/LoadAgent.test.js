@@ -78,6 +78,7 @@ describe('LoadAgent', () => {
     })
 
     it('should stay out of maint while the CPUs and the room both have space', ctx => {
+      vi.spyOn(os, 'cpus').mockReturnValue(new Array(16).fill({}))
       ctx.nLocks = 13
       ctx.nPending = 150
       // 1/16 of the room left, CPUs not full

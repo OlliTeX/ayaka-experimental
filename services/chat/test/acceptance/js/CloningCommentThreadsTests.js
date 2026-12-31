@@ -126,10 +126,18 @@ describe('Cloning comment threads', async function () {
   describe('with a thread whose room has no messages', async function () {
     before(async function () {
       this.emptyThreadId = new ObjectId().toString()
+      const { response: sendResponse } = await ChatClient.sendMessage(
+        projectId,
+        this.emptyThreadId,
+        user1Id,
+        'deleted next'
+      )
+      expect(sendResponse.statusCode).to.equal(201)
+      const message = sendResponse.body
       const { response: deleteResponse } = await ChatClient.deleteMessage(
         projectId,
         this.emptyThreadId,
-        new ObjectId().toString()
+        message.id
       )
       expect(deleteResponse.statusCode).to.equal(204)
 

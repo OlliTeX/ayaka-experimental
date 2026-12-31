@@ -103,7 +103,9 @@ export const IdeReactProvider: FC<React.PropsWithChildren> = ({ children }) => {
     function handleJoinProjectResponse({
       project: {
         rootDoc_id: rootDocId,
+        rootDocPath,
         mainBibliographyDoc_id: mainBibliographyDocId,
+        mainBibliographyDocPath,
         publicAccesLevel: publicAccessLevel,
         ..._project
       },
@@ -111,8 +113,11 @@ export const IdeReactProvider: FC<React.PropsWithChildren> = ({ children }) => {
     }: JoinProjectPayload) {
       const project = {
         ..._project,
-        rootDocId,
-        mainBibliographyDocId,
+        // The path where the file tree comes from history: an entity there is named by
+        // its pathname, so that is the doc's id as far as the editor is concerned. A
+        // path and an id are never both sent.
+        rootDocId: rootDocPath ?? rootDocId,
+        mainBibliographyDocId: mainBibliographyDocPath ?? mainBibliographyDocId,
         publicAccessLevel,
       }
 

@@ -156,4 +156,39 @@ describe('ContactController', function () {
       })
     })
   })
+
+  describe('remove and restore contacts', function () {
+    beforeEach(function (ctx) {
+      ctx.user_id = 'aaaaaaaaaaaaaaaaaaaaaaaa'
+      ctx.contact_id = 'bbbbbbbbbbbbbbbbbbbbbbbb'
+      ctx.req = {
+        params: { contact_id: ctx.contact_id },
+        session: {},
+      }
+      ctx.SessionManager.getLoggedInUserId = sinon
+        .stub()
+        .returns(ctx.user_id)
+      ctx.ContactManager.promises.setContactHidden = sinon
+        .stub()
+        .resolves()
+    })
+
+    it('removes a contact through the manager', async function (ctx) {
+      await ctx.ContactController.removeContact(ctx.req, ctx.res)
+
+      expect(
+        ctx.ContactManager.promises.setContactHidden
+      ).to.have.been.calledWith(ctx.user_id, ctx.contact_id, true)
+      expect(ctx.res.statusCode).to.equal(204)
+    })
+
+    it('restores a contact through the manager', async function (ctx) {
+      await ctx.ContactController.restoreContact(ctx.req, ctx.res)
+
+      expect(
+        ctx.ContactManager.promises.setContactHidden
+      ).to.have.been.calledWith(ctx.user_id, ctx.contact_id, false)
+      expect(ctx.res.statusCode).to.equal(204)
+    })
+  })
 })

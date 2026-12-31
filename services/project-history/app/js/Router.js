@@ -1,4 +1,5 @@
 import * as HttpController from './HttpController.js'
+import { isShuttingDown } from './GracefulShutdown.js'
 
 export function initialize(app) {
   // use an extended timeout on all endpoints, to allow for long requests to history-v1
@@ -95,11 +96,24 @@ export function initialize(app) {
 
   app.post('/flush/old', HttpController.flushOld)
 
-  app.get('/status', (req, res, next) => res.send('project-history is up'))
+  // Readiness only. Liveness must keep passing or we get restarted mid-drain.
+  app.get('/status', (req, res, next) => {
+    if (isShuttingDown()) {
+      return res.sendStatus(503)
+    }
+    res.send('project-history is up')
+  })
 
   app.get('/check_lock', HttpController.checkLock)
 
-  app.get('/health_check', HttpController.healthCheck)
+  // Liveness. Never check a dependency here: when one is slow, every pod
+  // fails at once and Kubernetes restarts them all. See #38905.
+  app.get('/health_check', (req, res) => {
+    res.send('project-history is alive')
+  })
+
+  // For monitoring only; no probe may call this.
+  app.get('/smoke_test', HttpController.smokeTest)
 }
 
 function longerTimeout(req, res, next) {

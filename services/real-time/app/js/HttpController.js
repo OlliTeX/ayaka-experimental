@@ -17,6 +17,7 @@ export default HttpController = {
   // should provide appropriate coverage.
   _getConnectedClientView(ioClient) {
     const clientId = ioClient.id
+    // No context yet on a client socket.io lists before its session has been looked up.
     const {
       project_id: projectId,
       user_id: userId,
@@ -24,7 +25,7 @@ export default HttpController = {
       last_name: lastName,
       email,
       connected_time: connectedTime,
-    } = ioClient.ol_context
+    } = ioClient.ol_context ?? {}
     const client = {
       client_id: clientId,
       project_id: projectId,

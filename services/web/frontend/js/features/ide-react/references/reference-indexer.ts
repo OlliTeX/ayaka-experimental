@@ -1,4 +1,4 @@
-import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
+import { ProjectFiles } from '@/infrastructure/project-snapshot'
 import { generateSHA1Hash } from '@/shared/utils/sha1'
 import { AdvancedReferenceSearchResult, Changes } from './types'
 import { debugConsole } from '@/utils/debugging'
@@ -44,7 +44,7 @@ export class ReferenceIndexer {
 
   async updateFromSnapshot(
     snapshot: Pick<
-      ProjectSnapshot,
+      ProjectFiles,
       | 'getDocPaths'
       | 'getDocContents'
       | 'getBinaryFilePathsWithHash'

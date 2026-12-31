@@ -69,6 +69,8 @@ async function manageGroupMembers(req, res, next) {
     plan?.canUseFlexibleLicensing && isAdmin && recurlySubscription
   )
 
+  const subscriptionLapsed = subscription.lifecycle?.state === 'lapsed'
+
   res.render('user_membership/group-members-react', {
     name: entityName,
     groupId: entityPrimaryKey,
@@ -79,6 +81,7 @@ async function manageGroupMembers(req, res, next) {
     groupSSOActive: ssoConfig?.enabled,
     canUseFlexibleLicensing: plan?.canUseFlexibleLicensing,
     canUseAddSeatsFeature,
+    subscriptionLapsed,
     entityAccess: UserMembershipAuthorization.hasEntityAccess()(req),
     customerIoEnabled: true,
   })
@@ -186,7 +189,7 @@ async function manageGroupUsers(req, res) {
     entityConfig
   )
 
-  const { usersNoInvites, invites } = Object.groupBy(users, user =>
+  const { usersNoInvites = [], invites = [] } = Object.groupBy(users, user =>
     user.invite ? 'invites' : 'usersNoInvites'
   )
 

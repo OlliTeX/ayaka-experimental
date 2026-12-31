@@ -6,6 +6,7 @@ function _defaultProjectPreferences() {
     commentOnInvitedProject: true,
     repliesOnAuthoredThread: true,
     repliesOnParticipatingThread: true,
+    mentionsInThread: true,
     commentResolvedOnAuthoredThread: true,
     commentResolvedOnParticipatingThread: true,
     commentReopenedOnAuthoredThread: true,

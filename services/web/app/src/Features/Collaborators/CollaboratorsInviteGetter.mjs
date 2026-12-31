@@ -5,10 +5,7 @@ import CollaboratorsInviteHelper from './CollaboratorsInviteHelper.mjs'
 
 async function getAllInvites(projectId) {
   logger.debug({ projectId }, 'fetching invites for project')
-  const invites = await ProjectInvite.find({
-    projectId,
-    reusable: { $ne: true },
-  })
+  const invites = await ProjectInvite.find({ projectId })
     .select('_id email privileges')
     .exec()
   logger.debug(
@@ -23,7 +20,6 @@ async function getEditInviteCount(projectId) {
   const count = await ProjectInvite.countDocuments({
     projectId,
     privileges: { $ne: PrivilegeLevels.READ_ONLY },
-    reusable: { $ne: true },
   }).exec()
   return count
 }
@@ -43,30 +39,14 @@ async function getInviteByToken(projectId, tokenString) {
   return invite
 }
 
-async function getSharingLinkInvite(projectId) {
-  logger.debug({ projectId }, 'getting sharing link invite for project')
-  const invite = await ProjectInvite.findOne({
-    projectId,
-    reusable: true,
-  }).exec()
-
-  if (invite === null) {
-    logger.debug({ projectId }, 'no sharing link invite found for project')
-  } else {
-    logger.debug({ projectId }, 'found sharing link invite for project')
+async function getInviteByEmails(projectId, emails) {
+  if (emails.length === 0) {
+    return null
   }
-  return invite
-}
-
-async function getUsableAnonymousSharingLinkInvite(projectId, tokenString) {
-  const invite = await ProjectInvite.findOne({
+  return await ProjectInvite.findOne({
     projectId,
-    reusable: true,
-    tokenHmac: CollaboratorsInviteHelper.hashInviteToken(tokenString),
-    subscriptionId: null,
-    privileges: { $ne: PrivilegeLevels.NONE },
+    email: { $in: emails },
   }).exec()
-  return invite
 }
 
 export default {
@@ -74,7 +54,6 @@ export default {
     getAllInvites,
     getEditInviteCount,
     getInviteByToken,
-    getSharingLinkInvite,
-    getUsableAnonymousSharingLinkInvite,
+    getInviteByEmails,
   },
 }

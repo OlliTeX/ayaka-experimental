@@ -4,6 +4,8 @@ export const SourcesType = {
   INVITE: 'invite',
   TOKEN: 'token',
   OWNER: 'owner',
+  LINK_SHARING: 'linkSharing',
+  WORKSPACE: 'workspace',
 } as const
 
 export type Source = ValueOf<typeof SourcesType>

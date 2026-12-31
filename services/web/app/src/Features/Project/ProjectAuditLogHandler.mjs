@@ -25,6 +25,9 @@ const MANAGED_GROUP_PROJECT_EVENTS = [
   'project-downloaded',
   'sharing-link-created',
   'sharing-link-updated',
+  'project-moved-to-workspace',
+  'project-returned-from-workspace',
+  'workspace-privilege-level-changed',
 ]
 
 async function findManagedSubscriptions(entry) {

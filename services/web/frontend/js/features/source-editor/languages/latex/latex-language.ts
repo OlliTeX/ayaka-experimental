@@ -15,6 +15,7 @@ import { noSpellCheckProp } from '@/features/source-editor/utils/node-props'
 const styleOverrides: Record<string, any> = {
   DocumentClassCtrlSeq: t.keyword,
   UsePackageCtrlSeq: t.keyword,
+  RequirePackageCtrlSeq: t.keyword,
   CiteCtrlSeq: t.keyword,
   CiteStarrableCtrlSeq: t.keyword,
   RefCtrlSeq: t.keyword,
@@ -148,6 +149,7 @@ export const LaTeXLanguage = LRLanguage.define({
           ['IncludeGraphics'],
           ['LineBreak'],
           ['UsePackage'],
+          ['RequirePackage'],
           ['FigureEnvironment', 'BeginEnv'],
           ['ListEnvironment', 'BeginEnv'],
         ],
@@ -221,6 +223,9 @@ export const LaTeXLanguage = LRLanguage.define({
         Comment: t.comment,
         'UsePackage/OptionalArgument/ShortOptionalArg/Normal': t.attributeValue,
         'UsePackage/ShortTextArgument/ShortArg/Normal': t.tagName,
+        'RequirePackage/OptionalArgument/ShortOptionalArg/Normal':
+          t.attributeValue,
+        'RequirePackage/ShortTextArgument/ShortArg/Normal': t.tagName,
         'Affiliation/OptionalArgument/ShortOptionalArg/Normal':
           t.attributeValue,
         'Affil/OptionalArgument/ShortOptionalArg/Normal': t.attributeValue,

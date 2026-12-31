@@ -31,8 +31,8 @@ if (typeof AbortSignal.any !== 'function') {
       }
     }
 
-    function abort() {
-      controller.abort()
+    function abort(this: AbortSignal) {
+      controller.abort(this.reason)
       clean()
     }
 

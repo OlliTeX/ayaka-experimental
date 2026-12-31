@@ -22,7 +22,6 @@ import UrlHelper from '../Helpers/UrlHelper.mjs'
 import UserGetter from '../User/UserGetter.mjs'
 import Settings from '@overleaf/settings'
 import LimitationsManager from '../Subscription/LimitationsManager.mjs'
-import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
 import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
 
 const { getSafeAdminDomainRedirect } = UrlHelper
@@ -117,15 +116,7 @@ async function tokenAccessPage(req, res, next) {
       }
     }
 
-    const { variant: sharingUpdates } =
-      await SplitTestHandler.promises.getAssignment(req, res, 'sharing-updates')
-
-    const viewPath =
-      sharingUpdates === 'enabled'
-        ? 'project/token/access-react'
-        : 'project/token/access-react-legacy'
-
-    res.render(viewPath, {
+    res.render('project/token/access-react', {
       postUrl: makePostUrl(token),
     })
   } catch (err) {
@@ -404,7 +395,7 @@ async function grantTokenAccessReadAndWrite(req, res, next) {
     EditorRealTimeController.emitToRoom(
       project._id,
       'project:membership:changed',
-      { members: true, invites: true }
+      { members: true, invites: true, accessRequests: true }
     )
 
     return res.json({
@@ -641,6 +632,7 @@ async function moveReadWriteToCollaborators(req, res, next) {
   }
   EditorRealTimeController.emitToRoom(projectId, 'project:membership:changed', {
     members: true,
+    accessRequests: true,
   })
   res.sendStatus(204)
 }

@@ -9,8 +9,7 @@ import {
 } from '@codemirror/state'
 import { sourceOnly, toggleVisualEffect } from './visual/visual'
 import { debugConsole } from '@/utils/debugging'
-
-const buildStorageKey = (docId: string) => `doc.position.${docId}`
+import { buildStorageKey } from '../utils/stored-doc-position'
 
 type LineInfo = {
   first: BlockInfo

@@ -53,5 +53,12 @@ describe('UserHandler', function () {
     it('return user count from DB lookup', async function (ctx) {
       expect(await ctx.UserHandler.promises.countActiveUsers()).to.equal(2)
     })
+
+    it('excludes suspended users', async function (ctx) {
+      await ctx.UserHandler.promises.countActiveUsers()
+      expect(ctx.db.users.countDocuments).to.have.been.calledWithMatch({
+        suspended: { $ne: true },
+      })
+    })
   })
 })

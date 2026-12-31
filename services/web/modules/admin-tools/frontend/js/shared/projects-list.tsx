@@ -31,6 +31,7 @@ import { ConfirmModal, type Action } from '../admin-users/components/user-action
 import {
   ProjectStatusBadge,
   changeOwnerAction,
+  openProjectAction,
   projectActions,
   type ProjectStatus as RowStatus,
 } from './project-status'
@@ -316,9 +317,12 @@ function ProjectsList({
                             icon="open_in_new"
                             className="action-btn"
                             accessibilityLabel={t('open_project')}
-                            href={`/project/${project.id}`}
-                            target="_blank"
-                            rel="noreferrer"
+                            onClick={() =>
+                              setOpen({
+                                project,
+                                action: openProjectAction(t, project.id),
+                              })
+                            }
                           />
                         </OLTooltip>
                       )}
@@ -387,7 +391,9 @@ function ProjectsList({
           subject={{ title: open.project.name }}
           action={open.action}
           onHide={() => setOpen(null)}
-          onDone={bulkDone}
+          onDone={() => {
+            if (open.action.key !== 'open-project') bulkDone()
+          }}
         />
       )}
     </>

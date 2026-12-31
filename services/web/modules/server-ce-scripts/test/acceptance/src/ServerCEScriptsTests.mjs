@@ -1,5 +1,6 @@
 import { exec } from 'node:child_process'
 import fs from 'node:fs'
+import net from 'node:net'
 import Settings from '@overleaf/settings'
 import { expect } from 'chai'
 import { db } from '../../../../../app/src/infrastructure/mongodb.mjs'
@@ -53,6 +54,30 @@ async function runAndExpectError(cmd, errorMessages, exitCode = 1) {
   expect.fail('command should have failed')
 }
 
+/**
+ * Forwards a port to host:port, but listens on it only after delay ms, like a
+ * database that is still starting up.
+ */
+async function startLateProxy(host, port, delay) {
+  const proxy = net.createServer(socket => {
+    const upstream = net.connect(port, host)
+    socket.on('error', () => upstream.destroy())
+    upstream.on('error', () => socket.destroy())
+    socket.pipe(upstream).pipe(socket)
+  })
+  await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve))
+  const { port: proxyPort } = proxy.address()
+  await new Promise(resolve => proxy.close(resolve))
+  const timer = setTimeout(() => proxy.listen(proxyPort, '127.0.0.1'), delay)
+  return {
+    port: proxyPort,
+    close() {
+      clearTimeout(timer)
+      proxy.close()
+    },
+  }
+}
+
 async function getUser(email) {
   return db.users.findOne({ email }, { projection: { _id: 0, isAdmin: 1 } })
 }
@@ -70,6 +95,19 @@ describe('ServerCEScripts', function () {
           'node modules/server-ce-scripts/scripts/check-mongodb.mjs'
       )
     })
+
+    it('should wait for mongo to come up', async function () {
+      const { hostname, port } = new URL(Settings.mongo.url)
+      const proxy = await startLateProxy(hostname, port || 27017, 2000)
+      try {
+        await run(
+          `MONGO_CONNECTION_STRING=mongodb://127.0.0.1:${proxy.port}/test-overleaf?directConnection=true ` +
+            'node modules/server-ce-scripts/scripts/check-mongodb.mjs'
+        )
+      } finally {
+        proxy.close()
+      }
+    })
   })
 
   describe('check-redis', function () {
@@ -79,8 +117,22 @@ describe('ServerCEScripts', function () {
 
     it('should exit with code 1 on error', async function () {
       await runAndExpectError(
-        'REDIS_PORT=42 node modules/server-ce-scripts/scripts/check-redis.mjs'
+        'REDIS_PORT=42 REDIS_STARTUP_TIMEOUT=1 ' +
+          'node modules/server-ce-scripts/scripts/check-redis.mjs'
       )
+    })
+
+    it('should wait for redis to come up', async function () {
+      const { host, port } = Settings.redis.web
+      const proxy = await startLateProxy(host, port, 2000)
+      try {
+        await run(
+          `REDIS_HOST=127.0.0.1 REDIS_PORT=${proxy.port} ` +
+            'node modules/server-ce-scripts/scripts/check-redis.mjs'
+        )
+      } finally {
+        proxy.close()
+      }
     })
   })
 

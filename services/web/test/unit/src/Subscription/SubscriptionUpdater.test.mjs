@@ -1,6 +1,7 @@
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import mongodb from 'mongodb-legacy'
+
 const modulePath =
   '../../../../app/src/Features/Subscription/SubscriptionUpdater'
 
@@ -86,6 +87,15 @@ describe('SubscriptionUpdater', function () {
       }),
     })
 
+    ctx.GroupPolicyModel = class {}
+    ctx.GroupPolicyModel.updateOne = sinon
+      .stub()
+      .returns({ exec: sinon.stub().resolves() })
+    ctx.newGroupPolicyId = new ObjectId()
+    ctx.GroupPolicyModel.create = sinon
+      .stub()
+      .resolves({ _id: ctx.newGroupPolicyId })
+
     ctx.SubscriptionLocator = {
       promises: {
         getUsersSubscription: sinon.stub(),
@@ -101,8 +111,17 @@ describe('SubscriptionUpdater', function () {
       .resolves(ctx.subscription)
 
     ctx.Settings = {
+      apis: {
+        v1: {
+          url: 'http://v1.example.com',
+          user: 'v1-user',
+          pass: 'v1-pass',
+          timeout: 1000,
+        },
+      },
       defaultPlanCode: 'personal',
       defaultFeatures: { default: 'features' },
+      enableManagedGroupSubscriptionLapsing: true,
       plans: [
         ctx.recurlyPlan,
         { planCode: ctx.subscription.planCode, features: {} },
@@ -152,6 +171,7 @@ describe('SubscriptionUpdater', function () {
     ctx.FeaturesUpdater = {
       promises: {
         scheduleRefreshFeatures: sinon.stub().resolves(),
+        scheduleRefreshFeaturesForSubscription: sinon.stub().resolves(),
         refreshFeatures: sinon.stub().resolves({}),
       },
     }
@@ -176,9 +196,21 @@ describe('SubscriptionUpdater', function () {
       },
     }
 
+    ctx.SubscriptionLifecycleManager = {
+      toLapsed: sinon.stub().resolves(),
+    }
+
     ctx.UserUpdater = {
       promises: {
         updateUser: sinon.stub().resolves(),
+      },
+    }
+
+    ctx.UserGetter = {
+      promises: {
+        getUsers: sinon
+          .stub()
+          .callsFake(async userIds => userIds.map(_id => ({ _id }))),
       },
     }
 
@@ -188,6 +220,10 @@ describe('SubscriptionUpdater', function () {
 
     vi.doMock('../../../../app/src/models/SSOConfig', () => ({
       SSOConfig: ctx.SSOConfigModel,
+    }))
+
+    vi.doMock('../../../../app/src/models/GroupPolicy', () => ({
+      GroupPolicy: ctx.GroupPolicyModel,
     }))
 
     vi.doMock(
@@ -251,6 +287,17 @@ describe('SubscriptionUpdater', function () {
     vi.doMock('../../../../app/src/Features/User/UserUpdater', () => ({
       default: ctx.UserUpdater,
     }))
+
+    vi.doMock('../../../../app/src/Features/User/UserGetter', () => ({
+      default: ctx.UserGetter,
+    }))
+
+    vi.doMock(
+      '../../../../app/src/Features/Subscription/SubscriptionLifecycleManager.mts',
+      () => ({
+        default: ctx.SubscriptionLifecycleManager,
+      })
+    )
 
     vi.doMock('../../../../app/src/infrastructure/Modules', () => ({
       default: (ctx.Modules = {
@@ -506,8 +553,8 @@ describe('SubscriptionUpdater', function () {
       )
       ctx.subscription.save.called.should.equal(true)
       expect(
-        ctx.FeaturesUpdater.promises.scheduleRefreshFeatures
-      ).to.have.been.calledWith(ctx.adminUser._id)
+        ctx.FeaturesUpdater.promises.scheduleRefreshFeaturesForSubscription
+      ).to.have.been.calledWith(ctx.subscription)
     })
 
     it('should send a recurly account mapping event', async function (ctx) {
@@ -555,8 +602,9 @@ describe('SubscriptionUpdater', function () {
         {}
       )
       ctx.subscription.save.called.should.equal(false)
-      expect(ctx.FeaturesUpdater.promises.scheduleRefreshFeatures).to.not.have
-        .been.called
+      expect(
+        ctx.FeaturesUpdater.promises.scheduleRefreshFeaturesForSubscription
+      ).to.not.have.been.called
     })
 
     it('should remove the subscription when expired', async function (ctx) {
@@ -571,7 +619,7 @@ describe('SubscriptionUpdater', function () {
       })
     })
 
-    it('should not remove the subscription when expired if it has Managed Users enabled', async function (ctx) {
+    it('should suspend the subscription via the lifecycle manager when expired if it has Managed Users enabled', async function (ctx) {
       ctx.Features.hasFeature.withArgs('saas').returns(true)
       ctx.subscription.managedUsersEnabled = true
 
@@ -580,6 +628,10 @@ describe('SubscriptionUpdater', function () {
         ctx.recurlySubscription,
         ctx.subscription,
         {}
+      )
+      ctx.SubscriptionLifecycleManager.toLapsed.should.have.been.calledWith(
+        ctx.subscription,
+        { save: true }
       )
       ctx.SubscriptionModel.deleteOne.should.not.have.been.called
     })
@@ -605,17 +657,8 @@ describe('SubscriptionUpdater', function () {
         {}
       )
       expect(
-        ctx.FeaturesUpdater.promises.scheduleRefreshFeatures
-      ).to.have.been.calledWith(ctx.adminUser._id)
-      expect(
-        ctx.FeaturesUpdater.promises.scheduleRefreshFeatures
-      ).to.have.been.calledWith(ctx.allUserIds[0])
-      expect(
-        ctx.FeaturesUpdater.promises.scheduleRefreshFeatures
-      ).to.have.been.calledWith(ctx.allUserIds[1])
-      expect(
-        ctx.FeaturesUpdater.promises.scheduleRefreshFeatures
-      ).to.have.been.calledWith(ctx.allUserIds[2])
+        ctx.FeaturesUpdater.promises.scheduleRefreshFeaturesForSubscription
+      ).to.have.been.calledWith(ctx.subscription)
     })
 
     it('should set group to true and save how many members can be added to group', async function (ctx) {
@@ -648,6 +691,56 @@ describe('SubscriptionUpdater', function () {
       )
       assert.notEqual(ctx.subscription.membersLimit, 5)
       assert.notEqual(ctx.subscription.groupPlan, true)
+    })
+
+    describe('workspace deletion', function () {
+      beforeEach(function (ctx) {
+        ctx.Settings.features = { professional: { compileTimeout: 60 } }
+        ctx.Settings.plans.push({
+          planCode: 'group_professional',
+          groupPlan: true,
+          features: { compileTimeout: 60 },
+        })
+        ctx.subscription.groupPlan = true
+        ctx.subscription.planCode = 'group_professional'
+        ctx.recurlyPlan.groupPlan = true
+      })
+
+      it('deletes the workspace when downgrading from a professional group plan', async function (ctx) {
+        await ctx.SubscriptionUpdater.promises.updateSubscriptionFromRecurly(
+          ctx.recurlySubscription,
+          ctx.subscription,
+          {}
+        )
+        expect(ctx.Modules.promises.hooks.fire).to.have.been.calledWith(
+          'deleteWorkspaces',
+          ctx.subscription._id
+        )
+      })
+
+      it('does not delete when staying on a professional group plan', async function (ctx) {
+        ctx.recurlySubscription.plan.plan_code = 'group_professional'
+        await ctx.SubscriptionUpdater.promises.updateSubscriptionFromRecurly(
+          ctx.recurlySubscription,
+          ctx.subscription,
+          {}
+        )
+        expect(ctx.Modules.promises.hooks.fire).to.not.have.been.calledWith(
+          'deleteWorkspaces'
+        )
+      })
+
+      it('does not delete when not previously on a professional group plan', async function (ctx) {
+        ctx.subscription.planCode = 'group_subscription'
+        await ctx.SubscriptionUpdater.promises.updateSubscriptionFromRecurly(
+          ctx.recurlySubscription,
+          ctx.subscription,
+          {}
+        )
+        expect(ctx.Modules.promises.hooks.fire).to.not.have.been.calledWith(
+          'deleteWorkspaces'
+        )
+      })
     })
 
     describe('when the plan allows adding more seats', function () {
@@ -734,6 +827,17 @@ describe('SubscriptionUpdater', function () {
       )
     })
 
+    it('should not transition managed users subscriptions to lapsed when disabled', async function (ctx) {
+      ctx.Settings.enableManagedGroupSubscriptionLapsing = false
+      ctx.Features.hasFeature.withArgs('saas').returns(true)
+      ctx.subscription.managedUsersEnabled = true
+      await ctx.SubscriptionUpdater.promises.handleExpiredSubscription(
+        ctx.subscription,
+        {}
+      )
+      expect(ctx.SubscriptionLifecycleManager.toLapsed).to.not.have.been.called
+    })
+
     it('should not set previous_plan_type when the subscription is not deleted (group SSO)', async function (ctx) {
       ctx.Features.hasFeature.withArgs('saas').returns(true)
       ctx.subscription.ssoConfig = new ObjectId('abc123abc123abc123abc123')
@@ -745,6 +849,48 @@ describe('SubscriptionUpdater', function () {
         'setUserProperties',
         ctx.subscription.admin_id,
         { previous_plan_type: 'student' }
+      )
+    })
+  })
+
+  describe('updateGroupName', function () {
+    it('sets the name and writes an audit log entry in the same transaction', async function (ctx) {
+      await ctx.SubscriptionUpdater.promises.updateGroupName(
+        ctx.groupSubscription._id,
+        'Physics Department',
+        { initiatorId: ctx.adminUser._id, ipAddress: '127.0.0.1' }
+      )
+      sinon.assert.calledWith(
+        ctx.SubscriptionModel.updateOne,
+        { _id: ctx.groupSubscription._id },
+        { $set: { teamName: 'Physics Department' } }
+      )
+      const { session } = ctx.SubscriptionModel.updateOne.lastCall.args[2]
+      expect(session).to.exist
+      sinon.assert.calledWith(
+        ctx.Modules.promises.hooks.fire,
+        'addGroupAuditLogEntry',
+        {
+          initiatorId: ctx.adminUser._id,
+          ipAddress: '127.0.0.1',
+          groupId: ctx.groupSubscription._id,
+          operation: 'group-name-updated',
+          info: { name: 'Physics Department' },
+        },
+        session
+      )
+    })
+
+    it('unsets the name when it is empty', async function (ctx) {
+      await ctx.SubscriptionUpdater.promises.updateGroupName(
+        ctx.groupSubscription._id,
+        '',
+        { initiatorId: ctx.adminUser._id, ipAddress: '127.0.0.1' }
+      )
+      sinon.assert.calledWith(
+        ctx.SubscriptionModel.updateOne,
+        { _id: ctx.groupSubscription._id },
+        { $unset: { teamName: 1 } }
       )
     })
   })
@@ -979,6 +1125,21 @@ describe('SubscriptionUpdater', function () {
         }
       )
     })
+
+    it('should let the workspace transfer the projects on behalf of the initiator', async function (ctx) {
+      await ctx.SubscriptionUpdater.promises.removeUserFromGroup(
+        ctx.subscription._id,
+        ctx.otherUserId,
+        { initiatorId: 'admin-user', ipAddress: '1.2.3.4' }
+      )
+      sinon.assert.calledWith(
+        ctx.Modules.promises.hooks.fire,
+        'handleWorkspaceMemberRemoved',
+        ctx.subscription._id,
+        ctx.otherUserId,
+        { auditInfo: { initiatorId: 'admin-user', ipAddress: '1.2.3.4' } }
+      )
+    })
   })
 
   describe('removeUserFromAllGroups', function () {
@@ -991,6 +1152,37 @@ describe('SubscriptionUpdater', function () {
           _id: 'fake-id-2',
         },
       ])
+    })
+
+    it('should let each workspace transfer the projects the user owns', async function (ctx) {
+      await ctx.SubscriptionUpdater.promises.removeUserFromAllGroups(
+        ctx.otherUserId
+      )
+      for (const subscriptionId of ['fake-id-1', 'fake-id-2']) {
+        sinon.assert.calledWith(
+          ctx.Modules.promises.hooks.fire,
+          'handleWorkspaceMemberRemoved',
+          subscriptionId,
+          ctx.otherUserId,
+          { skipProjectTransfer: false }
+        )
+      }
+    })
+
+    it('should tell the workspaces to skip the project transfer when asked to', async function (ctx) {
+      await ctx.SubscriptionUpdater.promises.removeUserFromAllGroups(
+        ctx.otherUserId,
+        { skipWorkspaceProjectTransfer: true }
+      )
+      for (const subscriptionId of ['fake-id-1', 'fake-id-2']) {
+        sinon.assert.calledWith(
+          ctx.Modules.promises.hooks.fire,
+          'handleWorkspaceMemberRemoved',
+          subscriptionId,
+          ctx.otherUserId,
+          { skipProjectTransfer: true }
+        )
+      }
     })
 
     it('should set the group plan code user property when removing user from all groups', async function (ctx) {
@@ -1092,71 +1284,192 @@ describe('SubscriptionUpdater', function () {
   })
 
   describe('deleteSubscription', function () {
-    beforeEach(async function (ctx) {
+    beforeEach(function (ctx) {
       ctx.subscription = {
         _id: new ObjectId().toString(),
         mock: 'subscription',
         admin_id: new ObjectId(),
         member_ids: [new ObjectId(), new ObjectId(), new ObjectId()],
+        groupPlan: true,
+        groupPolicy: new ObjectId(),
       }
+    })
+
+    it('only schedules existing users, including surviving members', async function (ctx) {
+      const memberId = ctx.subscription.member_ids[1]
+      ctx.UserGetter.promises.getUsers.resolves([{ _id: memberId }])
+
       await ctx.SubscriptionUpdater.promises.deleteSubscription(
         ctx.subscription,
         {}
       )
-    })
 
-    it('should remove the subscription', function (ctx) {
-      ctx.SubscriptionModel.deleteOne
-        .calledWith({ _id: ctx.subscription._id })
-        .should.equal(true)
-    })
-
-    it('should downgrade the admin_id', function (ctx) {
-      expect(
+      sinon.assert.calledOnceWithExactly(
+        ctx.UserGetter.promises.getUsers,
+        [ctx.subscription.admin_id, ...ctx.subscription.member_ids],
+        { _id: 1 }
+      )
+      sinon.assert.calledOnceWithExactly(
+        ctx.FeaturesUpdater.promises.scheduleRefreshFeatures,
+        memberId,
+        'subscription-updater'
+      )
+      sinon.assert.callOrder(
+        ctx.UserGetter.promises.getUsers,
+        ctx.SubscriptionModel.deleteOne,
         ctx.FeaturesUpdater.promises.scheduleRefreshFeatures
-      ).to.have.been.calledWith(ctx.subscription.admin_id)
+      )
     })
 
-    it('should downgrade all of the members', function (ctx) {
-      for (const userId of ctx.subscription.member_ids) {
+    it('deduplicates user IDs with the same ObjectId value', async function (ctx) {
+      const memberIds = [...ctx.subscription.member_ids]
+      ctx.subscription.member_ids.push(
+        new ObjectId(ctx.subscription.admin_id.toString())
+      )
+
+      await ctx.SubscriptionUpdater.promises.deleteSubscription(
+        ctx.subscription,
+        {}
+      )
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.UserGetter.promises.getUsers,
+        [ctx.subscription.admin_id, ...memberIds],
+        { _id: 1 }
+      )
+    })
+
+    it('schedules no refreshes when all subscription users are deleted', async function (ctx) {
+      ctx.UserGetter.promises.getUsers.resolves([])
+
+      await ctx.SubscriptionUpdater.promises.deleteSubscription(
+        ctx.subscription,
+        {}
+      )
+
+      sinon.assert.notCalled(
+        ctx.FeaturesUpdater.promises.scheduleRefreshFeatures
+      )
+      sinon.assert.calledOnce(ctx.SubscriptionModel.deleteOne)
+    })
+
+    it('does not remove the subscription if the user lookup fails', async function (ctx) {
+      ctx.UserGetter.promises.getUsers.rejects(new Error('user lookup failed'))
+
+      await expect(
+        ctx.SubscriptionUpdater.promises.deleteSubscription(
+          ctx.subscription,
+          {}
+        )
+      ).to.be.rejectedWith('user lookup failed')
+
+      sinon.assert.notCalled(ctx.SubscriptionModel.deleteOne)
+    })
+
+    describe('common behaviour', function () {
+      beforeEach(async function (ctx) {
+        await ctx.SubscriptionUpdater.promises.deleteSubscription(
+          ctx.subscription,
+          {}
+        )
+      })
+
+      it('should remove the subscription', function (ctx) {
+        ctx.SubscriptionModel.deleteOne
+          .calledWith({ _id: ctx.subscription._id })
+          .should.equal(true)
+      })
+
+      it('should schedule a refresh of features for the subscription', function (ctx) {
+        const schedule = ctx.FeaturesUpdater.promises.scheduleRefreshFeatures
+        sinon.assert.callCount(schedule, 4)
+        for (const userId of [
+          ctx.subscription.admin_id,
+          ...ctx.subscription.member_ids,
+        ]) {
+          sinon.assert.calledWith(schedule, userId, 'subscription-updater')
+        }
+      })
+
+      it('should drop any shared workspace attached to the subscription before deleting the subscription', function (ctx) {
+        expect(ctx.Modules.promises.hooks.fire).to.have.been.calledWith(
+          'deleteWorkspaces',
+          ctx.subscription._id,
+          { auditInfo: { initiatorId: undefined, ipAddress: undefined } }
+        )
         expect(
-          ctx.FeaturesUpdater.promises.scheduleRefreshFeatures
-        ).to.have.been.calledWith(userId)
-      }
-    })
-  })
-
-  describe('scheduleRefreshFeatures', function () {
-    it('should call upgrades feature for personal subscription from admin_id', async function (ctx) {
-      ctx.subscription = {
-        _id: new ObjectId().toString(),
-        mock: 'subscription',
-        admin_id: new ObjectId(),
-      }
-
-      await ctx.SubscriptionUpdater.promises.scheduleRefreshFeatures(
-        ctx.subscription
-      )
-
-      expect(
-        ctx.FeaturesUpdater.promises.scheduleRefreshFeatures
-      ).to.have.been.calledOnceWith(ctx.subscription.admin_id)
+          ctx.Modules.promises.hooks.fire.calledBefore(
+            ctx.SubscriptionModel.deleteOne
+          )
+        ).to.be.true
+      })
     })
 
-    it('should call upgrades feature for group subscription from admin_id and member_ids', async function (ctx) {
-      ctx.subscription = {
-        _id: new ObjectId().toString(),
-        mock: 'subscription',
-        admin_id: new ObjectId(),
-        member_ids: [new ObjectId(), new ObjectId(), new ObjectId()],
-      }
-      await ctx.SubscriptionUpdater.promises.scheduleRefreshFeatures(
-        ctx.subscription
-      )
+    describe('when the subscription already has a group policy', function () {
+      beforeEach(async function (ctx) {
+        await ctx.SubscriptionUpdater.promises.deleteSubscription(
+          ctx.subscription,
+          {}
+        )
+      })
 
-      expect(
-        ctx.FeaturesUpdater.promises.scheduleRefreshFeatures.callCount
-      ).to.equal(4)
+      it('should flip userCannotUseSharedWorkspace on the existing policy', function (ctx) {
+        expect(ctx.GroupPolicyModel.updateOne).to.have.been.calledWith(
+          { _id: ctx.subscription.groupPolicy },
+          { $set: { userCannotUseSharedWorkspace: true } }
+        )
+      })
+
+      it('should not create a new group policy', function (ctx) {
+        expect(ctx.GroupPolicyModel.create).to.not.have.been.called
+      })
+    })
+
+    describe('when a group subscription has no group policy yet', function () {
+      beforeEach(async function (ctx) {
+        delete ctx.subscription.groupPolicy
+        await ctx.SubscriptionUpdater.promises.deleteSubscription(
+          ctx.subscription,
+          {}
+        )
+      })
+
+      it('should create a group policy with the shared workspace disabled', function (ctx) {
+        expect(ctx.GroupPolicyModel.create).to.have.been.calledWith({
+          userCannotUseSharedWorkspace: true,
+        })
+      })
+
+      it('should attach the new group policy to the subscription snapshot so restore preserves it', function (ctx) {
+        expect(ctx.subscription.groupPolicy).to.equal(ctx.newGroupPolicyId)
+        expect(
+          ctx.DeletedSubscription.findOneAndUpdate
+        ).to.have.been.calledWith(
+          { 'subscription._id': ctx.subscription._id },
+          sinon.match({
+            subscription: sinon.match({ groupPolicy: ctx.newGroupPolicyId }),
+          })
+        )
+      })
+    })
+
+    describe('when a non-group subscription has no group policy', function () {
+      beforeEach(async function (ctx) {
+        delete ctx.subscription.groupPolicy
+        ctx.subscription.groupPlan = false
+        await ctx.SubscriptionUpdater.promises.deleteSubscription(
+          ctx.subscription,
+          {}
+        )
+      })
+
+      it('should not create a group policy', function (ctx) {
+        expect(ctx.GroupPolicyModel.create).to.not.have.been.called
+      })
+
+      it('should not update any group policy', function (ctx) {
+        expect(ctx.GroupPolicyModel.updateOne).to.not.have.been.called
+      })
     })
   })
 })

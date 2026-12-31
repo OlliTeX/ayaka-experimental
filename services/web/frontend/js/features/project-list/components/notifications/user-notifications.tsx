@@ -1,6 +1,7 @@
 import { JSXElementConstructor } from 'react'
 import { useTranslation } from 'react-i18next'
 import Common from './groups/common'
+import AccessRequestBanners from './access-request-banners'
 import Institution from './groups/institution'
 import ConfirmEmail from './groups/confirm-email'
 import ReconfirmationInfo from './groups/affiliation/reconfirmation-info'
@@ -49,6 +50,7 @@ function UserNotifications() {
             />
           ))}
         <GroupSsoSetupSuccess />
+        <AccessRequestBanners />
         <Common />
         <Institution />
         <ConfirmEmail />

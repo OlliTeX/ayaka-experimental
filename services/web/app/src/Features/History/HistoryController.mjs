@@ -12,9 +12,16 @@ import {
   fetchJson,
   fetchNothing,
   RequestFailedError,
+  NO_TIMEOUT,
 } from '@overleaf/fetch-utils'
 
 import settings from '@overleaf/settings'
+import { namesAnotherTrackedChangeAuthor } from '@overleaf/editor-core'
+import * as CoreErrors from '@overleaf/editor-core/lib/errors.js'
+import {
+  VersionOutOfBoundsError,
+  VersionOutsideCurrentChunkError,
+} from '@overleaf/editor-core/lib/client'
 /** @type {any} */
 import SessionManager from '../Authentication/SessionManager.mjs'
 import UserGetter from '../User/UserGetter.mjs'
@@ -22,15 +29,22 @@ import UserGetter from '../User/UserGetter.mjs'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
 import Errors from '../Errors/Errors.js'
 /** @type {any} */
+import HttpErrorHandler from '../Errors/HttpErrorHandler.mjs'
+/** @type {any} */
 import HistoryManager from './HistoryManager.mjs'
+import { applyEditorChange, editorChangeSchema } from './EditorChange.mjs'
+import { fileTreeIsInHistory } from './HistoryOTMigrationStages.mjs'
 /** @type {any} */
 import ProjectDetailsHandler from '../Project/ProjectDetailsHandler.mjs'
 /** @type {any} */
 import ProjectEntityUpdateHandler from '../Project/ProjectEntityUpdateHandler.mjs'
+import TpdsUpdateSender from '../ThirdPartyDataStore/TpdsUpdateSender.mjs'
 /** @type {any} */
 import RestoreManager from './RestoreManager.mjs'
+import * as HistoryRestoreManager from './HistoryRestoreManager.mjs'
 import { prepareZipAttachment } from '../../infrastructure/Response.mjs'
 import Features from '../../infrastructure/Features.mjs'
+import Modules from '../../infrastructure/Modules.mjs'
 import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
 /** @type {any} */
 import ProjectAuditLogHandler from '../Project/ProjectAuditLogHandler.mjs'
@@ -176,10 +190,14 @@ async function proxyToHistoryApi(req, res, next) {
   const userId = SessionManager.getLoggedInUserId(req.session)
   const url = settings.apis.project_history.url + req.url
 
+  const abortController = new AbortController()
+  const timeout = globalThis.setTimeout(() => abortController.abort(), 370_000) // based on the project-history timeout
+
   const { stream, response } = await fetchStreamWithResponse(url, {
     method: req.method,
     headers: { 'X-User-Id': userId },
-  })
+    signal: abortController.signal,
+  }).finally(() => clearTimeout(timeout))
 
   const contentType = response.headers.get('Content-Type')
   const contentLength = response.headers.get('Content-Length')
@@ -229,6 +247,7 @@ async function proxyToHistoryApiAndInjectUserDetails(req, res, next) {
   const body = await fetchJson(url, {
     method: req.method,
     headers: { 'X-User-Id': userId },
+    signal: AbortSignal.timeout(370_000), // based on the project-history timeout
   })
   const data = await HistoryManager.promises.injectUserDetails(body)
   res.json(data)
@@ -289,6 +308,106 @@ async function resyncProjectHistory(req, res, next) {
   res.sendStatus(204)
 }
 
+const recordProjectModifiedSchema = z.object({
+  params: z.strictObject({
+    Project_id: zz.objectId(),
+  }),
+  body: z.strictObject({
+    timestamp: z.number().int().min(0),
+    fromVersion: z.number().int().min(0),
+    toVersion: z.number().int().min(0),
+    notify: z.boolean().optional(),
+  }),
+})
+
+/**
+ * @param {Request} req
+ * @param {Response} res
+ */
+async function recordProjectModified(req, res) {
+  const { params, body } = parseReq(req, recordProjectModifiedSchema)
+  const projectId = params.Project_id
+
+  if (body.notify !== false) {
+    await Modules.promises.hooks.fire('projectModified', {
+      projectId,
+      timestamp: body.timestamp,
+      fromVersion: body.fromVersion,
+      toVersion: body.toVersion,
+    })
+  }
+
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    'overleaf.history.otMigrationStage': 1,
+  })
+  if (project && fileTreeIsInHistory(project)) {
+    await TpdsUpdateSender.promises.syncProject({ projectId })
+  }
+
+  res.sendStatus(204)
+}
+
+/**
+ * @param {Request} req
+ * @param {string} projectId
+ * @param {string} userId
+ * @param {object} info
+ */
+function _auditRestore(req, projectId, userId, info) {
+  ProjectAuditLogHandler.addEntryIfManagedInBackground(
+    projectId,
+    'project-history-version-restored',
+    userId,
+    req.ip,
+    info
+  )
+}
+
+/**
+ * Answer a restore that history refused, or could not be asked to make.
+ *
+ * @param {unknown} err
+ * @param {Request} req
+ * @param {Response} res
+ * @param {string} projectId
+ */
+function _handleHistoryError(err, req, res, projectId) {
+  if (
+    err instanceof Errors.TooManyHistoryAttemptsError ||
+    err instanceof Errors.ConflictingHistoryChangeError
+  ) {
+    return HttpErrorHandler.conflict(
+      req,
+      res,
+      'project changed while restoring'
+    )
+  }
+  // 422 rather than 413, as _uploadFileToHistory answers it: history refusing
+  // content is the same answer whichever writer offered it.
+  if (
+    err instanceof Errors.FileTooLargeError ||
+    err instanceof Errors.UnprocessableHistoryChangeError ||
+    err instanceof CoreErrors.UnprocessableError ||
+    err instanceof VersionOutOfBoundsError
+  ) {
+    return HttpErrorHandler.unprocessableEntity(
+      req,
+      res,
+      'restore rejected by history'
+    )
+  }
+  if (err instanceof Errors.NotFoundError) {
+    return HttpErrorHandler.notFound(req, res)
+  }
+  throw OError.tag(
+    /** @type {Error} */ (err),
+    'failed to restore from history',
+    {
+      projectId,
+    }
+  )
+}
+
 const restoreFileFromV2Schema = z.object({
   params: z.strictObject({
     project_id: zz.objectId(),
@@ -324,6 +443,30 @@ async function restoreFileFromV2(req, res, next) {
   const { version, pathname } = body
   const userId = SessionManager.getLoggedInUserId(req.session)
 
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    overleaf: 1,
+  })
+  if (project && fileTreeIsInHistory(project)) {
+    let restored
+    try {
+      restored = await HistoryRestoreManager.restoreFileInHistory(project, {
+        version,
+        pathname,
+        userId,
+      })
+    } catch (err) {
+      return _handleHistoryError(err, req, res, projectId)
+    }
+    _auditRestore(req, projectId, userId, {
+      version,
+      scope: 'file',
+      pathname,
+      restoredPathname: restored.pathname,
+      historyVersion: restored.version,
+    })
+    return res.json({ path: restored.pathname, version: restored.version })
+  }
+
   const entity = await RestoreManager.promises.restoreFileFromV2(
     userId,
     projectId,
@@ -331,18 +474,12 @@ async function restoreFileFromV2(req, res, next) {
     pathname
   )
 
-  ProjectAuditLogHandler.addEntryIfManagedInBackground(
-    projectId,
-    'project-history-version-restored',
-    userId,
-    req.ip,
-    {
-      version,
-      scope: 'file',
-      pathname,
-      restoredEntityId: entity._id,
-    }
-  )
+  _auditRestore(req, projectId, userId, {
+    version,
+    scope: 'file',
+    pathname,
+    restoredEntityId: entity._id,
+  })
 
   res.json({
     type: entity.type,
@@ -385,6 +522,30 @@ async function revertFile(req, res, next) {
   const { version, pathname } = body
   const userId = SessionManager.getLoggedInUserId(req.session)
 
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    overleaf: 1,
+  })
+  if (project && fileTreeIsInHistory(project)) {
+    let reverted
+    try {
+      reverted = await HistoryRestoreManager.revertFileInHistory(project, {
+        version,
+        pathname,
+        userId,
+      })
+    } catch (err) {
+      return _handleHistoryError(err, req, res, projectId)
+    }
+    _auditRestore(req, projectId, userId, {
+      version,
+      scope: 'file',
+      pathname,
+      restoredPathname: reverted.pathname,
+      historyVersion: reverted.version,
+    })
+    return res.json({ path: reverted.pathname, version: reverted.version })
+  }
+
   const entity = await RestoreManager.promises.revertFile(
     userId,
     projectId,
@@ -393,18 +554,12 @@ async function revertFile(req, res, next) {
     {}
   )
 
-  ProjectAuditLogHandler.addEntryIfManagedInBackground(
-    projectId,
-    'project-history-version-restored',
-    userId,
-    req.ip,
-    {
-      version,
-      scope: 'file',
-      pathname,
-      restoredEntityId: entity._id,
-    }
-  )
+  _auditRestore(req, projectId, userId, {
+    version,
+    scope: 'file',
+    pathname,
+    restoredEntityId: entity._id,
+  })
 
   res.json({
     type: entity.type,
@@ -445,23 +600,42 @@ async function revertProject(req, res, next) {
   const { version } = body
   const userId = SessionManager.getLoggedInUserId(req.session)
 
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    overleaf: 1,
+  })
+  if (project && fileTreeIsInHistory(project)) {
+    let restored
+    try {
+      restored = await HistoryRestoreManager.revertProjectInHistory(project, {
+        version,
+        userId,
+      })
+    } catch (err) {
+      return _handleHistoryError(err, req, res, projectId)
+    }
+    _auditRestore(req, projectId, userId, {
+      version,
+      scope: 'project',
+      restoredPathnames: restored.pathnames,
+      historyVersion: restored.version,
+    })
+    return res.json({
+      paths: restored.pathnames,
+      version: restored.version,
+    })
+  }
+
   const reverted = await RestoreManager.promises.revertProject(
     userId,
     projectId,
     version
   )
 
-  ProjectAuditLogHandler.addEntryIfManagedInBackground(
-    projectId,
-    'project-history-version-restored',
-    userId,
-    req.ip,
-    {
-      version,
-      scope: 'project',
-      restoredEntities: reverted,
-    }
-  )
+  _auditRestore(req, projectId, userId, {
+    version,
+    scope: 'project',
+    restoredEntities: reverted,
+  })
 
   res.json(reverted)
 }
@@ -743,7 +917,8 @@ async function _pipeHistoryZipToResponse(v1ProjectId, version, name, req, res) {
   if (!Features.hasFeature('saas')) {
     let stream
     try {
-      stream = await fetchStream(url, { basicAuth })
+      // GCS can stream large files for multiple hours so we don't want to timeout
+      stream = await fetchStream(url, { basicAuth, signal: NO_TIMEOUT })
     } catch (/** @type {any} */ err) {
       if (err instanceof RequestFailedError && err.response.status === 404) {
         return res.sendStatus(404)
@@ -768,7 +943,10 @@ async function _pipeHistoryZipToResponse(v1ProjectId, version, name, req, res) {
 
   let body
   try {
-    body = await fetchJson(url, { method: 'POST', basicAuth })
+    body = await fetchJson(url, {
+      method: 'POST',
+      basicAuth,
+    })
   } catch (/** @type {any} */ err) {
     if (err instanceof RequestFailedError && err.response.status === 404) {
       throw new Errors.NotFoundError('zip not found')
@@ -807,7 +985,10 @@ async function _pipeHistoryZipToResponse(v1ProjectId, version, name, req, res) {
     }
 
     try {
-      const stream = await fetchStream(body.zipUrl)
+      // GCS can stream large files for multiple hours so we don't want to timeout
+      const stream = await fetchStream(body.zipUrl, {
+        signal: NO_TIMEOUT,
+      })
       prepareZipAttachment(res, `${name}.zip`)
       await pipeline(stream, res)
     } catch (/** @type {any} */ err) {
@@ -854,13 +1035,84 @@ async function getLatestHistory(req, res, next) {
   res.json(history)
 }
 
+const applyChangeSchema = z.object({
+  params: z.object({
+    project_id: zz.objectId(),
+  }),
+  body: editorChangeSchema,
+})
+
+/**
+ * Submit one change to a project whose contents history owns.
+ *
+ * The HTTP counterpart of real-time's `applyHistoryOt` rpc, for a client not
+ * holding a socket. The author comes from the session and history announces
+ * the change, so it is indistinguishable from one submitted over the socket.
+ *
+ * @param {any} req
+ * @param {any} res
+ * @param {any} next
+ */
+async function applyChange(req, res, next) {
+  const { params, body } = parseReq(req, applyChangeSchema)
+  const projectId = params.project_id
+
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    overleaf: 1,
+  })
+  if (!project) {
+    return HttpErrorHandler.notFound(req, res)
+  }
+  if (!fileTreeIsInHistory(project)) {
+    return HttpErrorHandler.conflict(
+      req,
+      res,
+      'project does not use project-level history-ot'
+    )
+  }
+
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  // 422 rather than 403, so the client gives up instead of resending.
+  if (namesAnotherTrackedChangeAuthor(body.change.operations, userId)) {
+    return HttpErrorHandler.unprocessableEntity(
+      req,
+      res,
+      'tracked change names another user as its author'
+    )
+  }
+
+  try {
+    const { status, latestVersion } = await applyEditorChange(
+      projectId,
+      userId,
+      body
+    )
+    // Return only the necessary information to the client
+    res.json({ status, latestVersion })
+  } catch (err) {
+    if (err instanceof Errors.ConflictingHistoryChangeError) {
+      return HttpErrorHandler.conflict(
+        req,
+        res,
+        'change cannot be applied at its base version'
+      )
+    } else if (err instanceof Errors.UnprocessableHistoryChangeError) {
+      return HttpErrorHandler.unprocessableEntity(
+        req,
+        res,
+        'change rejected by history'
+      )
+    }
+    throw err
+  }
+}
+
 const getChangesSchema = z.object({
   params: z.strictObject({
     project_id: zz.objectId(),
   }),
   query: z.object({
-    since: z.coerce.number().int().min(0).optional(),
-    paginated: z.stringbool().optional(),
+    since: z.coerce.number().int().min(0),
   }),
 })
 
@@ -871,37 +1123,46 @@ const getChangesSchema = z.object({
  */
 async function getChanges(req, res, next) {
   const { params, query } = parseReq(req, getChangesSchema)
-  const projectId = params.project_id
-  let since = query.since
-  // TODO: Transition flag; remove after a while
-  const paginated = query.paginated
+  const response = await HistoryManager.promises.getChanges(params.project_id, {
+    since: query.since,
+  })
+  res.json(response)
+}
 
-  if (paginated) {
-    const changes = await HistoryManager.promises.getChanges(projectId, {
-      since,
-    })
-    return res.json(changes)
-  } else {
-    // TODO: Remove this code path after a while
-    let hasMore = true
-    const allChanges = []
-    while (hasMore) {
-      const response = await HistoryManager.promises.getChanges(projectId, {
-        since,
-      })
+const getChangesInCurrentChunkSchema = z.object({
+  params: z.strictObject({
+    project_id: zz.objectId(),
+  }),
+  query: z.strictObject({
+    since: z.coerce.number().int().min(0),
+  }),
+})
 
-      let changes
-      if (Array.isArray(response)) {
-        changes = response
-        hasMore = false
-      } else {
-        changes = response.changes
-        hasMore = response.hasMore
-        since += changes.length
-      }
-      allChanges.push(...changes)
+/**
+ * @param {Request} req
+ * @param {Response} res
+ * @param {NextFunction} next
+ */
+async function getChangesInCurrentChunk(req, res, next) {
+  const { params, query } = parseReq(req, getChangesInCurrentChunkSchema)
+  try {
+    const changes = await HistoryManager.promises.getChangesInCurrentChunk(
+      params.project_id,
+      query.since
+    )
+    res.json({ changes })
+  } catch (err) {
+    if (err instanceof VersionOutsideCurrentChunkError) {
+      return HttpErrorHandler.conflict(
+        req,
+        res,
+        'version is not in the current chunk'
+      )
     }
-    return res.json(allChanges)
+    if (err instanceof VersionOutOfBoundsError) {
+      return HttpErrorHandler.badRequest(req, res, 'version out of bounds')
+    }
+    throw err
   }
 }
 
@@ -925,6 +1186,7 @@ export default {
     proxyToHistoryApiAndInjectUserDetails
   ),
   resyncProjectHistory: expressify(resyncProjectHistory),
+  recordProjectModified: expressify(recordProjectModified),
   restoreFileFromV2: expressify(restoreFileFromV2),
   revertFile: expressify(revertFile),
   revertProject: expressify(revertProject),
@@ -934,6 +1196,8 @@ export default {
   downloadZipOfVersion: expressify(downloadZipOfVersion),
   getLatestHistory: expressify(getLatestHistory),
   getChanges: expressify(getChanges),
+  getChangesInCurrentChunk: expressify(getChangesInCurrentChunk),
+  applyChange: expressify(applyChange),
   _displayNameForUser,
   promises: {
     _pipeHistoryZipToResponse,

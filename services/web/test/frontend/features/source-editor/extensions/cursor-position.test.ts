@@ -6,6 +6,7 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 import {
   cursorPosition,
   restoreCursorPosition,
+  setCursorLineAndScroll,
 } from '../../../../../frontend/js/features/source-editor/extensions/cursor-position'
 
 const doc = `
@@ -74,6 +75,25 @@ describe('CodeMirror cursor position extension', function () {
         })
       )
     })
+  })
+
+  it('runs the completion callback after dispatching the requested position', async function () {
+    const view = new EditorView({
+      state: EditorState.create({
+        doc,
+        extensions: [cursorPosition({ currentDoc: mockDoc() })],
+      }),
+    })
+    const onDispatched = sinon.spy()
+
+    setCursorLineAndScroll(view, 2, undefined, undefined, onDispatched)
+
+    expect(onDispatched).not.to.have.been.called
+    await waitFor(() => {
+      expect(onDispatched).to.have.been.calledOnce
+    })
+    expect(view.state.selection.main.head).to.equal(view.state.doc.line(2).from)
+    view.destroy()
   })
 
   it('restores cursor position', async function () {

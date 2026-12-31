@@ -24,6 +24,7 @@ vi.mock('../../../../app/src/Features/Analytics/AnalyticsManager.mjs', () => {
 
 describe('ProjectListController', function () {
   beforeEach(async function (ctx) {
+    vi.resetModules()
     ctx.project_id = new ObjectId('abcdefabcdefabcdefabcdef')
 
     ctx.user = {
@@ -118,12 +119,14 @@ describe('ProjectListController', function () {
         findAllUsersProjects: sinon.stub(),
       },
     }
+    ctx.AccessRequestBanners = { build: sinon.stub() }
     ctx.ProjectHelper = {
       isArchived: sinon.stub(),
       isTrashed: sinon.stub(),
     }
     ctx.SessionManager = {
       getLoggedInUserId: sinon.stub().returns(ctx.user._id),
+      getSessionUser: sinon.stub().returns(ctx.user),
     }
     ctx.UserController = {
       logout: sinon.stub(),
@@ -218,7 +221,7 @@ describe('ProjectListController', function () {
     )
 
     vi.doMock(
-      '../../../../app/src/Features/SplitTests/SplitTestSessionHandler',
+      '../../../../app/src/Features/SplitTests/SplitTestSessionHandler.mts',
       () => ({
         default: ctx.SplitTestSessionHandler,
       })
@@ -251,6 +254,10 @@ describe('ProjectListController', function () {
       OnboardingDataCollection: ctx.OnboardingDataCollectionModel,
     }))
 
+    vi.doMock(
+      '../../../../app/src/Features/Collaborators/AccessRequestBanners',
+      () => ({ default: ctx.AccessRequestBanners })
+    )
     vi.doMock('../../../../app/src/Features/Project/ProjectGetter', () => ({
       default: ctx.ProjectGetter,
     }))
@@ -382,6 +389,31 @@ describe('ProjectListController', function () {
         pageName.should.equal('project/list-react')
       }
       await ctx.ProjectListController.projectListPage(ctx.req, ctx.res)
+    })
+
+    it('should pass access request banners to the project list view', async function (ctx) {
+      const banners = [
+        {
+          projectId: 'project-1',
+          projectName: 'Thesis',
+          count: 1,
+        },
+      ]
+      ctx.AccessRequestBanners.build.resolves(banners)
+      ctx.ProjectGetter.promises.findManagedProjectsWithAccessRequests =
+        sinon.stub().resolves([])
+      ctx.SplitTestHandler.promises.getAssignment
+        .withArgs(sinon.match.any, sinon.match.any, 'access-request-banners')
+        .resolves({ variant: 'enabled' })
+      let renderOptions
+      ctx.res.render = (pageName, options) => {
+        renderOptions = options
+      }
+
+      await ctx.ProjectListController.projectListPage(ctx.req, ctx.res)
+
+      expect(renderOptions.accessRequestBanners).to.equal(banners)
+      expect(ctx.AccessRequestBanners.build.calledOnce).to.be.true
     })
 
     it('should invoke the session maintenance', async function (ctx) {

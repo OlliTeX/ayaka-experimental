@@ -22,6 +22,8 @@ import {
 } from '@/features/ide-react/context/editor-open-doc-context'
 import { ProjectContext } from '@/shared/context/project-context'
 import { ReactContextRoot } from '@/features/ide-react/context/react-context-root'
+import { EditorSessionContext } from '@/features/ide-react/context/editor-session-context'
+import { tabEditorSession } from '@/features/ide-react/editor/history-ot-client-id'
 import useEventListener from '@/shared/hooks/use-event-listener'
 import useDetachLayout from '@/shared/hooks/use-detach-layout'
 import useExposedState from '@/shared/hooks/use-exposed-state'
@@ -49,6 +51,7 @@ import {
 import { User, UserId } from '../../../types/user'
 import { ProjectCompiler } from '../../../types/project-settings'
 import { ReferencesContext } from '@/features/ide-react/context/references-context'
+import { MetadataContext } from '@/features/ide-react/context/metadata-context'
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
 import { defaultSettings } from '@/shared/context/user-settings-context'
 import { UserSettings } from '@ol-types/user-settings'
@@ -112,6 +115,8 @@ export type EditorProvidersProps = {
   features?: Record<string, boolean | string>
   projectFeatures?: Record<string, boolean | string>
   permissionsLevel?: PermissionsLevel
+  /** False to join the project only once `project:joined` is emitted. */
+  projectJoined?: boolean
   children?: React.ReactNode
   rootFolder?: Folder[]
   layoutContext?: Partial<LayoutContextValue>
@@ -197,6 +202,7 @@ export function EditorProviders({
   },
   projectFeatures = features,
   permissionsLevel = 'owner',
+  projectJoined = true,
   children,
   rootFolder = projectDefaults.rootFolder,
   /** @type {Partial<LayoutContext>} */
@@ -242,6 +248,7 @@ export function EditorProviders({
         wantTrackChanges: false,
       },
       permissionsLevel,
+      projectJoined,
     },
     defaultScope
   )
@@ -269,6 +276,7 @@ export function EditorProviders({
   mockChangesUsers()
 
   const customProviders: Record<string, FC<PropsWithChildren>> = {
+    EditorSessionProvider,
     ConnectionProvider: makeConnectionProvider(socket),
     IdeReactProvider: makeIdeReactProvider(scope, socket),
     EditorOpenDocProvider: makeEditorOpenDocProvider({
@@ -282,6 +290,7 @@ export function EditorProviders({
     LayoutProvider: makeLayoutProvider(layoutContext),
     ProjectProvider: makeProjectProvider(project),
     ReferencesProvider: makeReferencesProvider(),
+    MetadataProvider: makeMetadataProvider(),
     ...providers,
   }
 
@@ -299,6 +308,18 @@ export function EditorProviders({
 
   return (
     <ReactContextRoot providers={customProviders}>{children}</ReactContextRoot>
+  )
+}
+
+/** Settled already: below the stage that keeps a project-owned id. */
+const EditorSessionProvider: FC<PropsWithChildren> = ({ children }) => {
+  const [editorSession] = useState(() =>
+    tabEditorSession(window.metaAttributesCache.get('ol-project_id'))
+  )
+  return (
+    <EditorSessionContext.Provider value={editorSession}>
+      {children}
+    </EditorSessionContext.Provider>
   )
 }
 
@@ -372,6 +393,19 @@ const makeReferencesProvider = () => {
   return ReferencesProvider
 }
 
+const makeMetadataProvider = () => {
+  const MetadataProvider: FC<PropsWithChildren> = ({ children }) => {
+    return (
+      <MetadataContext.Provider
+        value={{ commands: [], labels: new Set(), packageNames: new Set() }}
+      >
+        {children}
+      </MetadataContext.Provider>
+    )
+  }
+  return MetadataProvider
+}
+
 const makeConnectionProvider = (socket: Socket) => {
   const ConnectionProvider: FC<PropsWithChildren> = ({ children }) => {
     const [value] = useState(() => ({
@@ -410,19 +444,32 @@ const makeIdeReactProvider = (
 ) => {
   const IdeReactProvider: FC<PropsWithChildren> = ({ children }) => {
     const [startedFreeTrial, setStartedFreeTrial] = useState(false)
+    const [eventEmitter] = useState(() => new IdeEventEmitter())
+    const [projectJoined, setProjectJoined] = useState(
+      scope.projectJoined as boolean
+    )
 
-    const [ideReactContextValue] = useState(() => ({
-      projectId: PROJECT_ID,
-      eventEmitter: new IdeEventEmitter(),
-      startedFreeTrial,
-      setStartedFreeTrial,
-      reportError: () => {},
-      projectJoined: true,
-      permissionsLevel: scope.permissionsLevel as PermissionsLevel,
-      setPermissionsLevel: () => {},
-      outOfSync: false,
-      setOutOfSync: () => {},
-    }))
+    useEffect(() => {
+      const join = () => setProjectJoined(true)
+      eventEmitter.on('project:joined', join)
+      return () => eventEmitter.off('project:joined', join)
+    }, [eventEmitter])
+
+    const ideReactContextValue = useMemo(
+      () => ({
+        projectId: PROJECT_ID,
+        eventEmitter,
+        startedFreeTrial,
+        setStartedFreeTrial,
+        reportError: () => {},
+        projectJoined,
+        permissionsLevel: scope.permissionsLevel as PermissionsLevel,
+        setPermissionsLevel: () => {},
+        outOfSync: false,
+        setOutOfSync: () => {},
+      }),
+      [eventEmitter, projectJoined, startedFreeTrial]
+    )
 
     const [ideContextValue] = useState(() => {
       const unstableStore = new ReactScopeValueStore()

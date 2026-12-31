@@ -6,12 +6,20 @@ import InstitutionsGetter from './InstitutionsGetter.mjs'
 import FeaturesHelper from '../Subscription/FeaturesHelper.mjs'
 import Features from '../../infrastructure/Features.mjs'
 
-async function _getInstitutionsAddons(userId) {
+/**
+ * Features granted by the add-ons on a user's institution licences, separately
+ * from the licence itself. Currently the only add-on is the assist/WF bundle,
+ * which is denoted by the presence of writefullCommonsAccount on the
+ * institution ("AI Commons" in the v1 admin).
+ *
+ * Kept separate from the licence's own features so that the admin panel can
+ * tell support staff which of the two granted a user their AI quota tier: a
+ * plain commons licence grants the free tier, the add-on grants unlimited.
+ */
+async function getInstitutionsAddOns(userId) {
   if (!Features.hasFeature('saas')) return {}
   const affiliates =
     await InstitutionsGetter.promises.getCurrentEntitledAffiliations(userId)
-  // currently only addOn available to institutions is assist/WF bundle,
-  //  which is denoted by the presence of writefullCommonsAccount on the institution
 
   const hasAssistBundle = affiliates.some(
     affiliate => affiliate?.institution?.writefullCommonsAccount === true
@@ -24,16 +32,22 @@ async function _getInstitutionsAddons(userId) {
   return hasAssistBundle ? bundleFeatures : {}
 }
 
-async function getInstitutionsFeatures(userId) {
+/**
+ * Features granted by the institution licence itself, excluding add-ons.
+ */
+async function getInstitutionsPlanFeatures(userId) {
   if (!Features.hasFeature('saas')) return {}
   const planCode = await getInstitutionsPlan(userId)
   const plan = planCode && PlansLocator.findLocalPlanInSettings(planCode)
-  let features = plan && plan.features
+  return (plan && plan.features) || {}
+}
 
-  const addOns = await _getInstitutionsAddons(userId)
-  features = FeaturesHelper.mergeFeatures(features, addOns)
+async function getInstitutionsFeatures(userId) {
+  if (!Features.hasFeature('saas')) return {}
+  const features = await getInstitutionsPlanFeatures(userId)
+  const addOns = await getInstitutionsAddOns(userId)
 
-  return features || {}
+  return FeaturesHelper.mergeFeatures(features, addOns) || {}
 }
 
 async function getInstitutionsPlan(userId) {
@@ -51,6 +65,8 @@ async function hasLicence(userId) {
 }
 const InstitutionsFeatures = {
   getInstitutionsFeatures,
+  getInstitutionsPlanFeatures,
+  getInstitutionsAddOns,
   getInstitutionsPlan,
   hasLicence,
 }

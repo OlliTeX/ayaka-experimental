@@ -30,6 +30,21 @@ export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
   )
 }
 
+// Opening another user's project is a deliberate admin action. Keep the
+// browser tab behavior in one place so both the list and detail page use the
+// same confirmation and new-tab semantics.
+export function openProjectAction(t: TFunction, projectId: string): Action {
+  return {
+    key: 'open-project',
+    icon: 'open_in_new',
+    label: t('open_project'),
+    intro: 'This will open the project in a new tab.',
+    run: async () => {
+      window.open(`/project/${projectId}`, '_blank', 'noopener,noreferrer')
+    },
+  }
+}
+
 // a project is deleted first (core's delete, kept
 // in deletedProjects until it expires), then restored or purged there; the
 // Projects tab and the project page offer the same actions

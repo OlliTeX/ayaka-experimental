@@ -79,7 +79,7 @@ func TestSetProcReceiveHookInstallsShim(t *testing.T) {
 
 	// The installer also sets the two receive-pack config keys.
 	for key, want := range map[string]string{
-		"receive.procreceiverefs": "adm:refs/heads/",
+		"receive.procreceiverefs":   "adm:refs/heads/",
 		"receive.denyCurrentBranch": "ignore",
 	} {
 		out, err := exec.Command("git", "-C", rootPath(root, "p1"), "config", "--get", key).Output()
@@ -91,6 +91,25 @@ func TestSetProcReceiveHookInstallsShim(t *testing.T) {
 		}
 	}
 	wglog.Debug("hook shim test complete")
+}
+
+func TestBridgeFromConfigForHookSkipsRepositoryPurge(t *testing.T) {
+	root := t.TempDir()
+	staleProject := rootPath(root, "stale-project")
+	if err := os.MkdirAll(staleProject, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b := BridgeFromConfigForHook(
+		&config.Config{RootGitDirectory: root},
+		repo.NewFSGitRepoStore(root, nil),
+		newFakeDBStore(),
+		swap.NoopSwapStore{},
+		fakePresentDocAPI{},
+	)
+	defer b.Shutdown()
+	if _, err := os.Stat(staleProject); err != nil {
+		t.Fatalf("hook construction purged a project directory: %v", err)
+	}
 }
 
 func rootPath(parts ...string) string {

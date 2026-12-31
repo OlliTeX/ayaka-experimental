@@ -114,6 +114,17 @@ const UserMembershipHandler = {
       attribute === 'manager_ids'
     ) {
       await SubscriptionUpdater.promises.sendGroupRoleUserProperty(userId)
+      await Modules.promises.hooks.fire(
+        'handleWorkspaceMemberRemoved',
+        entity._id,
+        userId,
+        {
+          auditInfo: {
+            initiatorId: auditInfo?.initiatorId,
+            ipAddress: auditInfo?.ipAddress,
+          },
+        }
+      )
     }
 
     return result

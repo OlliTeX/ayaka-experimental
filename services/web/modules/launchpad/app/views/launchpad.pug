@@ -96,7 +96,12 @@ block content
 																required
 															)
 														.actions
-															button.btn-primary.btn(type='submit' data-ol-disabled-inflight)
+															button.btn-primary.btn(
+																type='submit'
+																data-ol-disabled-inflight
+																disabled
+																data-ol-disabled-until-hydrated
+															)
 																span(data-ol-inflight='idle') #{translate("register")}
 																span(hidden data-ol-inflight='pending') #{translate("registering")}…
 
@@ -125,7 +130,12 @@ block content
 																autofocus='true'
 															)
 														.actions
-															button.btn-primary.btn(type='submit' data-ol-disabled-inflight)
+															button.btn-primary.btn(
+																type='submit'
+																data-ol-disabled-inflight
+																disabled
+																data-ol-disabled-until-hydrated
+															)
 																span(data-ol-inflight='idle') #{translate("register")}
 																span(hidden data-ol-inflight='pending') #{translate("registering")}…
 
@@ -154,7 +164,12 @@ block content
 																autofocus='true'
 															)
 														.actions
-															button.btn-primary.btn(type='submit' data-ol-disabled-inflight)
+															button.btn-primary.btn(
+																type='submit'
+																data-ol-disabled-inflight
+																disabled
+																data-ol-disabled-until-hydrated
+															)
 																span(data-ol-inflight='idle') #{translate("register")}
 																span(hidden data-ol-inflight='pending') #{translate("registering")}…
 
@@ -190,7 +205,12 @@ block content
 													.form-group
 														label.form-label(for='email') Email
 														input.form-control(name='email' type='text' id='email' required)
-													button.btn-primary.btn(type='submit' data-ol-disabled-inflight)
+													button.btn-primary.btn(
+														type='submit'
+														data-ol-disabled-inflight
+														disabled
+														data-ol-disabled-until-hydrated
+													)
 														span(data-ol-inflight='idle') #{translate("send")}
 														span(hidden data-ol-inflight='pending') #{translate("sending")}…
 

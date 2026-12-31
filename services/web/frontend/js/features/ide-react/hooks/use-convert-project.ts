@@ -50,14 +50,16 @@ export default function useConvertProject(
     } catch (error) {
       hidePreparingToast()
       let errorMessage
-      if (
-        error instanceof FetchError &&
-        error.response?.status === 422 &&
-        error.data?.error
-      ) {
-        errorMessage = error.data.error
+      let errorCode
+      if (error instanceof FetchError && error.response?.status === 422) {
+        if (error.data?.error) {
+          errorMessage = error.data.error
+        }
+        if (typeof error.data?.code === 'string') {
+          errorCode = error.data.code
+        }
       }
-      showExportDocumentError(errorMessage)
+      showExportDocumentError(errorMessage, errorCode)
       debugConsole.error(error)
     }
   }, [projectId, type, getRootDocInfo, openDocs, location])

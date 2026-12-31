@@ -1,0 +1,135 @@
+:root {
+  --user-avatar-size: 24px;
+  --user-avatar-font-size: var(--font-size-01);
+  --user-avatars-border-color: var(--bg-dark-primary);
+}
+
+@include theme('light') {
+  --user-avatars-border-color: var(--bg-light-primary);
+
+  .user-avatars-row-contrast {
+    --user-avatars-border-color: var(--white);
+  }
+}
+
+// The diameters an avatar comes in, on a circle or on a row so that every
+// circle in it takes the size. Keep in sync with USER_AVATAR_SIZES in
+// user-avatars.tsx.
+@each $size in (24, 28, 32, 36) {
+  .user-avatar-size-#{$size} {
+    --user-avatar-size: #{$size}px;
+
+    // Only the largest has room for a larger initial
+    @if $size == 36 {
+      --user-avatar-font-size: var(--font-size-02);
+    } @else {
+      --user-avatar-font-size: var(--font-size-01);
+    }
+  }
+}
+
+// A single avatar, usable on its own, in the colour of the user-colors.scss
+// class it has. It takes the size of the nearest size class, or 24px.
+.user-avatar-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--user-avatar-size);
+  height: var(--user-avatar-size);
+  padding: 0 var(--spacing-01);
+  border-radius: var(--border-radius-full);
+  box-sizing: border-box;
+  font-size: var(--user-avatar-font-size);
+  font-weight: 500;
+  text-transform: uppercase;
+  background-color: var(--user-color-bg);
+  color: var(--user-color-text);
+}
+
+.user-avatars-row {
+  // Keep in sync with MAX_USER_CIRCLES_DISPLAYED in shared/user-avatars.mts
+  $max-user-circles-displayed: 5;
+
+  --user-avatars-border-size: 2px;
+
+  .user-avatars-overflow-dropdown {
+    // Keep the menu narrower than the screen
+    max-width: calc(100vw - var(--spacing-08));
+    max-height: 60vh;
+    overflow-y: auto;
+
+    .user-avatar-circle {
+      margin-right: var(--spacing-04);
+      flex-shrink: 0;
+    }
+
+    .user-avatars-overflow-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .user-avatars-overflow-remainder {
+      padding-left: calc(var(--user-avatar-size) + var(--spacing-04));
+    }
+  }
+
+  display: flex;
+  align-items: center;
+
+  .user-avatars-row-button {
+    padding: 0;
+    margin: 0;
+    background: none;
+    border: none;
+    min-width: var(--user-avatar-size);
+    height: var(--user-avatar-size);
+    display: flex;
+    align-items: center;
+
+    &.dropdown-toggle::after {
+      display: none;
+    }
+
+    &:not(:last-child, .user-avatars-overflow-toggle) {
+      // Each circle tucks a quarter of its diameter under the next
+      margin-right: calc(var(--user-avatar-size) / -4);
+    }
+
+    @for $i from 1 through $max-user-circles-displayed {
+      &:nth-child(#{$i}):not(:hover):not(.user-avatars-overflow-toggle) {
+        z-index: $i;
+      }
+    }
+
+    &:hover {
+      z-index: $max-user-circles-displayed + 2;
+    }
+  }
+
+  .user-avatars-overflow-toggle {
+    &:not(:hover) {
+      z-index: $max-user-circles-displayed + 1;
+    }
+
+    &:hover,
+    &:active,
+    & {
+      background: none;
+    }
+  }
+
+  // Separates the overlapping circles, so it matches the background
+  .user-avatars-row-button .user-avatar-circle {
+    border: var(--user-avatars-border-size) solid
+      var(--user-avatars-border-color);
+  }
+}
+
+.user-color-dot {
+  display: inline-block;
+  width: var(--spacing-04);
+  height: var(--spacing-04);
+  border-radius: 2px;
+  background-color: var(--user-color-bg);
+}

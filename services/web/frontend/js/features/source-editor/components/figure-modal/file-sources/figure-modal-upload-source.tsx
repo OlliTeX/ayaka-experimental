@@ -7,8 +7,9 @@ import '@uppy/core/dist/style.css'
 import '@uppy/dashboard/dist/style.css'
 import { Uppy, type UppyFile } from '@uppy/core'
 import XHRUpload from '@uppy/xhr-upload'
-import { refreshProjectMetadata } from '../../../../file-tree/util/api'
-import { useProjectContext } from '../../../../../shared/context/project-context'
+import { useFileTreeData } from '@/shared/context/file-tree-data-context'
+import { useUploadEndpoint } from '@/features/file-tree/hooks/use-upload-endpoint'
+import { pathnameInFolder } from '@/features/file-tree/util/history-ot-operations'
 import classNames from 'classnames'
 import { FileRelocator } from '../file-relocator'
 import { useTranslation } from 'react-i18next'
@@ -20,8 +21,27 @@ import OLButton from '@/shared/components/ol/ol-button'
 import MaterialIcon from '@/shared/components/material-icon'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
 import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
+import { useSnapshotContext } from '@/features/ide-react/context/snapshot-context'
+import { useStoreUpload } from '@/features/file-tree/hooks/use-store-upload'
+import { storeUploadMessage } from '@/features/file-tree/util/store-upload-message'
+import {
+  HistoryUpload,
+  SERVER_UPLOAD_FIELDS,
+} from '@/features/file-tree/util/history-upload'
+import type { TFunction } from 'i18next'
 
- 
+function uploadErrorMessage(t: TFunction, error: string | undefined) {
+  const stored = error && storeUploadMessage(t, error)
+  if (stored) return stored
+  switch (error) {
+    case 'not_allowed':
+    case 'generic_something_went_wrong':
+      return t('generic_something_went_wrong')
+    default:
+      return error ?? 'An unknown error occured'
+  }
+}
+
 export enum FileUploadStatus {
   ERROR,
   SUCCESS,
@@ -29,14 +49,15 @@ export enum FileUploadStatus {
   UPLOADING,
 }
 
- 
-
 export const FigureModalUploadFileSource: FC = () => {
   const { t } = useTranslation()
   const view = useCodeMirrorViewContext()
   const { dispatch, pastedImageData } = useFigureModalContext()
-  const { projectId } = useProjectContext()
+  const { fileTreeData } = useFileTreeData()
   const { rootFile } = useCurrentProjectFolders()
+  const buildEndpoint = useUploadEndpoint()
+  const { historyOt } = useSnapshotContext()
+  const storeUpload = useStoreUpload()
   const [folder, setFolder] = useState<File | null>(null)
   const [nameDirty, setNameDirty] = useState<boolean>(false)
   // Files are immutable, so this will point to a (possibly) old version of the file
@@ -44,8 +65,8 @@ export const FigureModalUploadFileSource: FC = () => {
   const [name, setName] = useState<string>('')
   const [uploading, setUploading] = useState<boolean>(false)
   const [uploadError, setUploadError] = useState<any>(null)
-  const [uppy] = useState(() =>
-    new Uppy({
+  const [uppy] = useState(() => {
+    const uppy = new Uppy({
       allowMultipleUploadBatches: false,
       restrictions: {
         maxNumberOfFiles: 1,
@@ -54,18 +75,25 @@ export const FigureModalUploadFileSource: FC = () => {
       },
       autoProceed: false,
     })
-      // use the basic XHR uploader
-      .use(XHRUpload, {
-        endpoint: `/project/${projectId}/upload?folder_id=${rootFile.id}`,
-        headers: {
-          'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
-        },
-        // limit: maxConnections || 1,
-        limit: 1,
-        fieldName: 'qqfile', // "qqfile" field inherited from FineUploader
+    if (historyOt && storeUpload) {
+      return uppy.use(HistoryUpload, {
+        store: (file, signal) =>
+          storeUpload(file.meta.pathname as string, file.data, signal),
       })
-  )
-  const uppyTheme = useActiveOverallTheme('themed-modals')
+    }
+    // use the basic XHR uploader
+    return uppy.use(XHRUpload, {
+      endpoint: buildEndpoint(rootFile.id),
+      headers: {
+        'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
+      },
+      // limit: maxConnections || 1,
+      limit: 1,
+      fieldName: 'qqfile', // "qqfile" field inherited from FineUploader
+      allowedMetaFields: SERVER_UPLOAD_FIELDS,
+    })
+  })
+  const uppyTheme = useActiveOverallTheme()
 
   const dispatchUploadAction = useCallback(
     (name?: string, file?: UppyFile | null, folder?: File | null) => {
@@ -78,19 +106,14 @@ export const FigureModalUploadFileSource: FC = () => {
           const fileTreeUpdate = waitForFileTreeUpdate(view)
           const uploadResult = await uppy.upload()
           await fileTreeUpdate.withTimeout(500)
-          if (!uploadResult.successful) {
+          if (uploadResult.failed.length > 0) {
             throw new Error('Upload failed')
           }
-          const uploadFolder = folder ?? rootFile
-          return uploadFolder.path === '' && uploadFolder.name === 'rootFolder'
-            ? `${name}`
-            : `${uploadFolder.path ? uploadFolder.path + '/' : ''}${
-                uploadFolder.name
-              }/${name}`
+          return pathnameInFolder(fileTreeData, (folder ?? rootFile).id, name)
         },
       })
     },
-    [dispatch, rootFile, uppy, view]
+    [dispatch, fileTreeData, rootFile, uppy, view]
   )
 
   useEffect(() => {
@@ -98,9 +121,7 @@ export const FigureModalUploadFileSource: FC = () => {
     const onUploadSuccess = (_file: UppyFile | undefined, response: any) => {
       setUploading(false)
       if (response.body.entity_type === 'doc') {
-        window.setTimeout(() => {
-          refreshProjectMetadata(projectId, response.body.entity_id)
-        }, 250)
+        window.dispatchEvent(new CustomEvent('editor:metadata-outdated'))
       }
     }
 
@@ -129,13 +150,16 @@ export const FigureModalUploadFileSource: FC = () => {
           meta: {
             ...file.meta,
             name,
+            pathname: pathnameInFolder(
+              fileTreeData,
+              (folder ?? rootFile).id,
+              name
+            ),
           },
           name,
           xhrUpload: {
             ...(file as any).xhrUpload,
-            endpoint: `/project/${projectId}/upload?folder_id=${
-              (folder ?? rootFile).id
-            }`,
+            endpoint: buildEndpoint((folder ?? rootFile).id),
           },
         })
       })
@@ -162,9 +186,7 @@ export const FigureModalUploadFileSource: FC = () => {
           break
 
         default:
-          dispatch({
-            error: response?.body?.error ?? 'An unknown error occured',
-          })
+          dispatch({ error: uploadErrorMessage(t, response?.body?.error) })
           break
       }
     }
@@ -186,14 +208,16 @@ export const FigureModalUploadFileSource: FC = () => {
     }
   }, [
     uppy,
+    buildEndpoint,
     folder,
     rootFile,
     name,
     nameDirty,
     dispatchUploadAction,
-    projectId,
     file,
     dispatch,
+    fileTreeData,
+    t,
   ])
 
   useEffect(() => {

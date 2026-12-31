@@ -9,18 +9,28 @@ const modulePath =
 describe('AdminController', function () {
   beforeEach(async function (ctx) {
     ctx.Settings = {}
-    ctx.TpdsUpdateSender = { pollDropboxForUser: sinon.stub() }
-    ctx.TpdsProjectFlusher = { flushProjectToTpds: sinon.stub() }
+    ctx.TpdsUpdateSender = {
+      promises: { pollDropboxForUser: sinon.stub().resolves() },
+    }
+    ctx.TpdsProjectFlusher = {
+      promises: { flushProjectToTpds: sinon.stub().resolves() },
+    }
     ctx.EditorRealTimeController = { emitToAll: sinon.stub() }
     ctx.SystemMessageManager = {
-      createMessage: sinon.stub(),
-      updateMessagePlacements: sinon.stub(),
       deleteMessage: sinon.stub(),
-      clearMessages: sinon.stub(),
+      getMessagesFromDB: sinon.stub(),
       promises: {
         getMessagesFromDB: sinon.stub().resolves([]),
+        createMessage: sinon.stub().resolves(),
         updateMessagePlacements: sinon.stub().resolves(),
         setMessageUnremovable: sinon.stub().resolves(),
+        clearMessages: sinon.stub().resolves(),
+      },
+    }
+    ctx.ContactFormNotificationManager = {
+      promises: {
+        getNotificationFromDB: sinon.stub().resolves(null),
+        setNotification: sinon.stub().resolves(),
       },
     }
     ctx.ProjectGetter = {
@@ -47,6 +57,10 @@ describe('AdminController', function () {
     vi.doMock(
       '../../../../app/src/Features/SystemMessages/SystemMessageManager',
       () => ({ default: ctx.SystemMessageManager })
+    )
+    vi.doMock(
+      '../../../../app/src/Features/ContactFormNotification/ContactFormNotificationManager',
+      () => ({ default: ctx.ContactFormNotificationManager })
     )
     vi.doMock('../../../../app/src/Features/Project/ProjectGetter', () => ({
       default: ctx.ProjectGetter,
@@ -129,31 +143,29 @@ describe('AdminController', function () {
       ctx.req.body = { project_id: ctx.projectId }
     })
 
-    it('should flush the project and return 200', function (ctx) {
-      ctx.TpdsProjectFlusher.flushProjectToTpds.callsFake((id, cb) => cb())
-      ctx.controller.flushProjectToTpds(ctx.req, ctx.res, ctx.next)
-      ctx.TpdsProjectFlusher.flushProjectToTpds
+    it('should flush the project and return 200', async function (ctx) {
+      await ctx.controller.flushProjectToTpds(ctx.req, ctx.res, ctx.next)
+      ctx.TpdsProjectFlusher.promises.flushProjectToTpds
         .calledWith(ctx.projectId)
         .should.equal(true)
       ctx.res.sendStatus.calledWith(200).should.equal(true)
     })
 
-    it('should call next with an error on failure', function (ctx) {
+    it('should call next with an error on failure', async function (ctx) {
       const error = new Error('failed')
-      ctx.TpdsProjectFlusher.flushProjectToTpds.callsFake((id, cb) => cb(error))
-      ctx.controller.flushProjectToTpds(ctx.req, ctx.res, ctx.next)
+      ctx.TpdsProjectFlusher.promises.flushProjectToTpds.rejects(error)
+      await ctx.controller.flushProjectToTpds(ctx.req, ctx.res, ctx.next)
       ctx.next.calledWith(error).should.equal(true)
     })
   })
 
   describe('pollDropboxForUser', function () {
-    it('should poll dropbox for the user', function (ctx) {
+    it('should poll dropbox for the user', async function (ctx) {
       // user_id is validated as a Mongo ObjectId
       ctx.userId = '507f191e810c19729de860eb'
       ctx.req.body = { user_id: ctx.userId }
-      ctx.TpdsUpdateSender.pollDropboxForUser.callsFake((id, cb) => cb())
-      ctx.controller.pollDropboxForUser(ctx.req, ctx.res)
-      ctx.TpdsUpdateSender.pollDropboxForUser
+      await ctx.controller.pollDropboxForUser(ctx.req, ctx.res, ctx.next)
+      ctx.TpdsUpdateSender.promises.pollDropboxForUser
         .calledWith(ctx.userId)
         .should.equal(true)
       ctx.res.sendStatus.calledWith(200).should.equal(true)
@@ -161,29 +173,23 @@ describe('AdminController', function () {
   })
 
   describe('createMessage', function () {
-    it('should create the message and respond 200 to the fetch client', function (ctx) {
+    it('should create the message and redirect', async function (ctx) {
       ctx.req.body = { content: 'a system message' }
-      ctx.SystemMessageManager.createMessage.callsFake(
-        (content, placements, unremovable, cb) => cb()
-      )
-      ctx.controller.createMessage(ctx.req, ctx.res, ctx.next)
-      ctx.SystemMessageManager.createMessage
+      await ctx.controller.createMessage(ctx.req, ctx.res, ctx.next)
+      ctx.SystemMessageManager.promises.createMessage
         .calledWith('a system message', undefined, false)
         .should.equal(true)
-      ctx.res.sendStatus.calledWith(200).should.equal(true)
+      ctx.res.redirect.calledWith('/admin#system-messages').should.equal(true)
     })
 
-    it('should pass the placements and unremovable flag through', function (ctx) {
+    it('should pass the placements and unremovable flag through', async function (ctx) {
       ctx.req.body = {
         content: 'a system message',
         placements: ['editor'],
         unremovable: true,
       }
-      ctx.SystemMessageManager.createMessage.callsFake(
-        (content, placements, unremovable, cb) => cb()
-      )
-      ctx.controller.createMessage(ctx.req, ctx.res, ctx.next)
-      ctx.SystemMessageManager.createMessage
+      await ctx.controller.createMessage(ctx.req, ctx.res, ctx.next)
+      ctx.SystemMessageManager.promises.createMessage
         .calledWith('a system message', ['editor'], true)
         .should.equal(true)
     })
@@ -257,11 +263,52 @@ describe('AdminController', function () {
     })
   })
 
+  describe('updateContactFormNotification', function () {
+    it('should store the notification and redirect', async function (ctx) {
+      ctx.req.body = { content: 'a notification', enabled: 'true' }
+      await ctx.controller.updateContactFormNotification(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      ctx.ContactFormNotificationManager.promises.setNotification
+        .calledWith({ content: 'a notification', enabled: true })
+        .should.equal(true)
+      ctx.res.redirect
+        .calledWith('/admin#contact-form-notification')
+        .should.equal(true)
+    })
+
+    it('should treat an omitted checkbox as disabled', async function (ctx) {
+      ctx.req.body = { content: 'a notification' }
+      await ctx.controller.updateContactFormNotification(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      ctx.ContactFormNotificationManager.promises.setNotification
+        .calledWith({ content: 'a notification', enabled: false })
+        .should.equal(true)
+    })
+
+    it('should strip HTML tags from the content', async function (ctx) {
+      ctx.req.body = { content: '<b>bold</b> text', enabled: 'true' }
+      await ctx.controller.updateContactFormNotification(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      ctx.ContactFormNotificationManager.promises.setNotification
+        .calledWith({ content: 'bold text', enabled: true })
+        .should.equal(true)
+    })
+  })
+
   describe('clearMessages', function () {
-    it('should clear messages and redirect to the new page', function (ctx) {
-      ctx.SystemMessageManager.clearMessages.callsFake(cb => cb())
-      ctx.controller.clearMessages(ctx.req, ctx.res, ctx.next)
-      ctx.res.sendStatus.calledWith(200).should.equal(true)
+    it('should clear messages and redirect to the new page', async function (ctx) {
+      await ctx.controller.clearMessages(ctx.req, ctx.res, ctx.next)
+      ctx.SystemMessageManager.promises.clearMessages.called.should.equal(true)
+      ctx.res.redirect.calledWith('/admin#system-messages').should.equal(true)
     })
   })
 })

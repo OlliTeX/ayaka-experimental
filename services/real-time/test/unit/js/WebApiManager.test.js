@@ -1,4 +1,4 @@
-import { vi, describe, beforeEach, it } from 'vitest'
+import { vi, describe, beforeEach, it, expect } from 'vitest'
 import sinon from 'sinon'
 import { RequestFailedError } from '@overleaf/fetch-utils'
 
@@ -13,6 +13,7 @@ describe('WebApiManager', function () {
 
     ctx.fetchUtils = {
       fetchJson: sinon.stub(),
+      fetchNothing: sinon.stub().resolves(),
       RequestFailedError,
     }
 
@@ -33,6 +34,92 @@ describe('WebApiManager', function () {
     ctx.WebApiManager = (await import(modulePath)).default
   })
 
+  describe('waitForCompile', function () {
+    const buildId = '18fbe9e7564-30dcb2f71250c690'
+
+    function waitForCompile(ctx, stateVersion = 0, signal = new AbortController().signal) {
+      return ctx.WebApiManager.promises.waitForCompile(
+        ctx.project_id,
+        ctx.user_id,
+        '192.0.2.1',
+        buildId,
+        'standard',
+        'n2d',
+        'clsi-1',
+        stateVersion,
+        signal
+      )
+    }
+
+    it('returns immediately when the build has changed', async function (ctx) {
+      const pending = { status: 'pending', stateVersion: 1, outputFiles: [] }
+      ctx.fetchUtils.fetchJson.resolves(pending)
+
+      expect(await waitForCompile(ctx, 0)).to.equal(pending)
+      expect(ctx.fetchUtils.fetchJson).to.have.been.calledOnce
+    })
+
+    it('waits through an unchanged pending answer', async function (ctx) {
+      ctx.fetchUtils.fetchJson
+        .onFirstCall()
+        .resolves({ status: 'pending', stateVersion: 0, outputFiles: [] })
+        .onSecondCall()
+        .resolves({ status: 'success', outputFiles: [] })
+
+      expect((await waitForCompile(ctx, 0)).status).to.equal('success')
+      expect(ctx.fetchUtils.fetchJson).to.have.been.calledTwice
+    })
+
+    it('stops waiting when the client disconnects', async function (ctx) {
+      const controller = new AbortController()
+      ctx.fetchUtils.fetchJson.callsFake(
+        (url, { signal }) =>
+          new Promise((resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason))
+          })
+      )
+
+      const waiting = waitForCompile(ctx, 0, controller.signal)
+      controller.abort()
+
+      expect((await waiting).status).to.equal('pending')
+      expect(ctx.fetchUtils.fetchJson).to.have.been.calledOnce
+    })
+
+    it('gives up after five consecutive server failures', async function (ctx) {
+      const sleep = sinon.stub().resolves()
+      vi.doMock('node:timers/promises', () => ({ setTimeout: sleep }))
+      vi.resetModules()
+      ctx.WebApiManager = (await import(modulePath)).default
+      ctx.fetchUtils.fetchJson.rejects(
+        new RequestFailedError(
+          `/internal/project/x/build/y/wait-for-compile`,
+          { method: 'POST' },
+          { status: 502 }
+        )
+      )
+
+      expect((await waitForCompile(ctx)).status).to.equal('pending')
+      expect(ctx.fetchUtils.fetchJson).to.have.callCount(5)
+      expect(sleep.getCalls().map(call => call.args[0])).to.deep.equal([
+        1000, 2000, 3000, 4000,
+      ])
+    })
+
+    it('leaves the wait to the client when web rejects it', async function (ctx) {
+      ctx.fetchUtils.fetchJson.rejects(
+        new RequestFailedError(
+          `/internal/project/x/build/y/wait-for-compile`,
+          { method: 'POST' },
+          { status: 400 }
+        )
+      )
+
+      expect((await waitForCompile(ctx)).status).to.equal('pending')
+      expect(ctx.fetchUtils.fetchJson).to.have.been.calledOnce
+    })
+  })
+
   describe('joinProject', function () {
     describe('successfully', function () {
       beforeEach(function (ctx) {
@@ -42,6 +129,7 @@ describe('WebApiManager', function () {
           isRestrictedUser: true,
           isTokenMember: true,
           isInvitedMember: true,
+          isLinkSharingMember: true,
         }
         ctx.fetchUtils.fetchJson.resolves(ctx.response)
         ctx.WebApiManager.joinProject(ctx.project_id, ctx.user, ctx.callback)
@@ -70,6 +158,7 @@ describe('WebApiManager', function () {
             isRestrictedUser: ctx.response.isRestrictedUser,
             isTokenMember: ctx.response.isTokenMember,
             isInvitedMember: ctx.response.isInvitedMember,
+            isLinkSharingMember: ctx.response.isLinkSharingMember,
           })
           .should.equal(true)
       })
@@ -120,6 +209,7 @@ describe('WebApiManager', function () {
             isRestrictedUser: ctx.response.isRestrictedUser,
             isTokenMember: ctx.response.isTokenMember,
             isInvitedMember: ctx.response.isInvitedMember,
+            isLinkSharingMember: ctx.response.isLinkSharingMember,
           }
         )
       })

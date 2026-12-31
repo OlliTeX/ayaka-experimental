@@ -1,5 +1,12 @@
-// The sharing-permissions module is not part of this fork; keep the name local.
+// The sharing-permissions module is not part of this fork; keep the names local.
 type SharingPermissions = any
+
+export type SharingPolicy = {
+  byEmail: 'anyone' | 'anyone_in_x'
+  byLinkSharing: 'anyone' | 'anyone_in_x' | 'no_one'
+  emailSubscriptionIds: string[]
+  linkSubscriptionIds: string[]
+}
 import { Brand } from './helpers/brand'
 
 export type RefProviders = {

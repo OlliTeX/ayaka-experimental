@@ -415,16 +415,19 @@ func TestPurgeRootMissingAndUnreadable(t *testing.T) {
 		t.Fatalf("PurgeNonexistentProjects must fail on an unreadable root")
 	}
 
-	// a regular FILE in the store root: DeleteDirectory on a file errors
-	// -> Purge returns that error.
+	// Regular files are not project directories. They must survive and must
+	// not be passed to DeleteDirectory (which would fail with ENOTDIR).
 	root3 := t.TempDir()
 	fileInRoot := filepath.Join(root3, "afile")
 	if err := os.WriteFile(fileInRoot, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	store3 := NewFSGitRepoStore(root3, nil)
-	if err := store3.PurgeNonexistentProjects(nil); err == nil {
-		t.Fatalf("PurgeNonexistentProjects must fail when it hits a regular file")
+	if err := store3.PurgeNonexistentProjects(nil); err != nil {
+		t.Fatalf("PurgeNonexistentProjects must ignore regular files: %v", err)
+	}
+	if _, err := os.Stat(fileInRoot); err != nil {
+		t.Fatalf("regular file was removed: %v", err)
 	}
 }
 

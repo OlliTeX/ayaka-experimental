@@ -31,33 +31,51 @@ $green-50: #098842;
 $green-60: #1e6b41;
 $green-65: #1c623b;
 $green-70: #195936;
+$green-80: #14472b;
+$green-85: #123e26;
+$green-90: #0b2818;
 
 /* Blue */
 $blue-10: #f1f4f9;
+$blue-15: #e2e8f2;
 $blue-20: #c3d0e3;
 $blue-30: #97b6e5;
 $blue-40: #6597e0;
 $blue-50: #366cbf;
 $blue-60: #28518f;
+$blue-65: #254b82;
 $blue-70: #214475;
+$blue-80: #1a375b;
+$blue-85: #17314e;
+$blue-90: #0f2033;
 
 /* Red */
 $red-10: #f9f1f1;
+$red-15: #f8e0df;
 $red-20: #f5beba;
 $red-30: #e59d9a;
 $red-40: #e36d66;
 $red-50: #b83a33;
 $red-60: #942f2a;
+$red-65: #862b26;
 $red-70: #782722;
+$red-80: #5c1f1a;
+$red-85: #4e1b16;
+$red-90: #280e0b;
 
 /* Yellow */
 $yellow-10: #fcf1e3;
+$yellow-15: #fce2c3;
 $yellow-20: #fcc483;
 $yellow-30: #f7a445;
 $yellow-40: #de8014;
 $yellow-50: #8f5514;
 $yellow-60: #7a4304;
+$yellow-65: #6f3f08;
 $yellow-70: #633a0b;
+$yellow-80: #4c3112;
+$yellow-85: #412d16;
+$yellow-90: #2e1b05;
 
 /* ====== Semantic Sass color variables ====== */
 $bg-light-primary: $white;
@@ -147,33 +165,51 @@ $link-ui-visited-dark: $blue-40;
   --green-60: #{$green-60};
   --green-65: #{$green-65};
   --green-70: #{$green-70};
+  --green-80: #{$green-80};
+  --green-85: #{$green-85};
+  --green-90: #{$green-90};
 
   /* Blue */
   --blue-10: #{$blue-10};
+  --blue-15: #{$blue-15};
   --blue-20: #{$blue-20};
   --blue-30: #{$blue-30};
   --blue-40: #{$blue-40};
   --blue-50: #{$blue-50};
   --blue-60: #{$blue-60};
+  --blue-65: #{$blue-65};
   --blue-70: #{$blue-70};
+  --blue-80: #{$blue-80};
+  --blue-85: #{$blue-85};
+  --blue-90: #{$blue-90};
 
   /* Red */
   --red-10: #{$red-10};
+  --red-15: #{$red-15};
   --red-20: #{$red-20};
   --red-30: #{$red-30};
   --red-40: #{$red-40};
   --red-50: #{$red-50};
   --red-60: #{$red-60};
+  --red-65: #{$red-65};
   --red-70: #{$red-70};
+  --red-80: #{$red-80};
+  --red-85: #{$red-85};
+  --red-90: #{$red-90};
 
   /* Yellow */
   --yellow-10: #{$yellow-10};
+  --yellow-15: #{$yellow-15};
   --yellow-20: #{$yellow-20};
   --yellow-30: #{$yellow-30};
   --yellow-40: #{$yellow-40};
   --yellow-50: #{$yellow-50};
   --yellow-60: #{$yellow-60};
+  --yellow-65: #{$yellow-65};
   --yellow-70: #{$yellow-70};
+  --yellow-80: #{$yellow-80};
+  --yellow-85: #{$yellow-85};
+  --yellow-90: #{$yellow-90};
 
   /* ====== Semantic CSS color variables ====== */
   --bg-light-primary: var(--white);

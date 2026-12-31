@@ -195,6 +195,62 @@ describe('InstitutionsFeatures', function () {
     })
   })
 
+  describe('getInstitutionsPlanFeatures and getInstitutionsAddOns', function () {
+    beforeEach(function (ctx) {
+      ctx.PlansLocator.findLocalPlanInSettings
+        .withArgs(ctx.institutionPlanCode)
+        .returns(ctx.testFeatures)
+      ctx.UserGetter.promises.getUserFullEmails.resolves(
+        ctx.emailDataWithLicense
+      )
+    })
+
+    it('should report the licence and the add-on separately', async function (ctx) {
+      ctx.InstitutionsGetter.promises.getCurrentEntitledAffiliations.resolves([
+        ctx.affiliateWithAiBundle,
+      ])
+
+      const planFeatures =
+        await ctx.InstitutionsFeatures.promises.getInstitutionsPlanFeatures(
+          ctx.userId
+        )
+      const addOns =
+        await ctx.InstitutionsFeatures.promises.getInstitutionsAddOns(
+          ctx.userId
+        )
+
+      // plan features and add-ons should be returned separately
+      expect(planFeatures).to.deep.equal(ctx.testFeatures.features)
+      expect(addOns).to.deep.equal({ aiUsageQuota: 'unlimited' })
+    })
+
+    it('should report no add-ons without an entitled AI Commons affiliation', async function (ctx) {
+      ctx.InstitutionsGetter.promises.getCurrentEntitledAffiliations.resolves([
+        ctx.affiliateWithoutAiBundle,
+      ])
+
+      const addOns =
+        await ctx.InstitutionsFeatures.promises.getInstitutionsAddOns(
+          ctx.userId
+        )
+
+      expect(addOns).to.deep.equal({})
+    })
+
+    it('should report no plan features without a licence', async function (ctx) {
+      ctx.UserGetter.promises.getUserFullEmails.resolves(
+        ctx.emailDataWithoutLicense
+      )
+
+      const planFeatures =
+        await ctx.InstitutionsFeatures.promises.getInstitutionsPlanFeatures(
+          ctx.userId
+        )
+
+      expect(planFeatures).to.deep.equal({})
+    })
+  })
+
   describe('getInstitutionsPlan', function () {
     it('should handle error', async function (ctx) {
       ctx.UserGetter.promises.getUserFullEmails.rejects(new Error('Nope'))

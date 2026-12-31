@@ -1,31 +1,79 @@
-.modal-body-share {
-  &:not(.modal-redesign) h3 {
-    border-bottom: 1px solid var(--neutral-30);
-    padding-bottom: calc(var(--line-height-03) / 4);
-    margin: 0;
-    font-size: var(--font-size-03);
-  }
+:root {
+  --share-modal-highlight-bg-color: var(--bg-accent-03);
+  --share-modal-bulk-actions-bg-color: var(--bg-info-03);
+}
 
+@include theme('default') {
+  .modal-themed {
+    --share-modal-highlight-bg-color: var(--green-70);
+    --share-modal-bulk-actions-bg-color: var(--blue-70);
+  }
+}
+
+.modal-body-share {
   .project-member.form-group {
     margin-bottom: 0;
   }
 
-  .project-member .remove-button {
-    font-size: inherit;
-    text-decoration: none;
+  .invited-people-list {
+    --invited-people-row-height: 52px;
+    --invited-people-fade-size: var(--spacing-08);
+
+    max-height: calc(5 * var(--invited-people-row-height));
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-divider-themed) transparent;
+
+    // Sticky gradients overlay each edge rather than a mask-image on the
+    // container: a mask would also hide a row's role menu, which escapes the
+    // scroll clipping with position: fixed.
+    &::before,
+    &::after {
+      content: '';
+      display: block;
+      position: sticky;
+      z-index: 1;
+      height: var(--invited-people-fade-size);
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    &::before {
+      top: 0;
+      margin-bottom: calc(-1 * var(--invited-people-fade-size));
+      background: linear-gradient(to bottom, var(--bs-modal-bg), transparent);
+    }
+
+    &::after {
+      bottom: 0;
+      margin-top: calc(-1 * var(--invited-people-fade-size));
+      background: linear-gradient(to top, var(--bs-modal-bg), transparent);
+    }
+
+    &[data-fade-top='true']::before,
+    &[data-fade-bottom='true']::after {
+      opacity: 1;
+    }
+  }
+
+  .form-control-plaintext {
+    color: var(--content-primary-themed);
   }
 
   .project-invite,
   .public-access-level {
     font-size: var(--font-size-02);
+  }
+
+  .project-invite {
     padding: calc(var(--line-height-03) / 2) 0;
-    border-bottom: 1px solid var(--neutral-30);
+    border-bottom: 1px solid var(--border-divider-themed);
   }
 
   .public-access-level {
+    padding: calc(var(--line-height-03) / 2) 0 var(--spacing-07);
     margin-top: calc(var(--line-height-03) / 4);
-    font-size: var(--font-size-02);
-    padding-bottom: var(--spacing-07);
 
     .access-token-display-area {
       margin-top: calc(var(--line-height-03) / 4);
@@ -35,8 +83,8 @@
 
         .access-token {
           margin-top: calc(var(--line-height-03) / 4);
-          background-color: var(--neutral-10);
-          border: 1px solid var(--neutral-30);
+          background-color: var(--bg-secondary-themed);
+          border: 1px solid var(--border-divider-themed);
           padding: var(--spacing-03) var(--spacing-05);
           display: flex;
           align-items: center;
@@ -48,13 +96,12 @@
     .btn-chevron {
       padding: 0 calc(var(--line-height-03) / 2);
       text-decoration: none;
-      color: var(--neutral-70);
+      color: var(--content-secondary-themed);
     }
   }
 
   .public-access-level.public-access-level-notice {
-    background-color: var(--neutral-10);
-    border-bottom: none;
+    background-color: var(--bg-secondary-themed);
     margin-top: var(--spacing-07);
     padding-top: var(--spacing-07);
   }
@@ -62,7 +109,7 @@
   .project-member,
   .project-invite {
     &:hover {
-      background-color: var(--neutral-10);
+      background-color: var(--bg-secondary-themed);
     }
   }
 
@@ -74,7 +121,7 @@
       margin-left: auto;
 
       .select-trigger {
-        color: var(--neutral-70);
+        color: var(--content-secondary-themed);
         border: none;
         background-color: transparent;
         text-align: right;
@@ -102,15 +149,16 @@
         font-size: $font-size-sm;
       }
     }
-
-    .project-member-warning {
-      color: var(--content-warning-dark);
-    }
   }
 
-  .project-member .text-left,
-  .project-invite .text-left {
-    padding-left: var(--spacing-08);
+  .project-member-warning {
+    color: var(--content-warning-themed);
+  }
+
+  .pending-invite-badge {
+    // `!important` to override the Bootstrap bg-light utility
+    background-color: var(--bg-tertiary-themed) !important;
+    color: var(--content-primary-themed);
   }
 
   .invite-controls {
@@ -119,10 +167,6 @@
       margin-bottom: 0;
     }
 
-    padding: calc(var(--line-height-03) / 2);
-    background-color: var(--neutral-10);
-    margin-top: calc(var(--line-height-03) / 2);
-
     form {
       .form-group {
         margin-bottom: calc(var(--line-height-03) / 2);
@@ -130,20 +174,6 @@
         &:last-child {
           margin-bottom: 0;
         }
-      }
-
-      .privileges {
-        display: inline-block;
-        width: auto;
-      }
-
-      .tags-new .privileges {
-        background: transparent;
-        width: auto;
-        height: 30px;
-        font-size: var(--font-size-02);
-        border: none;
-        border-right: 5px solid transparent;
       }
     }
 
@@ -172,15 +202,56 @@
     }
 
     .access-token-wrapper-title {
-      color: var(--content-primary) !important;
+      color: var(--content-primary-themed) !important;
       font-weight: 400;
     }
 
     .access-token {
       code {
+        --bs-code-color: var(--content-secondary-themed);
+
         font-weight: 500;
       }
     }
+  }
+
+  .dropdown-menu-privileges {
+    width: 320px;
+  }
+}
+
+.link-sharing-tour-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--border-radius-base);
+  background-color: var(--bg-dark-primary);
+  opacity: 0.5;
+}
+
+.link-sharing-highlight,
+.link-sharing-highlight:focus-visible {
+  outline: 2px solid var(--bg-accent-01);
+  outline-offset: 2px;
+  background-color: var(--share-modal-highlight-bg-color);
+}
+
+.link-sharing-tour-popover {
+  pointer-events: auto;
+
+  h2 {
+    color: inherit;
+  }
+}
+
+.link-sharing-tour-spotlight {
+  position: relative;
+  z-index: 2;
+  border-radius: var(--border-radius-base);
+  box-shadow: 0 0 0 var(--spacing-03) var(--bs-modal-bg);
+
+  &:not(.btn) {
+    background-color: var(--bs-modal-bg);
   }
 }
 
@@ -189,16 +260,6 @@
 }
 
 .modal-link-share {
-  .invite-controls {
-    padding: 0;
-    background-color: transparent;
-    margin-top: 0;
-  }
-
-  .public-access-level {
-    border: none;
-  }
-
   .invite-warning {
     margin-bottom: calc(var(--line-height-03) / 2);
   }
@@ -239,5 +300,85 @@
     min-height: initial;
     padding-top: calc(#{$input-padding-y-lg} - #{$input-border-width});
     padding-bottom: calc(#{$input-padding-y-lg} - #{$input-border-width});
+  }
+
+  .sharing-link-warning-icon {
+    color: var(--notification-icon-warning);
+  }
+
+  // The pill's rounded outer ends make an evenly padded icon look pushed
+  // towards the divider, so pad the outer side more.
+  .access-request-decline {
+    padding-inline: var(--spacing-05) var(--spacing-02);
+  }
+
+  .access-request-accept {
+    padding-inline: var(--spacing-02) var(--spacing-05);
+  }
+
+  .access-request-role-limit {
+    --btn-ghost-color: var(--content-warning-themed);
+  }
+
+  .modal-footer-bulk-actions {
+    background-color: var(--share-modal-bulk-actions-bg-color);
+  }
+
+  .access-requests {
+    // The heading is the fieldset's legend
+    legend {
+      float: none;
+      width: auto;
+    }
+  }
+
+  // The checkbox takes the icon's place without moving anything else
+  .access-request-row-select {
+    display: grid;
+    place-items: center;
+
+    > * {
+      grid-area: 1 / 1;
+    }
+
+    .access-request-row-icon {
+      pointer-events: none;
+    }
+
+    .form-checkbox {
+      padding-left: 0;
+      margin-bottom: 0;
+      min-height: 0;
+      opacity: 0;
+      transition: opacity 100ms ease-out;
+
+      .form-check-input {
+        float: none;
+        margin: 0;
+      }
+    }
+  }
+
+  .access-request-row:hover,
+  .access-request-row:focus-within,
+  .has-selection .access-request-row {
+    .access-request-row-icon {
+      opacity: 0;
+    }
+
+    .access-request-row-select .form-checkbox {
+      opacity: 1;
+    }
+  }
+
+  // No hover on touch screens, so the checkboxes are always there
+  @media (hover: none) {
+    .access-request-row-icon {
+      opacity: 0;
+    }
+
+    .access-request-row-select .form-checkbox {
+      opacity: 1;
+    }
   }
 }

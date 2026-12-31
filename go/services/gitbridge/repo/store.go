@@ -140,8 +140,10 @@ func (s *FSGitRepoStore) UseJGitRepoAt(project, commitID string) (*Project, erro
 	return p, nil
 }
 
-// PurgeNonexistentProjects ports purgeNonexistentProjects: delete every
-// top-level name that is not in existingProjectNames + ".wlgb".
+// PurgeNonexistentProjects ports purgeNonexistentProjects: delete project
+// directories that are not in existingProjectNames + ".wlgb". Only directories
+// are candidates: the SQLite database and other files share this root and must
+// never be passed to recursive directory deletion.
 func (s *FSGitRepoStore) PurgeNonexistentProjects(existing []string) error {
 	keep := map[string]bool{".wlgb": true}
 	for _, n := range existing {
@@ -155,7 +157,7 @@ func (s *FSGitRepoStore) PurgeNonexistentProjects(existing []string) error {
 		return err
 	}
 	for _, e := range entries {
-		if keep[e.Name()] {
+		if keep[e.Name()] || !e.IsDir() {
 			continue
 		}
 		if err := util.DeleteDirectory(filepath.Join(s.RootDirectory, e.Name())); err != nil {

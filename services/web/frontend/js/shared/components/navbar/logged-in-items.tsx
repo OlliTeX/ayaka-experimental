@@ -20,7 +20,7 @@ export default function LoggedInItems({
         {t('projects')}
       </NavLinkItem>
       <NavDropdownMenu
-        title={t('Account')}
+        title={t('account')}
         className="nav-item-account"
         onToggle={nextShow => {
           if (nextShow) {

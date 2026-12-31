@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, Form } from 'react-bootstrap'
 import OLButton from '@/shared/components/ol/ol-button'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
@@ -13,6 +13,7 @@ import {
   deleteJSON,
 } from '@/infrastructure/fetch-json'
 import { SystemMessage } from '../../../../../../types/system-message'
+import { ConfirmModal } from '../../admin-users/components/user-actions'
 import {
   PLACEMENT_OPTIONS,
   normalizePlacementsChecked,
@@ -154,7 +155,9 @@ function SystemMessagesPage() {
   // #17d: optional per-message "unremovable" flag for new messages
   const [newUnremovable, setNewUnremovable] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [confirmClear, setConfirmClear] = useState(false)
+  const [confirmation, setConfirmation] = useState<'add' | 'clear' | null>(
+    null
+  )
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
 
@@ -189,19 +192,11 @@ function SystemMessagesPage() {
     }
   }, [refetch])
 
-  // Clear-all is destructive: second click within 4 s confirms.
-  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const handleClearClick = () => {
-    if (!confirmClear) {
-      setConfirmClear(true)
-      confirmTimer.current = setTimeout(() => setConfirmClear(false), 4000)
-      return
-    }
-    if (confirmTimer.current) clearTimeout(confirmTimer.current)
-    void clearAll()
+    if (!busy) setConfirmation('clear')
   }
 
-  const add = async () => {
+  const addMessage = async () => {
     const text = content.trim()
     if (!text) return
     setBusy(true)
@@ -229,8 +224,11 @@ function SystemMessagesPage() {
     }
   }
 
+  const requestAdd = () => {
+    if (content.trim() && !busy) setConfirmation('add')
+  }
+
   const clearAll = async () => {
-    setConfirmClear(false)
     setBusy(true)
     try {
       await postJSON('/admin/messages/clear', { body: {} })
@@ -319,7 +317,7 @@ function SystemMessagesPage() {
               onKeyDown={e => {
                 if (e.key === 'Enter') {
                   e.preventDefault()
-                  void add()
+                  requestAdd()
                 }
               }}
             />
@@ -327,7 +325,7 @@ function SystemMessagesPage() {
               variant="primary"
               leadingIcon="add"
               isLoading={busy}
-              onClick={() => void add()}
+              onClick={requestAdd}
               data-testid="sm-add"
             >
               Add message
@@ -391,11 +389,10 @@ function SystemMessagesPage() {
               leadingIcon="delete"
               size="sm"
               disabled={busy}
-              className={confirmClear ? 'sm-clear-confirm' : undefined}
               onClick={handleClearClick}
-              data-testid={confirmClear ? 'sm-clear-confirm' : 'sm-clear'}
+              data-testid="sm-clear"
             >
-              {confirmClear ? 'Confirm clear all' : 'Clear all'}
+              Clear all
             </OLButton>
           ) : null}
         </div>
@@ -430,6 +427,34 @@ function SystemMessagesPage() {
           )}
         </div>
       </div>
+      ) : null}
+
+      {confirmation ? (
+        <ConfirmModal
+          subject={confirmation === 'add' ? { title: content.trim() } : undefined}
+          action={
+            confirmation === 'add'
+              ? {
+                  key: 'add-system-message',
+                  icon: 'post_add',
+                  label: 'Post message',
+                  intro:
+                    'This message will be shown to users on the selected surfaces.',
+                  run: addMessage,
+                }
+              : {
+                  key: 'clear-system-messages',
+                  icon: 'delete',
+                  label: 'Clear all messages',
+                  danger: true,
+                  intro:
+                    'This will clear all system messages currently shown to users across the site.',
+                  run: clearAll,
+                }
+          }
+          onHide={() => setConfirmation(null)}
+          onDone={() => setConfirmation(null)}
+        />
       ) : null}
     </div>
   )

@@ -83,15 +83,6 @@ describe('UserCreator', function () {
     )
 
     vi.doMock(
-      '../../../../app/src/Features/User/UserOnboardingEmailManager',
-      () => ({
-        default: (ctx.UserOnboardingEmailManager = {
-          scheduleOnboardingEmail: sinon.stub(),
-        }),
-      })
-    )
-
-    vi.doMock(
       '../../../../app/src/Features/User/UserPostRegistrationAnalyticsManager',
       () => ({
         default: (ctx.UserPostRegistrationAnalyticsManager = {
@@ -339,10 +330,6 @@ describe('UserCreator', function () {
         )
         assert.equal(user.email, ctx.email)
         sinon.assert.calledWith(
-          ctx.UserOnboardingEmailManager.scheduleOnboardingEmail,
-          user
-        )
-        sinon.assert.calledWith(
           ctx.UserPostRegistrationAnalyticsManager
             .schedulePostRegistrationAnalytics,
           user
@@ -351,9 +338,6 @@ describe('UserCreator', function () {
 
       it('should not schedule post registration checks when without saas feature', async function (ctx) {
         await ctx.UserCreator.promises.createNewUser(ctx.attributes)
-        sinon.assert.notCalled(
-          ctx.UserOnboardingEmailManager.scheduleOnboardingEmail
-        )
         sinon.assert.notCalled(
           ctx.UserPostRegistrationAnalyticsManager
             .schedulePostRegistrationAnalytics

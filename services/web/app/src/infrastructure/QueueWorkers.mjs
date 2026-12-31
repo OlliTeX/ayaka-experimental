@@ -1,13 +1,12 @@
 import Features from './Features.mjs'
 import Queues from './Queues.mjs'
-import UserOnboardingEmailManager from '../Features/User/UserOnboardingEmailManager.mjs'
 import UserPostRegistrationAnalyticsManager from '../Features/User/UserPostRegistrationAnalyticsManager.mjs'
 import FeaturesUpdater from '../Features/Subscription/FeaturesUpdater.mjs'
 
 import {
-  addOptionalCleanupHandlerBeforeStoppingTraffic,
-  addRequiredCleanupHandlerBeforeDrainingConnections,
-} from './GracefulShutdown.mjs'
+  isQueueProcessingEnabled,
+  registerQueueCleanup,
+} from './BullQueues.mjs'
 
 import EmailHandler from '../Features/Email/EmailHandler.mjs'
 import logger from '@overleaf/logger'
@@ -23,12 +22,15 @@ import Modules from './Modules.mjs'
 /**
  * @param {string} queueName
  * @param {(job: BullJob) => Promise<void>} handler
+ * @param {object} [options]
+ * @param {number} [options.concurrency] - jobs this process handles at once
  */
-function registerQueue(queueName, handler) {
-  if (process.env.QUEUE_PROCESSING_ENABLED === 'true') {
+function registerQueue(queueName, handler, options = {}) {
+  if (isQueueProcessingEnabled()) {
+    const { concurrency = 1 } = options
     const queue = Queues.getQueue(queueName)
-    queue.process(handler)
-    registerCleanup(queue)
+    queue.process(concurrency, handler)
+    registerQueueCleanup(queue)
   }
 }
 
@@ -47,20 +49,20 @@ function start() {
     }
   })
 
-  registerQueue('emails-onboarding', async job => {
-    const { userId } = job.data
-    await UserOnboardingEmailManager.sendOnboardingEmail(userId)
-  })
-
   registerQueue('post-registration-analytics', async job => {
     const { userId } = job.data
     await UserPostRegistrationAnalyticsManager.postRegistrationAnalytics(userId)
   })
 
-  registerQueue('refresh-features', async job => {
-    const { userId, reason } = job.data
-    await FeaturesUpdater.promises.refreshFeatures(userId, reason)
-  })
+  // These jobs wait on mongo, and are slow enough to need more than one slot.
+  registerQueue(
+    'refresh-features',
+    async job => {
+      const { userId, reason } = job.data
+      await FeaturesUpdater.promises.refreshFeatures(userId, reason)
+    },
+    { concurrency: 5 }
+  )
 
   registerQueue('deferred-emails', async job => {
     const { emailType, opts } = job.data
@@ -108,36 +110,23 @@ function start() {
     }
   })
 
-  registerQueue('project-notification', async job => {
-    const { projectId, timestamp } = job.data
-    try {
-      await Modules.promises.hooks.fire('projectModified', {
-        projectId,
-        timestamp,
-      })
-    } catch (e) {
-      const error = OError.tag(e, 'failed to process project notification')
-      logger.warn({ error, projectId }, error.message)
-      throw error
-    }
-  })
-}
-
-function registerCleanup(queue) {
-  const label = `bull queue ${queue.name}`
-
-  // Stop accepting new jobs.
-  addOptionalCleanupHandlerBeforeStoppingTraffic(label, async () => {
-    const justThisWorker = true
-    await queue.pause(justThisWorker)
-  })
-
-  // Wait for all jobs to process before shutting down connections.
-  addRequiredCleanupHandlerBeforeDrainingConnections(label, async () => {
-    await queue.close()
-  })
-
-  // Disconnect from redis is scheduled in queue setup.
+  registerQueue(
+    'project-notification',
+    async job => {
+      const { projectId, timestamp } = job.data
+      try {
+        await Modules.promises.hooks.fire('projectModified', {
+          projectId,
+          timestamp,
+        })
+      } catch (e) {
+        const error = OError.tag(e, 'failed to process project notification')
+        logger.warn({ error, projectId }, error.message)
+        throw error
+      }
+    },
+    { concurrency: 5 }
+  )
 }
 
 export default { start, registerQueue }

@@ -80,6 +80,69 @@ describe('ErrorRecorder', function () {
     })
   })
 
+  describe('normalizing the recorded error', function () {
+    async function recordAndReturn(ErrorRecorder, db, projectId, storedError) {
+      db.projectHistoryFailures.findOneAndUpdate.resolves({
+        value: { project_id: projectId, error: storedError },
+      })
+      return await ErrorRecorder.promises.record(
+        projectId,
+        1,
+        new Error('ignored')
+      )
+    }
+
+    it('strips the url from a fetch error', async function () {
+      const failure = await recordAndReturn(
+        this.ErrorRecorder,
+        this.db,
+        this.project_id,
+        'FetchError: request to http://history-v1-svc-prod.default:3100/api/projects/abc/latest/history failed, reason: connect timeout'
+      )
+      failure.error.should.equal('FetchError: connect timeout')
+    })
+
+    it('strips the url from a fetch error with a query string', async function () {
+      const failure = await recordAndReturn(
+        this.ErrorRecorder,
+        this.db,
+        this.project_id,
+        'FetchError: request to http://history-v1-svc-prod.default:3100/api/projects/abc/legacy_changes?end_version=48 failed, reason: socket hang up'
+      )
+      failure.error.should.equal('FetchError: socket hang up')
+    })
+
+    it('strips a trailing peer address from the reason', async function () {
+      const failure = await recordAndReturn(
+        this.ErrorRecorder,
+        this.db,
+        this.project_id,
+        'FetchError: request to http://history-v1-svc-prod.default:3100/api/projects/abc/latest/history failed, reason: connect ECONNREFUSED 10.0.0.1:3100'
+      )
+      failure.error.should.equal('FetchError: connect ECONNREFUSED')
+    })
+
+    it('still rewrites OError', async function () {
+      const failure = await recordAndReturn(
+        this.ErrorRecorder,
+        this.db,
+        this.project_id,
+        'OError: Timeout'
+      )
+      failure.error.should.equal('Error: Timeout')
+    })
+
+    it('leaves other errors alone', async function () {
+      const failure = await recordAndReturn(
+        this.ErrorRecorder,
+        this.db,
+        this.project_id,
+        'UnprocessableError: unknown operation: 0'
+      )
+      failure.error.should.equal('UnprocessableError: unknown operation: 0')
+    })
+  })
+
   describe('clearError', function () {
     beforeEach(async function () {
       this.result = await this.ErrorRecorder.promises.clearError(

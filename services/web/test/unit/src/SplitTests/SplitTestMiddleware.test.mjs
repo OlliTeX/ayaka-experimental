@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import MockResponse from '../helpers/MockResponse.mjs'
 import MockRequest from '../helpers/MockRequest.mjs'
@@ -12,7 +12,7 @@ describe('SplitTestMiddleware', function () {
       () => ({
         default: (ctx.SplitTestHandler = {
           promises: {
-            getAssignment: sinon.stub().resolves(),
+            getAssignment: sinon.stub().resolves({ variant: 'default' }),
           },
         }),
       })
@@ -25,65 +25,71 @@ describe('SplitTestMiddleware', function () {
     ctx.next = sinon.stub()
   })
 
-  it('assign multiple split test variants in locals', async function (ctx) {
-    ctx.SplitTestHandler.promises.getAssignment
-      .withArgs(ctx.req, 'ui-overhaul')
-      .resolves({
+  describe('ensureSplitTestEnabledForUser', function () {
+    it('calls next when the user is in the enabled variant', async function (ctx) {
+      ctx.SplitTestHandler.promises.getAssignment
+        .withArgs(ctx.req, ctx.res, 'some-test')
+        .resolves({ variant: 'enabled' })
+
+      const middleware =
+        ctx.SplitTestMiddleware.ensureSplitTestEnabledForUser('some-test')
+      await middleware(ctx.req, ctx.res, ctx.next)
+
+      sinon.assert.calledOnce(ctx.next)
+      expect(ctx.next.firstCall.args[0]).to.be.undefined
+    })
+
+    it('forbids the request when the user is in another variant', async function (ctx) {
+      ctx.SplitTestHandler.promises.getAssignment
+        .withArgs(ctx.req, ctx.res, 'some-test')
+        .resolves({ variant: 'default' })
+
+      const middleware =
+        ctx.SplitTestMiddleware.ensureSplitTestEnabledForUser('some-test')
+      await middleware(ctx.req, ctx.res, ctx.next)
+
+      sinon.assert.calledOnce(ctx.next)
+      const error = ctx.next.firstCall.args[0]
+      // not instanceOf: the middleware and this test resolve Errors.js through
+      // different module registries under vi.doMock
+      expect(error.name).to.equal('ForbiddenError')
+      expect(error.message).to.equal('missing split test access')
+      expect(error.info).to.deep.equal({
+        splitTestName: 'some-test',
         variant: 'default',
+        enabledVariant: 'enabled',
       })
-    ctx.SplitTestHandler.promises.getAssignment
-      .withArgs(ctx.req, 'other-test')
-      .resolves({
-        variant: 'foobar',
-      })
+    })
 
-    const middleware = ctx.SplitTestMiddleware.loadAssignmentsInLocals([
-      'ui-overhaul',
-      'other-test',
-    ])
-    await middleware(ctx.req, ctx.res, ctx.next)
+    it('honours a custom enabled variant', async function (ctx) {
+      ctx.SplitTestHandler.promises.getAssignment
+        .withArgs(ctx.req, ctx.res, 'some-test')
+        .resolves({ variant: 'active' })
 
-    sinon.assert.calledWith(
-      ctx.SplitTestHandler.promises.getAssignment,
-      ctx.req,
-      ctx.res,
-      'ui-overhaul'
-    )
-    sinon.assert.calledWith(
-      ctx.SplitTestHandler.promises.getAssignment,
-      ctx.req,
-      ctx.res,
-      'other-test'
-    )
-    sinon.assert.calledOnce(ctx.next)
-  })
+      const middleware = ctx.SplitTestMiddleware.ensureSplitTestEnabledForUser(
+        'some-test',
+        'active'
+      )
+      await middleware(ctx.req, ctx.res, ctx.next)
 
-  it('assign no split test variant in locals', async function (ctx) {
-    const middleware = ctx.SplitTestMiddleware.loadAssignmentsInLocals([])
+      sinon.assert.calledOnce(ctx.next)
+      expect(ctx.next.firstCall.args[0]).to.be.undefined
+    })
 
-    await middleware(ctx.req, ctx.res, ctx.next)
+    it("applies the referring page's overrides when asked", async function (ctx) {
+      ctx.SplitTestHandler.promises.getAssignment
+        .withArgs(ctx.req, ctx.res, 'some-test', { includeReferer: true })
+        .resolves({ variant: 'enabled' })
 
-    sinon.assert.notCalled(ctx.SplitTestHandler.promises.getAssignment)
-    sinon.assert.calledOnce(ctx.next)
-  })
+      const middleware = ctx.SplitTestMiddleware.ensureSplitTestEnabledForUser(
+        'some-test',
+        'enabled',
+        { includeReferer: true }
+      )
+      await middleware(ctx.req, ctx.res, ctx.next)
 
-  it('exception thrown by assignment does not fail the request', async function (ctx) {
-    ctx.SplitTestHandler.promises.getAssignment
-      .withArgs(ctx.req, ctx.res, 'some-test')
-      .throws(new Error('failure'))
-
-    const middleware = ctx.SplitTestMiddleware.loadAssignmentsInLocals([
-      'some-test',
-    ])
-
-    await middleware(ctx.req, ctx.res, ctx.next)
-
-    sinon.assert.calledWith(
-      ctx.SplitTestHandler.promises.getAssignment,
-      ctx.req,
-      ctx.res,
-      'some-test'
-    )
-    sinon.assert.calledOnce(ctx.next)
+      sinon.assert.calledOnce(ctx.next)
+      expect(ctx.next.firstCall.args[0]).to.be.undefined
+    })
   })
 })

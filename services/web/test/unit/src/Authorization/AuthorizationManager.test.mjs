@@ -31,15 +31,21 @@ describe('AuthorizationManager', function () {
         getProjectAccess: sinon.stub().resolves({
           publicAccessLevel: sinon.stub().returns(PublicAccessLevels.PRIVATE),
           privilegeLevelForUser: sinon.stub().returns(PrivilegeLevels.NONE),
+          linkPrivilegeLevelForUser: sinon
+            .stub()
+            .resolves(PrivilegeLevels.NONE),
+          getWorkspaceRef: sinon.stub().returns(null),
+          canManageAccess: sinon.stub().returns(false),
+          fileTreeIsInHistory: sinon.stub().returns(false),
         }),
       },
     }
 
     ctx.CollaboratorsHandler = {}
 
-    ctx.CollaboratorsInviteGetter = {
+    ctx.SharingLinkGetter = {
       promises: {
-        getUsableAnonymousSharingLinkInvite: sinon.stub().resolves(null),
+        getSharingLinkByToken: sinon.stub().resolves(null),
       },
     }
 
@@ -99,9 +105,9 @@ describe('AuthorizationManager', function () {
     )
 
     vi.doMock(
-      '../../../../app/src/Features/Collaborators/CollaboratorsInviteGetter',
+      '../../../../app/src/Features/Collaborators/SharingLinkGetter',
       () => ({
-        default: ctx.CollaboratorsInviteGetter,
+        default: ctx.SharingLinkGetter,
       })
     )
 
@@ -167,6 +173,143 @@ describe('AuthorizationManager', function () {
   })
 
   describe('getPrivilegeLevelForProject', function () {
+    describe('with sharing-link access', function () {
+      function stubProjectAccess(
+        ctx,
+        linkPrivilegeLevel,
+        publicAccessLevel,
+        { fileTreeIsInHistory = false } = {}
+      ) {
+        ctx.CollaboratorsGetter.promises.getProjectAccess
+          .withArgs(ctx.project._id)
+          .resolves({
+            publicAccessLevel: sinon
+              .stub()
+              .returns(publicAccessLevel || PublicAccessLevels.PRIVATE),
+            privilegeLevelForUser: sinon.stub().returns(PrivilegeLevels.NONE),
+            linkPrivilegeLevelForUser: sinon
+              .stub()
+              .withArgs(ctx.user._id)
+              .resolves(linkPrivilegeLevel),
+            fileTreeIsInHistory: sinon.stub().returns(fileTreeIsInHistory),
+          })
+      }
+
+      it('returns the privilege the link grants', async function (ctx) {
+        stubProjectAccess(ctx, PrivilegeLevels.READ_AND_WRITE)
+        const result =
+          await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
+            ctx.user._id,
+            ctx.project._id,
+            ctx.token
+          )
+        expect(result).to.equal(PrivilegeLevels.READ_AND_WRITE)
+      })
+
+      it('returns review for a reviewer link where the file tree is in mongo', async function (ctx) {
+        stubProjectAccess(ctx, PrivilegeLevels.REVIEW)
+        const result =
+          await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
+            ctx.user._id,
+            ctx.project._id,
+            ctx.token
+          )
+        expect(result).to.equal(PrivilegeLevels.REVIEW)
+      })
+
+      it('returns read-only for a reviewer link where the file tree is in history', async function (ctx) {
+        stubProjectAccess(ctx, PrivilegeLevels.REVIEW, null, {
+          fileTreeIsInHistory: true,
+        })
+        const result =
+          await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
+            ctx.user._id,
+            ctx.project._id,
+            ctx.token
+          )
+        expect(result).to.equal(PrivilegeLevels.READ_ONLY)
+      })
+
+      it('denies access when the link grants nothing', async function (ctx) {
+        stubProjectAccess(ctx, PrivilegeLevels.NONE)
+        const result =
+          await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
+            ctx.user._id,
+            ctx.project._id,
+            ctx.token
+          )
+        expect(result).to.equal(false)
+      })
+
+      it('falls through to legacy public access when the link grants nothing', async function (ctx) {
+        stubProjectAccess(
+          ctx,
+          PrivilegeLevels.NONE,
+          PublicAccessLevels.READ_AND_WRITE
+        )
+        const result =
+          await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
+            ctx.user._id,
+            ctx.project._id,
+            ctx.token
+          )
+        expect(result).to.equal(PrivilegeLevels.READ_AND_WRITE)
+      })
+    })
+
+    describe('with a named reviewer', function () {
+      function reviewerProjectAccess(ctx, { fileTreeIsInHistory }) {
+        return {
+          publicAccessLevel: sinon.stub().returns(PublicAccessLevels.PRIVATE),
+          privilegeLevelForUser: sinon
+            .stub()
+            .withArgs(ctx.user._id)
+            .returns(PrivilegeLevels.REVIEW),
+          linkPrivilegeLevelForUser: sinon
+            .stub()
+            .resolves(PrivilegeLevels.NONE),
+          fileTreeIsInHistory: sinon.stub().returns(fileTreeIsInHistory),
+        }
+      }
+
+      it('returns review where the file tree is in mongo', async function (ctx) {
+        ctx.CollaboratorsGetter.promises.getProjectAccess
+          .withArgs(ctx.project._id)
+          .resolves(reviewerProjectAccess(ctx, { fileTreeIsInHistory: false }))
+        const result =
+          await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
+            ctx.user._id,
+            ctx.project._id,
+            ctx.token
+          )
+        expect(result).to.equal(PrivilegeLevels.REVIEW)
+      })
+
+      it('returns read-only where the file tree is in history', async function (ctx) {
+        ctx.CollaboratorsGetter.promises.getProjectAccess
+          .withArgs(ctx.project._id)
+          .resolves(reviewerProjectAccess(ctx, { fileTreeIsInHistory: true }))
+        const result =
+          await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
+            ctx.user._id,
+            ctx.project._id,
+            ctx.token
+          )
+        expect(result).to.equal(PrivilegeLevels.READ_ONLY)
+      })
+
+      it('returns read-only where the file tree is in history, given the project access', async function (ctx) {
+        const result =
+          await ctx.AuthorizationManager.promises.getPrivilegeLevelForProjectWithProjectAccess(
+            ctx.user._id,
+            ctx.project._id,
+            ctx.token,
+            reviewerProjectAccess(ctx, { fileTreeIsInHistory: true })
+          )
+        expect(result).to.equal(PrivilegeLevels.READ_ONLY)
+      })
+    })
+
     describe('with a token-based project', function () {
       beforeEach(function (ctx) {
         ctx.project.publicAccesLevel = 'tokenBased'
@@ -411,9 +554,9 @@ describe('AuthorizationManager', function () {
 
       describe('with no user (anonymous) and a public sharing link', function () {
         beforeEach(async function (ctx) {
-          ctx.CollaboratorsInviteGetter.promises.getUsableAnonymousSharingLinkInvite
+          ctx.SharingLinkGetter.promises.getSharingLinkByToken
             .withArgs(ctx.project._id, ctx.token)
-            .resolves({ _id: new ObjectId(), privileges: 'readAndWrite' })
+            .resolves({ privileges: 'readOnly', subscriptionId: null })
           ctx.result =
             await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
               null,
@@ -422,23 +565,53 @@ describe('AuthorizationManager', function () {
             )
         })
 
-        it('should look up the sharing-link invite by token', function (ctx) {
-          ctx.CollaboratorsInviteGetter.promises.getUsableAnonymousSharingLinkInvite.should.have.been.calledWith(
+        it('should look up the sharing link by token', function (ctx) {
+          ctx.SharingLinkGetter.promises.getSharingLinkByToken.should.have.been.calledWith(
             ctx.project._id,
             ctx.token
           )
         })
 
-        it('should give read-only access regardless of the link privilege', function (ctx) {
+        it('should give read-only access', function (ctx) {
           expect(ctx.result).to.equal('readOnly')
+        })
+      })
+
+      describe('with no user (anonymous) and a sharing link that is not a public viewer link', function () {
+        it('denies an editor link', async function (ctx) {
+          ctx.SharingLinkGetter.promises.getSharingLinkByToken.resolves({
+            privileges: 'readAndWrite',
+            subscriptionId: null,
+          })
+          const result =
+            await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
+              null,
+              ctx.project._id,
+              ctx.token
+            )
+          expect(result).to.equal(false)
+        })
+
+        it('denies a group-scoped viewer link', async function (ctx) {
+          ctx.SharingLinkGetter.promises.getSharingLinkByToken.resolves({
+            privileges: 'readOnly',
+            subscriptionId: new ObjectId(),
+          })
+          const result =
+            await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
+              null,
+              ctx.project._id,
+              ctx.token
+            )
+          expect(result).to.equal(false)
         })
       })
 
       describe('with no user (anonymous) and ignorePublicAccess', function () {
         beforeEach(async function (ctx) {
-          ctx.CollaboratorsInviteGetter.promises.getUsableAnonymousSharingLinkInvite
+          ctx.SharingLinkGetter.promises.getSharingLinkByToken
             .withArgs(ctx.project._id, ctx.token)
-            .resolves({ _id: new ObjectId(), privileges: 'readAndWrite' })
+            .resolves({ privileges: 'readOnly', subscriptionId: null })
           ctx.result =
             await ctx.AuthorizationManager.promises.getPrivilegeLevelForProject(
               null,
@@ -467,6 +640,9 @@ describe('AuthorizationManager', function () {
               .stub()
               .withArgs(ctx.user._id)
               .returns(PrivilegeLevels.NONE),
+            linkPrivilegeLevelForUser: sinon
+              .stub()
+              .resolves(PrivilegeLevels.NONE),
           })
       })
 
@@ -657,6 +833,116 @@ describe('AuthorizationManager', function () {
 
   testPermission('canUserAdminProject', { siteAdmin: true, owner: true })
 
+  describe('canUserRenameProject in a shared workspace', function () {
+    beforeEach(function (ctx) {
+      ctx.workspaceId = new ObjectId()
+      ctx.privilegeLevel = PrivilegeLevels.READ_AND_WRITE
+      ctx.CollaboratorsGetter.promises.getProjectAccess
+        .withArgs(ctx.project._id)
+        .callsFake(async () => ({
+          publicAccessLevel: sinon.stub().returns(PublicAccessLevels.PRIVATE),
+          privilegeLevelForUser: sinon.stub().returns(ctx.privilegeLevel),
+          linkPrivilegeLevelForUser: sinon
+            .stub()
+            .resolves(PrivilegeLevels.NONE),
+          getWorkspaceRef: sinon.stub().returns(ctx.workspaceId),
+        }))
+      ctx.Modules.promises.hooks.fire
+        .withArgs('isWorkspaceAdmin', ctx.user._id, ctx.workspaceId)
+        .resolves([false])
+    })
+
+    it('allows the project owner', async function (ctx) {
+      ctx.privilegeLevel = PrivilegeLevels.OWNER
+
+      const canRename =
+        await ctx.AuthorizationManager.promises.canUserRenameProject(
+          ctx.user._id,
+          ctx.project._id,
+          ctx.token
+        )
+
+      expect(canRename).to.equal(true)
+    })
+
+    it('denies a member who has joined the project', async function (ctx) {
+      const canRename =
+        await ctx.AuthorizationManager.promises.canUserRenameProject(
+          ctx.user._id,
+          ctx.project._id,
+          ctx.token
+        )
+
+      expect(canRename).to.equal(false)
+    })
+
+    it('denies a group admin who does not own the project', async function (ctx) {
+      ctx.Modules.promises.hooks.fire
+        .withArgs('isWorkspaceAdmin', ctx.user._id, ctx.workspaceId)
+        .resolves([true])
+
+      const canRename =
+        await ctx.AuthorizationManager.promises.canUserRenameProject(
+          ctx.user._id,
+          ctx.project._id,
+          ctx.token
+        )
+
+      expect(canRename).to.equal(false)
+    })
+  })
+
+  testPermission('canUserManageProjectAccess', {
+    siteAdmin: true,
+    owner: true,
+  })
+
+  describe('canUserManageProjectAccess for a managing editor or group manager', function () {
+    beforeEach(function (ctx) {
+      ctx.canManageAccess = true
+      ctx.CollaboratorsGetter.promises.getProjectAccess
+        .withArgs(ctx.project._id)
+        .callsFake(async () => ({
+          publicAccessLevel: sinon.stub().returns(PublicAccessLevels.PRIVATE),
+          privilegeLevelForUser: sinon
+            .stub()
+            .returns(PrivilegeLevels.READ_AND_WRITE),
+          linkPrivilegeLevelForUser: sinon
+            .stub()
+            .resolves(PrivilegeLevels.NONE),
+          getWorkspaceRef: sinon.stub().returns(new ObjectId()),
+          canManageAccess: sinon
+            .stub()
+            .withArgs(ctx.user._id)
+            .returns(ctx.canManageAccess),
+        }))
+    })
+
+    it('allows them', async function (ctx) {
+      const canManage =
+        await ctx.AuthorizationManager.promises.canUserManageProjectAccess(
+          ctx.user._id,
+          ctx.project._id,
+          ctx.token
+        )
+
+      expect(canManage).to.equal(true)
+    })
+
+    it('denies an editor who cannot manage access', async function (ctx) {
+      ctx.canManageAccess = false
+
+      const canManage =
+        await ctx.AuthorizationManager.promises.canUserManageProjectAccess(
+          ctx.user._id,
+          ctx.project._id,
+          ctx.token
+        )
+
+      expect(canManage).to.equal(false)
+    })
+  })
+
   describe('isUserSiteAdmin', function () {
     describe('when user is admin', function () {
       beforeEach(function (ctx) {
@@ -753,6 +1039,7 @@ describe('AuthorizationManager', function () {
               .stub()
               .withArgs(ctx.user._id)
               .returns(PrivilegeLevels.REVIEW),
+            fileTreeIsInHistory: sinon.stub().returns(false),
           })
       })
 
@@ -850,6 +1137,13 @@ function testPermission(permission, privilegeLevels) {
         expectPermission(permission, privilegeLevels.review || false)
       })
 
+      describe('when user has review access where the file tree is in history', function () {
+        setupUserPrivilegeLevel(PrivilegeLevels.REVIEW, {
+          fileTreeIsInHistory: true,
+        })
+        expectPermission(permission, privilegeLevels.readOnly || false)
+      })
+
       describe('when user has read-only access', function () {
         setupUserPrivilegeLevel(PrivilegeLevels.READ_ONLY)
         expectPermission(permission, privilegeLevels.readOnly || false)
@@ -912,7 +1206,10 @@ function testPermission(permission, privilegeLevels) {
   })
 }
 
-function setupUserPrivilegeLevel(privilegeLevel) {
+function setupUserPrivilegeLevel(
+  privilegeLevel,
+  { fileTreeIsInHistory = false } = {}
+) {
   beforeEach(function (ctx) {
     ctx.annotate(`set user privilege level to ${privilegeLevel}`)
     ctx.CollaboratorsGetter.promises.getProjectAccess
@@ -923,6 +1220,10 @@ function setupUserPrivilegeLevel(privilegeLevel) {
           .stub()
           .withArgs(ctx.user._id)
           .returns(privilegeLevel),
+        linkPrivilegeLevelForUser: sinon.stub().resolves(PrivilegeLevels.NONE),
+        getWorkspaceRef: sinon.stub().returns(null),
+        canManageAccess: sinon.stub().returns(false),
+        fileTreeIsInHistory: sinon.stub().returns(fileTreeIsInHistory),
       })
   })
 }
@@ -936,6 +1237,9 @@ function setupPublicAccessLevel(level) {
       .resolves({
         publicAccessLevel: sinon.stub().returns(ctx.project.publicAccesLevel),
         privilegeLevelForUser: sinon.stub().returns(PrivilegeLevels.NONE),
+        linkPrivilegeLevelForUser: sinon.stub().resolves(PrivilegeLevels.NONE),
+        getWorkspaceRef: sinon.stub().returns(null),
+        canManageAccess: sinon.stub().returns(false),
       })
   })
 }

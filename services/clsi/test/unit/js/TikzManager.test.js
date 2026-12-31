@@ -58,8 +58,8 @@ describe('TikzManager', () => {
         beforeEach(ctx => {
           ctx.SafeReader.readFile = sinon
             .stub()
-            .withArgs(`${ctx.compileDir}/${ctx.mainFile}`)
-            .callsArgWith(3, null, 'hello \\tikzexternalize')
+            .withArgs(ctx.compileDir, ctx.mainFile)
+            .callsArgWith(4, null, 'hello \\tikzexternalize')
           ctx.TikzManager.checkMainFile(
             ctx.compileDir,
             ctx.mainFile,
@@ -70,7 +70,7 @@ describe('TikzManager', () => {
 
         it('should look at the file on disk', ctx => {
           ctx.SafeReader.readFile
-            .calledWith(`${ctx.compileDir}/${ctx.mainFile}`)
+            .calledWith(ctx.compileDir, ctx.mainFile)
             .should.equal(true)
         })
 
@@ -83,8 +83,8 @@ describe('TikzManager', () => {
         beforeEach(ctx => {
           ctx.SafeReader.readFile = sinon
             .stub()
-            .withArgs(`${ctx.compileDir}/${ctx.mainFile}`)
-            .callsArgWith(3, null, 'hello')
+            .withArgs(ctx.compileDir, ctx.mainFile)
+            .callsArgWith(4, null, 'hello')
           ctx.TikzManager.checkMainFile(
             ctx.compileDir,
             ctx.mainFile,
@@ -95,7 +95,7 @@ describe('TikzManager', () => {
 
         it('should look at the file on disk', ctx => {
           ctx.SafeReader.readFile
-            .calledWith(`${ctx.compileDir}/${ctx.mainFile}`)
+            .calledWith(ctx.compileDir, ctx.mainFile)
             .should.equal(true)
         })
 
@@ -108,8 +108,8 @@ describe('TikzManager', () => {
         beforeEach(ctx => {
           ctx.SafeReader.readFile = sinon
             .stub()
-            .withArgs(`${ctx.compileDir}/${ctx.mainFile}`)
-            .callsArgWith(3, null, 'hello \\usepackage[random-options]{pstool}')
+            .withArgs(ctx.compileDir, ctx.mainFile)
+            .callsArgWith(4, null, 'hello \\usepackage[random-options]{pstool}')
           ctx.TikzManager.checkMainFile(
             ctx.compileDir,
             ctx.mainFile,
@@ -120,7 +120,7 @@ describe('TikzManager', () => {
 
         it('should look at the file on disk', ctx => {
           ctx.SafeReader.readFile
-            .calledWith(`${ctx.compileDir}/${ctx.mainFile}`)
+            .calledWith(ctx.compileDir, ctx.mainFile)
             .should.equal(true)
         })
 

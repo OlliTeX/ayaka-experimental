@@ -59,6 +59,35 @@ describe('FileSystemImportManager', function () {
       default: ctx.EditorController,
     }))
 
+    ctx.blob = { hash: 'a'.repeat(40) }
+    ctx.blobStore = { putFile: sinon.stub().resolves(ctx.blob) }
+    vi.doMock(
+      '../../../../app/src/Features/History/HistoryBlobStore.mjs',
+      () => ({
+        default: class {
+          constructor(historyId) {
+            ctx.blobStoreHistoryId = historyId
+          }
+
+          putFile(fsPath) {
+            return ctx.blobStore.putFile(fsPath)
+          }
+        },
+      })
+    )
+
+    ctx.setContent = sinon
+      .stub()
+      .callsFake(async (projectId, historyId, pathname) => ({
+        status: 'applied',
+        version: 4,
+        pathname,
+      }))
+    vi.doMock(
+      '../../../../app/src/Features/History/HistoryOTContentManager.mjs',
+      () => ({ setContent: ctx.setContent })
+    )
+
     ctx.FileSystemImportManager = (await import(MODULE_PATH)).default
   })
 
@@ -396,6 +425,109 @@ describe('FileSystemImportManager', function () {
         ctx.EditorController.promises.addDoc.should.not.have.been.called
         ctx.EditorController.promises.addFile.should.not.have.been.called
       })
+    })
+  })
+
+  describe('addFileToHistory', function () {
+    beforeEach(function (ctx) {
+      ctx.historyId = '1234567890'
+      ctx.tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'addtohistory-'))
+      ctx.write = content => {
+        ctx.fsPath = path.join(ctx.tmpDir, 'uploaded-file')
+        fs.writeFileSync(ctx.fsPath, content)
+      }
+      ctx.addFileToHistory = (pathname, opts = {}) =>
+        ctx.FileSystemImportManager.promises.addFileToHistory(ctx.fsPath, {
+          userId: ctx.userId,
+          projectId: ctx.projectId,
+          historyId: ctx.historyId,
+          pathname,
+          baseVersion: 3,
+          trackChanges: false,
+          ...opts,
+        })
+    })
+
+    afterEach(function (ctx) {
+      fs.rmSync(ctx.tmpDir, { recursive: true, force: true })
+    })
+
+    it('writes an editable file as content', async function (ctx) {
+      ctx.write('one\r\ntwo\rthree')
+
+      expect(await ctx.addFileToHistory('chapters/doc.tex')).to.deep.equal({
+        pathname: 'chapters/doc.tex',
+      })
+      expect(ctx.setContent).to.have.been.calledOnce
+      const [projectId, historyId, pathname, opts] =
+        ctx.setContent.firstCall.args
+      expect(projectId).to.equal(ctx.projectId)
+      expect(historyId).to.equal(ctx.historyId)
+      expect(pathname).to.equal('chapters/doc.tex')
+      // Newlines normalised, as they are for an upload into a file tree in mongo.
+      expect(opts.content).to.equal('one\ntwo\nthree')
+      expect(opts.blob).to.be.undefined
+      expect(opts.tracking).to.be.undefined
+      expect(opts.baseVersion).to.equal(3)
+      expect(opts.userId).to.equal(ctx.userId)
+      expect(opts.source).to.equal('upload')
+      expect(ctx.blobStore.putFile).to.not.have.been.called
+    })
+
+    it('records the change as tracked changes where they are on', async function (ctx) {
+      ctx.write('one')
+
+      await ctx.addFileToHistory('doc.tex', { trackChanges: true })
+
+      const { tracking } = ctx.setContent.firstCall.args[3]
+      expect(tracking.userId).to.equal(ctx.userId)
+      expect(tracking.ts).to.be.an.instanceOf(Date)
+    })
+
+    it('writes a binary file as a blob', async function (ctx) {
+      ctx.write(Buffer.from([1, 2, 3, 4]))
+
+      await ctx.addFileToHistory('figures/image.jpg')
+
+      expect(ctx.blobStore.putFile).to.have.been.calledWith(ctx.fsPath)
+      expect(ctx.blobStoreHistoryId).to.equal(ctx.historyId)
+      const opts = ctx.setContent.firstCall.args[3]
+      expect(opts.blob).to.equal(ctx.blob)
+      expect(opts.content).to.be.undefined
+      expect(opts.tracking).to.be.undefined
+    })
+
+    it('writes content history cannot edit as a blob', async function (ctx) {
+      // Outside the basic multilingual plane, so no text operation can carry it.
+      ctx.write('one \u{1f600} two')
+
+      await ctx.addFileToHistory('doc.tex')
+
+      expect(ctx.blobStore.putFile).to.have.been.calledWith(ctx.fsPath)
+      expect(ctx.setContent.firstCall.args[3].content).to.be.undefined
+    })
+
+    it('reports the pathname the content was written to', async function (ctx) {
+      ctx.write('one')
+      // The file was renamed since the version the pathname was taken from.
+      ctx.setContent.resolves({
+        status: 'applied',
+        version: 5,
+        pathname: 'renamed.tex',
+      })
+
+      expect(await ctx.addFileToHistory('doc.tex')).to.deep.equal({
+        pathname: 'renamed.tex',
+      })
+    })
+
+    it('refuses a pathname that is not clean', async function (ctx) {
+      ctx.write('one')
+
+      await expect(ctx.addFileToHistory('../outside.tex')).to.be.rejectedWith(
+        'Invalid path'
+      )
+      expect(ctx.setContent).to.not.have.been.called
     })
   })
 })

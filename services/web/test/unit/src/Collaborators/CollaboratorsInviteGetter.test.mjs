@@ -88,7 +88,6 @@ describe('CollaboratorsInviteGetter', function () {
       expect(ctx.ProjectInvite.countDocuments).to.be.calledWith({
         projectId: ctx.projectId,
         privileges: { $ne: 'readOnly' },
-        reusable: { $ne: true },
       })
       expect(count).to.equal(2)
     })
@@ -136,7 +135,7 @@ describe('CollaboratorsInviteGetter', function () {
         await ctx.call()
         ctx.ProjectInvite.find.callCount.should.equal(1)
         ctx.ProjectInvite.find
-          .calledWith({ projectId: ctx.projectId, reusable: { $ne: true } })
+          .calledWith({ projectId: ctx.projectId })
           .should.equal(true)
       })
     })
@@ -178,7 +177,10 @@ describe('CollaboratorsInviteGetter', function () {
         await ctx.call()
         ctx.ProjectInvite.findOne.callCount.should.equal(1)
         ctx.ProjectInvite.findOne
-          .calledWith({ projectId: ctx.projectId, tokenHmac: ctx.tokenHmac })
+          .calledWith({
+            projectId: ctx.projectId,
+            tokenHmac: ctx.tokenHmac,
+          })
           .should.equal(true)
       })
     })
@@ -209,85 +211,51 @@ describe('CollaboratorsInviteGetter', function () {
     })
   })
 
-  describe('getSharingLinkInvite', function () {
+  describe('getInviteByEmails', function () {
     beforeEach(function (ctx) {
+      ctx.emails = ['other@example.com', ctx.email]
       ctx.ProjectInvite.findOne.returns({
         exec: sinon.stub().resolves(ctx.fakeInvite),
       })
-      ctx.call = async () => {
-        return await ctx.CollaboratorsInviteGetter.promises.getSharingLinkInvite(
-          ctx.projectId
-        )
-      }
     })
 
-    it('returns the sharing link invite', async function (ctx) {
-      const invite = await ctx.call()
-      expect(invite).to.deep.equal(ctx.fakeInvite)
-    })
-
-    it('queries reusable invite records', async function (ctx) {
-      await ctx.call()
-      ctx.ProjectInvite.findOne.should.have.been.calledWith({
-        projectId: ctx.projectId,
-        reusable: true,
-      })
-    })
-
-    describe('when no reusable invite exists', function () {
-      beforeEach(function (ctx) {
-        ctx.ProjectInvite.findOne.returns({
-          exec: sinon.stub().resolves(null),
-        })
-      })
-
-      it('returns null', async function (ctx) {
-        const invite = await ctx.call()
-        expect(invite).to.be.null
-      })
-    })
-  })
-
-  describe('getUsableAnonymousSharingLinkInvite', function () {
-    beforeEach(function (ctx) {
-      ctx.ProjectInvite.findOne.returns({
-        exec: sinon.stub().resolves(ctx.fakeInvite),
-      })
-      ctx.call = async () => {
-        return await ctx.CollaboratorsInviteGetter.promises.getUsableAnonymousSharingLinkInvite(
+    it('finds a pending named invite for any of the emails', async function (ctx) {
+      const invite =
+        await ctx.CollaboratorsInviteGetter.promises.getInviteByEmails(
           ctx.projectId,
-          ctx.token
+          ctx.emails
         )
-      }
-    })
 
-    it('returns the invite', async function (ctx) {
-      const invite = await ctx.call()
       expect(invite).to.deep.equal(ctx.fakeInvite)
-    })
-
-    it('queries for an active, non-group reusable invite matching the token hash', async function (ctx) {
-      await ctx.call()
-      ctx.ProjectInvite.findOne.should.have.been.calledWith({
+      expect(ctx.ProjectInvite.findOne).to.have.been.calledOnceWith({
         projectId: ctx.projectId,
-        reusable: true,
-        tokenHmac: ctx.tokenHmac,
-        subscriptionId: null,
-        privileges: { $ne: false },
+        email: { $in: ctx.emails },
       })
     })
 
-    describe('when no matching invite exists', function () {
-      beforeEach(function (ctx) {
-        ctx.ProjectInvite.findOne.returns({
-          exec: sinon.stub().resolves(null),
-        })
+    it('returns null when no invite matches', async function (ctx) {
+      ctx.ProjectInvite.findOne.returns({
+        exec: sinon.stub().resolves(null),
       })
 
-      it('returns null', async function (ctx) {
-        const invite = await ctx.call()
-        expect(invite).to.be.null
-      })
+      const invite =
+        await ctx.CollaboratorsInviteGetter.promises.getInviteByEmails(
+          ctx.projectId,
+          ctx.emails
+        )
+
+      expect(invite).to.be.null
+    })
+
+    it('returns null without querying when there are no emails', async function (ctx) {
+      const invite =
+        await ctx.CollaboratorsInviteGetter.promises.getInviteByEmails(
+          ctx.projectId,
+          []
+        )
+
+      expect(invite).to.be.null
+      expect(ctx.ProjectInvite.findOne).to.not.have.been.called
     })
   })
 })

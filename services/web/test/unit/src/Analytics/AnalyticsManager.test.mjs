@@ -34,10 +34,6 @@ describe('AnalyticsManager', function () {
       add: sinon.stub().resolves(),
       process: sinon.stub().resolves(),
     }
-    ctx.onboardingEmailsQueue = {
-      add: sinon.stub().resolves(),
-      process: sinon.stub().resolves(),
-    }
     ctx.analyticsUserPropertiesQueue = {
       add: sinon.stub().resolves(),
       process: sinon.stub().resolves(),
@@ -61,8 +57,6 @@ describe('AnalyticsManager', function () {
             return ctx.analyticsEventsQueue
           case 'analytics-editing-sessions':
             return ctx.analyticsEditingSessionQueue
-          case 'emails-onboarding':
-            return ctx.onboardingEmailsQueue
           case 'analytics-user-properties':
             return ctx.analyticsUserPropertiesQueue
           case 'analytics-account-mapping':
@@ -373,8 +367,6 @@ describe('AnalyticsManager', function () {
                 return ctx.analyticsEventsQueue
               case 'analytics-editing-sessions':
                 return ctx.analyticsEditingSessionQueue
-              case 'emails-onboarding':
-                return ctx.onboardingEmailsQueue
               case 'analytics-user-properties':
                 return ctx.analyticsUserPropertiesQueue
               case 'analytics-account-mapping':

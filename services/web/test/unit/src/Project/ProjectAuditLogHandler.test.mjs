@@ -146,6 +146,29 @@ describe('ProjectAuditLogHandler', function (ctx) {
         })
       })
 
+      for (const operation of [
+        'project-moved-to-workspace',
+        'project-returned-from-workspace',
+        'workspace-privilege-level-changed',
+      ]) {
+        it(`adds an entry for the workspace event ${operation}`, async function (ctx) {
+          await ctx.ProjectAuditLogHandler.promises.addEntryIfManaged(
+            projectId,
+            operation,
+            userId,
+            '0:0:0:0'
+          )
+          expect(ctx.createEntryMock).to.have.been.calledOnceWith({
+            operation,
+            projectId,
+            initiatorId: userId,
+            ipAddress: '0:0:0:0',
+            info: {},
+            managedSubscriptionId: subscriptionId.toString(),
+          })
+        })
+      }
+
       it('does not add an entry in the DB when the event is not of interest of managed groups ', async function (ctx) {
         await ctx.ProjectAuditLogHandler.promises.addEntryIfManaged(
           projectId,

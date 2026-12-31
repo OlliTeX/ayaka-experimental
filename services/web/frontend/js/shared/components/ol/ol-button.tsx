@@ -53,7 +53,15 @@ const OLButton = forwardRef<HTMLButtonElement, OLButtonProps>(
         variant={variant}
         {...props}
         ref={ref}
-        disabled={isLoading || props.disabled}
+        onClick={
+          isLoading
+            ? e => {
+                e.preventDefault()
+                e.stopPropagation()
+              }
+            : props.onClick
+        }
+        {...(isLoading && { 'aria-disabled': true })}
         data-ol-loading={isLoading}
         role={undefined}
       >

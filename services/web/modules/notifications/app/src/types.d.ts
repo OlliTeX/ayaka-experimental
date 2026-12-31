@@ -13,6 +13,7 @@ export type NotificationPreferencesSchema = {
   commentOnInvitedProject: boolean
   repliesOnAuthoredThread: boolean
   repliesOnParticipatingThread: boolean
+  mentionsInThread: boolean
   commentResolvedOnAuthoredThread: boolean
   commentResolvedOnParticipatingThread: boolean
   commentReopenedOnAuthoredThread: boolean
@@ -28,7 +29,7 @@ export type NotificationPreferencesSchema = {
  * (`GET /notifications/preferences/project/:projectId`).
  *
  * Note despite the name, this is the *combined* view consumed by
- * `use-project-notification-preferences.ts`: the 12 project preference keys
+ * `use-project-notification-preferences.ts`: the 13 project preference keys
  * plus the global `muteAllNotifications` flag merged in by
  * `NotificationsPreferencesHandler.getProjectPreferences`.
  */
@@ -38,6 +39,7 @@ export type GlobalNotificationPreferencesSchema = {
   commentOnInvitedProject: boolean
   repliesOnAuthoredThread: boolean
   repliesOnParticipatingThread: boolean
+  mentionsInThread: boolean
   commentResolvedOnAuthoredThread: boolean
   commentResolvedOnParticipatingThread: boolean
   commentReopenedOnAuthoredThread: boolean

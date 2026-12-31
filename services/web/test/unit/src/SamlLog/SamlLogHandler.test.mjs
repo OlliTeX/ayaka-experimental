@@ -26,6 +26,15 @@ describe('SamlLogHandler', function () {
 
     vi.doMock('../../../../app/src/models/SamlLog', () => ({ SamlLog }))
 
+    ctx.Modules = {
+      promises: {
+        hooks: { fire: sinon.stub().resolves([['providerId']]) },
+      },
+    }
+    vi.doMock('../../../../app/src/infrastructure/Modules.mjs', () => ({
+      default: ctx.Modules,
+    }))
+
     SamlLogHandler = (await import(modulePath)).default
 
     data = { foo: true }
@@ -56,6 +65,113 @@ describe('SamlLogHandler', function () {
       )
       expect(samlLog.data).to.be.undefined
       samlLog.save.should.have.been.calledOnce
+    })
+  })
+
+  describe('with a request binding token in the session', function () {
+    beforeEach(async function () {
+      data.samlSessionOld = {
+        providerId,
+        bindingToken: 'secret-old',
+      }
+      await SamlLogHandler.promises.log(
+        {
+          session: {
+            saml: { providerId, bindingToken: 'secret-token' },
+          },
+          sessionID: sessionId,
+          path: '/saml/ukamf',
+        },
+        data
+      )
+    })
+
+    it('should not write the token to the log', function () {
+      expect(samlLog.jsonData).not.to.contain('secret-token')
+      expect(samlLog.jsonData).not.to.contain('secret-old')
+      expect(JSON.parse(samlLog.jsonData).samlSession).to.deep.equal({
+        providerId,
+      })
+      expect(JSON.parse(samlLog.jsonData).samlSessionOld).to.deep.equal({
+        providerId,
+      })
+    })
+  })
+
+  describe('with a key path through an array', function () {
+    beforeEach(async function (ctx) {
+      ctx.Modules.promises.hooks.fire.resolves([
+        [
+          'providerId',
+          'groupSSOTestResult.success',
+          'groupSSOTestResult.errors.code',
+          'groupSSOTestResult.errors.message',
+        ],
+      ])
+      await SamlLogHandler.promises.log(
+        {
+          session: {
+            saml: {
+              providerId,
+              groupSSOTestResult: {
+                success: false,
+                errors: [
+                  { code: 'A', message: 'first', i18nKey: 'k1' },
+                  'plain string error',
+                  { code: 'B', message: 'second', i18nKey: 'k2' },
+                ],
+                samlResponseXml: '<secret/>',
+              },
+            },
+          },
+          sessionID: sessionId,
+          path: '/saml/ukamf',
+        },
+        data
+      )
+    })
+
+    it('should log the listed keys of every array item', function () {
+      expect(JSON.parse(samlLog.jsonData).samlSession).to.deep.equal({
+        providerId,
+        groupSSOTestResult: {
+          success: false,
+          errors: [
+            { code: 'A', message: 'first' },
+            {},
+            { code: 'B', message: 'second' },
+          ],
+        },
+      })
+      expect(samlLog.jsonData).not.to.contain('<secret/>')
+      expect(samlLog.jsonData).not.to.contain('k1')
+    })
+  })
+
+  describe('when the secret keys hook rejects', function () {
+    beforeEach(async function (ctx) {
+      ctx.Modules.promises.hooks.fire.rejects(new Error('hook failed'))
+      data.samlSessionOld = { providerId, bindingToken: 'secret-old' }
+      await SamlLogHandler.promises.log(
+        {
+          session: {
+            saml: { providerId, bindingToken: 'secret-token' },
+          },
+          path: '/saml/ukamf',
+        },
+        data
+      )
+    })
+
+    it('should log without the session and still save', function (ctx) {
+      expect(samlLog.jsonData).not.to.contain('secret-token')
+      expect(samlLog.jsonData).not.to.contain('secret-old')
+      const logged = JSON.parse(samlLog.jsonData)
+      expect(logged.samlSession).to.be.undefined
+      expect(logged.samlSessionOld).to.be.undefined
+      expect(logged.foo).to.equal(true)
+      samlLog.save.should.have.been.calledOnce
+      ctx.logger.error.should.have.been.calledOnce
     })
   })
 

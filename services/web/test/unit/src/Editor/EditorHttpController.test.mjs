@@ -72,8 +72,36 @@ describe('EditorHttpController', function () {
     const ownerId = ctx.ownerId
     ctx.CollaboratorsGetter = {
       ProjectAccess: class {
-        loadOwnerAndInvitedMembers() {
+        static async fromProject() {
+          return new ctx.CollaboratorsGetter.ProjectAccess()
+        }
+
+        loadOwnerAndMembers() {
           return { members, ownerMember }
+        }
+
+        shouldRecordWorkspaceMember() {
+          return false
+        }
+
+        getWorkspace() {
+          return null
+        }
+
+        hasWorkspaceAccess() {
+          return false
+        }
+
+        isWorkspaceManager() {
+          return false
+        }
+
+        isWorkspaceAdmin() {
+          return false
+        }
+
+        hasWorkspaceLicense() {
+          return false
         }
 
         loadOwner() {
@@ -96,12 +124,20 @@ describe('EditorHttpController', function () {
           return []
         }
 
+        canManageAccess() {
+          return false
+        }
+
         getAccessRequestForUser() {
           return null
         }
 
         privilegeLevelForUser() {
           return 'readOnly'
+        }
+
+        getLinkSharingMembership() {
+          return null
         }
       },
       promises: {
@@ -154,6 +190,11 @@ describe('EditorHttpController', function () {
     }
     ctx.ProjectEditorHandler = {
       buildProjectModelView: sinon.stub().returns(ctx.projectView),
+    }
+    ctx.ProjectEntityHandler = {
+      promises: {
+        getDocPathFromProjectByDocId: sinon.stub().resolves('/folder/main.tex'),
+      },
     }
     ctx.TokenAccessHandler = {
       getRequestToken: sinon.stub().returns(ctx.token),
@@ -279,12 +320,22 @@ describe('EditorHttpController', function () {
     vi.doMock('../../../../app/src/Features/User/UserGetter.mjs', () => ({
       default: ctx.UserGetter,
     }))
+    vi.doMock(
+      '../../../../app/src/Features/Project/ProjectEntityHandler.mjs',
+      () => ({
+        default: ctx.ProjectEntityHandler,
+      })
+    )
 
     ctx.EditorHttpController = (await import(MODULE_PATH)).default
   })
 
   describe('joinProject', function () {
     beforeEach(function (ctx) {
+      ctx.historyId = 42
+      ctx.project.overleaf = {
+        history: { id: ctx.historyId, otMigrationStage: 1 },
+      }
       ctx.req.params = { Project_id: ctx.project._id.toString() }
       ctx.req.query = { user_id: ctx.user._id }
       ctx.req.body = { userId: ctx.user._id.toString() }
@@ -323,7 +374,24 @@ describe('EditorHttpController', function () {
           isRestrictedUser: false,
           isTokenMember: false,
           isInvitedMember: true,
+          isLinkSharingMember: false,
+          historyId: ctx.historyId,
+          otMigrationStage: 1,
         })
+      })
+
+      it('should keep the history id out of the project view', function (ctx) {
+        const [{ project }] = ctx.res.json.mock.calls[0]
+        expect(project).to.not.have.property('historyId')
+      })
+
+      it('should ask for the mongo file tree, which is where the tree lives here', function (ctx) {
+        const [, , , , , , opts] =
+          ctx.ProjectEditorHandler.buildProjectModelView.firstCall.args
+        expect(opts.fileTreeIsInHistory).to.be.false
+        expect(opts.rootDocPath).to.be.undefined
+        expect(ctx.ProjectEntityHandler.promises.getDocPathFromProjectByDocId)
+          .to.not.have.been.called
       })
 
       it('should not try to unmark the project as deleted', function (ctx) {
@@ -333,6 +401,249 @@ describe('EditorHttpController', function () {
 
       it('should send an inc metric', function (ctx) {
         expect(ctx.Metrics.inc).to.have.been.calledWith('editor.join-project')
+      })
+    })
+
+    describe('when the file tree lives in history', function () {
+      beforeEach(function (ctx) {
+        ctx.project.overleaf.history.otMigrationStage = 11
+        ctx.project.rootDoc_id = new ObjectId()
+      })
+
+      function join(ctx) {
+        return new Promise(resolve => {
+          ctx.res.callback = resolve
+          ctx.EditorHttpController.joinProject(ctx.req, ctx.res)
+        })
+      }
+
+      function viewOptions(ctx) {
+        const [, , , , , , opts] =
+          ctx.ProjectEditorHandler.buildProjectModelView.firstCall.args
+        return opts
+      }
+
+      it('should ask for a view with no mongo file tree', async function (ctx) {
+        await join(ctx)
+
+        expect(viewOptions(ctx).fileTreeIsInHistory).to.be.true
+      })
+
+      it('should resolve the root doc to a path history can name it by', async function (ctx) {
+        await join(ctx)
+
+        expect(
+          ctx.ProjectEntityHandler.promises.getDocPathFromProjectByDocId
+        ).to.have.been.calledWith(ctx.project, ctx.project.rootDoc_id)
+        expect(viewOptions(ctx).rootDocPath).to.equal('folder/main.tex')
+      })
+
+      it('should send no path when the project has no root doc', async function (ctx) {
+        delete ctx.project.rootDoc_id
+
+        await join(ctx)
+
+        expect(viewOptions(ctx).rootDocPath).to.be.undefined
+        expect(ctx.ProjectEntityHandler.promises.getDocPathFromProjectByDocId)
+          .to.not.have.been.called
+      })
+
+      it('should send no path when the id no longer names a doc', async function (ctx) {
+        ctx.ProjectEntityHandler.promises.getDocPathFromProjectByDocId.resolves(
+          null
+        )
+
+        await join(ctx)
+
+        expect(viewOptions(ctx).rootDocPath).to.be.undefined
+      })
+
+      it('should resolve the main bibliography to a path as well', async function (ctx) {
+        ctx.project.mainBibliographyDoc_id = new ObjectId()
+        ctx.ProjectEntityHandler.promises.getDocPathFromProjectByDocId
+          .withArgs(ctx.project, ctx.project.mainBibliographyDoc_id)
+          .resolves('/folder/refs.bib')
+
+        await join(ctx)
+
+        expect(viewOptions(ctx).rootDocPath).to.equal('folder/main.tex')
+        expect(viewOptions(ctx).mainBibliographyDocPath).to.equal(
+          'folder/refs.bib'
+        )
+      })
+
+      it('should send no path when the project has no main bibliography', async function (ctx) {
+        await join(ctx)
+
+        expect(viewOptions(ctx).mainBibliographyDocPath).to.be.undefined
+      })
+    })
+
+    describe('when the project is in a shared workspace', function () {
+      beforeEach(function (ctx) {
+        ctx.workspace = {
+          _id: new ObjectId(),
+          name: 'Physics Lab',
+          privilegeLevel: 'review',
+        }
+        sinon
+          .stub(ctx.CollaboratorsGetter.ProjectAccess.prototype, 'getWorkspace')
+          .returns(ctx.workspace)
+        ctx.hasWorkspaceAccess = sinon
+          .stub(
+            ctx.CollaboratorsGetter.ProjectAccess.prototype,
+            'hasWorkspaceAccess'
+          )
+          .returns(false)
+      })
+
+      function join(ctx) {
+        return new Promise(resolve => {
+          ctx.res.callback = resolve
+          ctx.EditorHttpController.joinProject(ctx.req, ctx.res)
+        })
+      }
+
+      function viewOptions(ctx) {
+        const [, , , , , , opts] =
+          ctx.ProjectEditorHandler.buildProjectModelView.firstCall.args
+        return opts
+      }
+
+      it('should send the workspace to a member of its group', async function (ctx) {
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProjectWithProjectAccess.resolves(
+          'review'
+        )
+        ctx.hasWorkspaceAccess.returns(true)
+
+        await join(ctx)
+
+        expect(ctx.hasWorkspaceAccess).to.have.been.calledWith(
+          ctx.user._id.toString()
+        )
+        expect(viewOptions(ctx).workspace).to.deep.equal({
+          ...ctx.workspace,
+          isAdminOrManager: false,
+          isAdmin: false,
+          hasLicense: false,
+        })
+      })
+
+      it('should tell a group admin or manager that they are one', async function (ctx) {
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProjectWithProjectAccess.resolves(
+          'readOnly'
+        )
+        ctx.hasWorkspaceAccess.returns(true)
+        sinon
+          .stub(
+            ctx.CollaboratorsGetter.ProjectAccess.prototype,
+            'isWorkspaceManager'
+          )
+          .withArgs(ctx.user._id.toString())
+          .returns(true)
+
+        await join(ctx)
+
+        expect(viewOptions(ctx).workspace.isAdminOrManager).to.be.true
+      })
+
+      it('should tell the group admin that they are the admin', async function (ctx) {
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProjectWithProjectAccess.resolves(
+          'readOnly'
+        )
+        ctx.hasWorkspaceAccess.returns(true)
+        sinon
+          .stub(
+            ctx.CollaboratorsGetter.ProjectAccess.prototype,
+            'isWorkspaceAdmin'
+          )
+          .withArgs(ctx.user._id.toString())
+          .returns(true)
+
+        await join(ctx)
+
+        expect(viewOptions(ctx).workspace.isAdmin).to.be.true
+      })
+
+      it('should tell a group member whether they hold a license', async function (ctx) {
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProjectWithProjectAccess.resolves(
+          'readOnly'
+        )
+        ctx.hasWorkspaceAccess.returns(true)
+        sinon
+          .stub(
+            ctx.CollaboratorsGetter.ProjectAccess.prototype,
+            'hasWorkspaceLicense'
+          )
+          .withArgs(ctx.user._id.toString())
+          .returns(true)
+
+        await join(ctx)
+
+        expect(viewOptions(ctx).workspace.hasLicense).to.be.true
+      })
+
+      it('should send the workspace to the owner', async function (ctx) {
+        await join(ctx)
+
+        expect(viewOptions(ctx).workspace).to.deep.equal({
+          ...ctx.workspace,
+          isAdminOrManager: false,
+          isAdmin: false,
+          hasLicense: false,
+        })
+      })
+
+      it('should not send the workspace to a collaborator outside its group', async function (ctx) {
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProjectWithProjectAccess.resolves(
+          'readAndWrite'
+        )
+
+        await join(ctx)
+
+        expect(viewOptions(ctx).workspace).to.be.null
+      })
+    })
+
+    describe('with a link-sharing member', function () {
+      beforeEach(async function (ctx) {
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProjectWithProjectAccess.resolves(
+          'readOnly'
+        )
+        sinon
+          .stub(
+            ctx.CollaboratorsGetter.ProjectAccess.prototype,
+            'getLinkSharingMembership'
+          )
+          .returns({ privileges: 'readOnly', subscriptionId: null })
+        await new Promise(resolve => {
+          ctx.res.callback = resolve
+          ctx.EditorHttpController.joinProject(ctx.req, ctx.res)
+        })
+      })
+
+      it('should report the user as a link-sharing member', function (ctx) {
+        expect(ctx.res.json).toHaveBeenCalledWith({
+          project: ctx.projectView,
+          privilegeLevel: 'readOnly',
+          isRestrictedUser: false,
+          isTokenMember: false,
+          isInvitedMember: false,
+          isLinkSharingMember: true,
+          historyId: ctx.historyId,
+          otMigrationStage: 1,
+        })
+      })
+
+      it('should not treat the link-sharing member as a token member for the restricted-user check', function (ctx) {
+        expect(
+          ctx.AuthorizationManager.isRestrictedUser
+        ).to.have.been.calledWith(
+          ctx.user._id.toString(),
+          'readOnly',
+          false,
+          false
+        )
       })
     })
 
@@ -380,6 +691,9 @@ describe('EditorHttpController', function () {
           isRestrictedUser: true,
           isTokenMember: false,
           isInvitedMember: false,
+          isLinkSharingMember: false,
+          historyId: ctx.historyId,
+          otMigrationStage: 1,
         })
       })
     })
@@ -415,6 +729,58 @@ describe('EditorHttpController', function () {
         ).to.have.been.calledWith(ctx.project, ctx.ownerMember, [], [], true, {
           myAccessRequest: ctx.accessRequest,
         })
+      })
+    })
+
+    describe('with a group admin or manager who has a pending access request', function () {
+      beforeEach(async function (ctx) {
+        ctx.accessRequest = {
+          privilegeLevel: 'readAndWrite',
+          requestedAt: new Date(),
+        }
+        ctx.editAccessRequests = [{ _id: 'other-requester' }]
+        sinon
+          .stub(
+            ctx.CollaboratorsGetter.ProjectAccess.prototype,
+            'getAccessRequestForUser'
+          )
+          .returns(ctx.accessRequest)
+        sinon
+          .stub(
+            ctx.CollaboratorsGetter.ProjectAccess.prototype,
+            'canManageAccess'
+          )
+          .returns(true)
+        ctx.loadAccessRequestsView = sinon
+          .stub(
+            ctx.CollaboratorsGetter.ProjectAccess.prototype,
+            'loadAccessRequestsView'
+          )
+          .resolves(ctx.editAccessRequests)
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProjectWithProjectAccess.resolves(
+          'readOnly'
+        )
+        await new Promise(resolve => {
+          ctx.res.callback = resolve
+          ctx.EditorHttpController.joinProject(ctx.req, ctx.res)
+        })
+      })
+
+      it('sends the requests they can act on, leaving out their own', function (ctx) {
+        expect(ctx.loadAccessRequestsView).to.have.been.calledWith(
+          ctx.user._id.toString()
+        )
+        const [, , , , , accessRequestData] =
+          ctx.ProjectEditorHandler.buildProjectModelView.firstCall.args
+        expect(accessRequestData.editAccessRequests).to.equal(
+          ctx.editAccessRequests
+        )
+      })
+
+      it('also sends their own request', function (ctx) {
+        const [, , , , , accessRequestData] =
+          ctx.ProjectEditorHandler.buildProjectModelView.firstCall.args
+        expect(accessRequestData.myAccessRequest).to.equal(ctx.accessRequest)
       })
     })
 
@@ -470,6 +836,9 @@ describe('EditorHttpController', function () {
           isRestrictedUser: true,
           isTokenMember: false,
           isInvitedMember: false,
+          isLinkSharingMember: false,
+          historyId: ctx.historyId,
+          otMigrationStage: 1,
         })
       })
     })
@@ -504,6 +873,32 @@ describe('EditorHttpController', function () {
           isRestrictedUser: false,
           isTokenMember: true,
           isInvitedMember: false,
+          isLinkSharingMember: false,
+          historyId: ctx.historyId,
+          otMigrationStage: 1,
+        })
+      })
+    })
+
+    describe('with a project that has no OT migration stage', function () {
+      beforeEach(async function (ctx) {
+        ctx.project.overleaf.history = { id: ctx.historyId }
+        await new Promise(resolve => {
+          ctx.res.callback = resolve
+          ctx.EditorHttpController.joinProject(ctx.req, ctx.res)
+        })
+      })
+
+      it('should report an OT migration stage of 0', function (ctx) {
+        expect(ctx.res.json).toHaveBeenCalledWith({
+          project: ctx.projectView,
+          privilegeLevel: 'owner',
+          isRestrictedUser: false,
+          isTokenMember: false,
+          isInvitedMember: false,
+          isLinkSharingMember: false,
+          historyId: ctx.historyId,
+          otMigrationStage: 0,
         })
       })
     })

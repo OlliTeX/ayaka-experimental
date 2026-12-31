@@ -34,15 +34,6 @@ describe('RecurlyEventHandler', function () {
     }))
 
     vi.doMock(
-      '../../../../app/src/Features/Subscription/SubscriptionEmailHandler',
-      () => ({
-        default: (ctx.SubscriptionEmailHandler = {
-          sendTrialOnboardingEmail: sinon.stub(),
-        }),
-      })
-    )
-
-    vi.doMock(
       '../../../../app/src/Features/Analytics/AnalyticsManager',
       () => ({
         default: (ctx.AnalyticsManager = {
@@ -96,9 +87,6 @@ describe('RecurlyEventHandler', function () {
     sinon.assert.notCalled(ctx.AnalyticsManager.recordEventForUserInBackground)
     sinon.assert.notCalled(
       ctx.AnalyticsManager.setUserPropertyForUserInBackground
-    )
-    sinon.assert.notCalled(
-      ctx.SubscriptionEmailHandler.sendTrialOnboardingEmail
     )
   })
 
@@ -155,15 +143,6 @@ describe('RecurlyEventHandler', function () {
       'subscription-is-trial',
       true
     )
-  })
-
-  it('sends free trial onboarding email if user starting a trial', async function (ctx) {
-    await ctx.RecurlyEventHandler.sendRecurlyAnalyticsEvent(
-      'new_subscription_notification',
-      ctx.eventData
-    )
-
-    sinon.assert.called(ctx.SubscriptionEmailHandler.sendTrialOnboardingEmail)
   })
 
   it('with new_subscription_notification - no free trial', async function (ctx) {

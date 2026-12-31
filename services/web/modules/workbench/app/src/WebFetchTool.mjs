@@ -8,6 +8,7 @@ import {
   RequestFailedError,
 } from '@overleaf/fetch-utils'
 import UrlHelper from '../../../../app/src/Features/Helpers/UrlHelper.mjs'
+import redactUrl from '../../../../app/src/infrastructure/UrlRedaction.mjs'
 
 /**
  * Reads a web page through the linked-url-proxy, like URL files and Open in
@@ -115,7 +116,7 @@ export const WEB_FETCH_TOOL = tool({
       if (err instanceof RequestFailedError) {
         return { url, error: 'web_fetch_failed', status: err.response.status }
       }
-      logger.warn({ err, url }, 'web_fetch failed')
+      logger.warn({ err, url: redactUrl(url) }, 'web_fetch failed')
       return { url, error: 'web_fetch_failed' }
     }
   },

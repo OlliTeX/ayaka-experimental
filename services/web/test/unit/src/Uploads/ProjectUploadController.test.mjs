@@ -11,15 +11,18 @@ import Path from 'node:path'
 import MockRequest from '../helpers/MockRequest.mjs'
 import MockResponse from '../helpers/MockResponse.mjs'
 import ArchiveErrors from '../../../../app/src/Features/Uploads/ArchiveErrors.mjs'
+import { HISTORY_FILE_TREE_STAGE } from '@overleaf/editor-core'
 import {
   InvalidParamsError,
   InvalidRequestError,
   setReqValidationModeForTests,
+  z,
 } from '@overleaf/validation-tools'
 import { asZodError } from '@overleaf/validation-tools/testUtils.js'
 import {
   FileTooLargeError,
   DocumentConversionError,
+  InvalidNameError,
   TooManyFilesError,
 } from '../../../../app/src/Features/Errors/Errors.js'
 
@@ -82,13 +85,34 @@ describe('ProjectUploadController', function () {
       },
     }
 
+    vi.doMock(
+      '../../../../app/src/Features/History/HistoryV1Client.mjs',
+
+      () => ({ default: (ctx.historyClient = {}) })
+    )
+
+    vi.doMock(
+      '../../../../app/src/Features/History/EditorChange.mjs',
+
+      () =>
+        (ctx.EditorChange = {
+          applyEditorChange: sinon.stub(),
+          editorChangeSchema: z.any(),
+        })
+    )
+
+    ctx.multerUploadHandler = sinon.stub().returns({ single: sinon.stub() })
     vi.doMock('../../../../app/src/infrastructure/Multer.mjs', () => ({
       multer: { MulterError: class MulterError extends Error {} },
-      multerUploadHandler: sinon.stub().returns({ single: sinon.stub() }),
+      multerUploadHandler: ctx.multerUploadHandler,
     }))
 
+    ctx.settings = {
+      path: { uploadFolder: '/tmp/uploads' },
+      maxUploadSize: 50 * 1024 * 1024,
+    }
     vi.doMock('@overleaf/settings', () => ({
-      default: { path: {} },
+      default: ctx.settings,
     }))
 
     vi.doMock(
@@ -124,6 +148,34 @@ describe('ProjectUploadController', function () {
     vi.doMock('../../../../app/src/Features/Project/ProjectLocator', () => ({
       default: ctx.ProjectLocator,
     }))
+
+    ctx.ProjectGetter = {
+      promises: {
+        getProject: sinon.stub().resolves((ctx.project = {})),
+      },
+    }
+    vi.doMock('../../../../app/src/Features/Project/ProjectGetter', () => ({
+      default: ctx.ProjectGetter,
+    }))
+
+    ctx.ProjectHelper = {
+      isTrackChangesEnabledForUser: sinon.stub().returns(false),
+    }
+    vi.doMock('../../../../app/src/Features/Project/ProjectHelper', () => ({
+      default: ctx.ProjectHelper,
+    }))
+
+    ctx.TpdsProjectFlusher = {
+      promises: {
+        flushProjectToTpds: sinon.stub().resolves(),
+      },
+    }
+    vi.doMock(
+      '../../../../app/src/Features/ThirdPartyDataStore/TpdsProjectFlusher',
+      () => ({
+        default: ctx.TpdsProjectFlusher,
+      })
+    )
 
     vi.doMock('../../../../app/src/Features/Editor/EditorController', () => ({
       default: ctx.EditorController,
@@ -162,11 +214,35 @@ describe('ProjectUploadController', function () {
       default: (ctx.fsPromises = {}),
     }))
 
+    ctx.Modules = {
+      promises: { hooks: { fire: sinon.stub().resolves([]) } },
+    }
+    vi.doMock('../../../../app/src/infrastructure/Modules', () => ({
+      default: ctx.Modules,
+    }))
+
+    ctx.otMigrationStageForNewProject = sinon.stub().resolves(undefined)
+    vi.doMock(
+      '../../../../app/src/Features/History/HistoryOTCreation.mjs',
+      () => ({
+        otMigrationStageForNewProject: ctx.otMigrationStageForNewProject,
+      })
+    )
+
     ctx.ProjectUploadController = (await import(modulePath)).default
   })
 
   afterEach(function () {
     setReqValidationModeForTests(null)
+  })
+
+  describe('upload limits', function () {
+    it('passes the configured 50 MiB limit to both upload handlers', function (ctx) {
+      expect(ctx.multerUploadHandler.callCount).toBe(2)
+      for (const call of ctx.multerUploadHandler.getCalls()) {
+        expect(call.args[0].limits.fileSize).toBe(50 * 1024 * 1024)
+      }
+    })
   })
 
   describe('uploadProject', function () {
@@ -189,11 +265,11 @@ describe('ProjectUploadController', function () {
     })
 
     describe('successfully', function () {
-      beforeEach(function (ctx) {
+      beforeEach(async function (ctx) {
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
           .stub()
-          .callsArgWith(3, null, ctx.project)
-        ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+          .yields(null, ctx.project)
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
       })
 
       it('should create a project owned by the logged in user', function (ctx) {
@@ -211,6 +287,14 @@ describe('ProjectUploadController', function () {
       it('should create a project from the zip archive', function (ctx) {
         ctx.ProjectUploadManager.createProjectFromZipArchive
           .calledWith(sinon.match.any, sinon.match.any, ctx.path)
+          .should.equal(true)
+      })
+
+      it('should create the project with no workspace attributes', function (ctx) {
+        ctx.ProjectUploadManager.createProjectFromZipArchive
+          .calledWith(sinon.match.any, sinon.match.any, sinon.match.any, {
+            segmentation: { source: 'upload' },
+          })
           .should.equal(true)
       })
 
@@ -232,12 +316,34 @@ describe('ProjectUploadController', function () {
       })
     })
 
-    describe('when ProjectUploadManager.createProjectFromZipArchive fails', function () {
-      beforeEach(function (ctx) {
+    describe('with an OT migration stage for the new project', function () {
+      beforeEach(async function (ctx) {
+        ctx.otMigrationStageForNewProject.resolves(HISTORY_FILE_TREE_STAGE)
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
           .stub()
-          .callsArgWith(3, new Error('Something went wrong'), ctx.project)
-        ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+          .yields(null, ctx.project)
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+      })
+
+      it('should create the project at that stage', function (ctx) {
+        ctx.ProjectUploadManager.createProjectFromZipArchive
+          .calledWith(
+            sinon.match.any,
+            sinon.match.any,
+            sinon.match.any,
+            { segmentation: { source: 'upload' } },
+            { otMigrationStage: HISTORY_FILE_TREE_STAGE }
+          )
+          .should.equal(true)
+      })
+    })
+
+    describe('when ProjectUploadManager.createProjectFromZipArchive fails', function () {
+      beforeEach(async function (ctx) {
+        ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
+          .stub()
+          .yields(new Error('Something went wrong'), ctx.project)
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
       })
 
       it('should return a failed response to the FileUploader client', function (ctx) {
@@ -252,15 +358,11 @@ describe('ProjectUploadController', function () {
     })
 
     describe('when ProjectUploadManager.createProjectFromZipArchive reports the file as invalid', function () {
-      beforeEach(function (ctx) {
+      beforeEach(async function (ctx) {
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
           .stub()
-          .callsArgWith(
-            3,
-            new ArchiveErrors.ZipContentsTooLargeError(),
-            ctx.project
-          )
-        ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+          .yields(new ArchiveErrors.ZipContentsTooLargeError(), ctx.project)
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
       })
 
       it('should return the reported error to the FileUploader client', function (ctx) {
@@ -279,6 +381,56 @@ describe('ProjectUploadController', function () {
       })
     })
 
+    describe('with a workspaceId', function () {
+      beforeEach(function (ctx) {
+        ctx.workspaceId = '507f191e810c19729de860ec'
+        ctx.req.query = { workspaceId: ctx.workspaceId }
+        ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
+          .stub()
+          .yields(null, ctx.project)
+      })
+
+      it('validates the workspace via the getWorkspaceForUser hook', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon
+          .stub()
+          .resolves([{ _id: ctx.workspaceId }])
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+        ctx.Modules.promises.hooks.fire
+          .calledWith('getWorkspaceForUser', ctx.user_id, ctx.workspaceId)
+          .should.equal(true)
+      })
+
+      it('creates the project with workspace_ref set to the resolved workspace', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon
+          .stub()
+          .resolves([{ _id: ctx.workspaceId }])
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+        ctx.ProjectUploadManager.createProjectFromZipArchive
+          .calledWith(sinon.match.any, sinon.match.any, sinon.match.any, {
+            workspace_ref: ctx.workspaceId,
+            segmentation: { source: 'upload' },
+          })
+          .should.equal(true)
+      })
+
+      it('responds with 403 and does not create a project when the caller is not a workspace member', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon.stub().resolves([null])
+        ctx.req.accepts = () => 'json'
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+        ctx.res.statusCode.should.equal(403)
+        ctx.ProjectUploadManager.createProjectFromZipArchive.called.should.equal(
+          false
+        )
+      })
+
+      it('removes the uploaded file when the caller is not a workspace member', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon.stub().resolves([null])
+        ctx.req.accepts = () => 'json'
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+        ctx.fs.unlink.calledWith(ctx.path).should.equal(true)
+      })
+    })
+
     describe('request validation', function () {
       beforeEach(function () {
         setReqValidationModeForTests('enforce')
@@ -292,12 +444,12 @@ describe('ProjectUploadController', function () {
         expect(ctx.fs.unlink).not.to.have.been.called
       })
 
-      it('accepts relativePath set to the literal "null" string', function (ctx) {
+      it('accepts relativePath set to the literal "null" string', async function (ctx) {
         ctx.req.body.relativePath = 'null'
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
           .stub()
-          .callsArgWith(3, null, ctx.project)
-        ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+          .yields(null, ctx.project)
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
         expect(ctx.res.body).to.deep.equal(
           JSON.stringify({
             success: true,
@@ -306,12 +458,12 @@ describe('ProjectUploadController', function () {
         )
       })
 
-      it('accepts a nested relativePath', function (ctx) {
+      it('accepts a nested relativePath', async function (ctx) {
         ctx.req.body.relativePath = 'folder/main.tex'
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
           .stub()
-          .callsArgWith(3, null, ctx.project)
-        ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+          .yields(null, ctx.project)
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
         expect(ctx.res.body).to.deep.equal(
           JSON.stringify({
             success: true,
@@ -367,7 +519,7 @@ describe('ProjectUploadController', function () {
     })
 
     describe('successfully', function () {
-      beforeEach(function (ctx) {
+      beforeEach(async function (ctx) {
         ctx.entity = {
           _id: '1234',
           type: 'file',
@@ -375,7 +527,7 @@ describe('ProjectUploadController', function () {
         ctx.FileSystemImportManager.addEntity = sinon
           .stub()
           .callsArgWith(6, null, ctx.entity)
-        ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
       })
 
       it('should insert the file', function (ctx) {
@@ -407,6 +559,54 @@ describe('ProjectUploadController', function () {
       it('should remove the uploaded file', function (ctx) {
         ctx.fs.unlink.calledWith(ctx.path).should.equal(true)
       })
+    })
+
+    describe('request validation', function () {
+      beforeEach(function () {
+        setReqValidationModeForTests('log')
+      })
+
+      it('does not validate the unused Multer originalname', async function (ctx) {
+        ctx.req.file.originalname = 'Icon\r\n'
+        ctx.entity = {
+          _id: '1234',
+          type: 'file',
+        }
+        ctx.FileSystemImportManager.addEntity = sinon
+          .stub()
+          .callsArgWith(6, null, ctx.entity)
+
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+
+        expect(ctx.res.statusCode).to.equal(200)
+        expect(ctx.FileSystemImportManager.addEntity).to.have.been.calledOnce
+      })
+
+      it('rejects a traversal relativePath even in log mode', async function (ctx) {
+        ctx.req.body.relativePath = '../../etc/passwd'
+
+        await expect(
+          ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+        ).to.be.rejectedWith(InvalidRequestError)
+        expect(ctx.ProjectGetter.promises.getProject).not.to.have.been.called
+      })
+    })
+
+    it('should apply no change with an upload to a file tree not in history', async function (ctx) {
+      ctx.req.body = { change: JSON.stringify({ change: { operations: [] } }) }
+      ctx.req.file = undefined
+      ctx.req.files = []
+      ctx.historyClient.putBlobFromFile = sinon.stub()
+      ctx.project.overleaf = { history: { otMigrationStage: 0 } }
+
+      await ctx.ProjectUploadController.uploadChange(ctx.req, ctx.res)
+
+      expect(ctx.res.statusCode).to.equal(409)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        error: 'invalid_upload_request',
+      })
+      expect(ctx.EditorChange.applyEditorChange).not.to.have.been.called
+      expect(ctx.historyClient.putBlobFromFile).not.to.have.been.called
     })
 
     describe('with folder structure', function () {
@@ -487,11 +687,11 @@ describe('ProjectUploadController', function () {
     })
 
     describe('when FileSystemImportManager.addEntity returns a generic error', function () {
-      beforeEach(function (ctx) {
+      beforeEach(async function (ctx) {
         ctx.FileSystemImportManager.addEntity = sinon
           .stub()
           .callsArgWith(6, new Error('Sorry something went wrong'))
-        ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
       })
 
       it('should return an unsuccessful response to the FileUploader client', function (ctx) {
@@ -508,11 +708,11 @@ describe('ProjectUploadController', function () {
     })
 
     describe('when FileSystemImportManager.addEntity returns a too many files error', function () {
-      beforeEach(function (ctx) {
+      beforeEach(async function (ctx) {
         ctx.FileSystemImportManager.addEntity = sinon
           .stub()
           .callsArgWith(6, new TooManyFilesError('project_has_too_many_files'))
-        ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
       })
 
       it('should return an unsuccessful response to the FileUploader client', function (ctx) {
@@ -530,9 +730,9 @@ describe('ProjectUploadController', function () {
     })
 
     describe('with an invalid filename', function () {
-      beforeEach(function (ctx) {
+      beforeEach(async function (ctx) {
         ctx.req.body.name = ''
-        ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
       })
 
       it('should return a non success response', function (ctx) {
@@ -550,9 +750,9 @@ describe('ProjectUploadController', function () {
     })
 
     describe('with a filename that is too long', function () {
-      beforeEach(function (ctx) {
+      beforeEach(async function (ctx) {
         ctx.req.body.name = 'a'.repeat(151)
-        ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
       })
 
       it('should return a non success response', function (ctx) {
@@ -569,6 +769,177 @@ describe('ProjectUploadController', function () {
       })
     })
 
+    describe('with a filename containing path segments', function () {
+      beforeEach(async function (ctx) {
+        ctx.req.body.name = '../../what%2e/ever'
+        ctx.FileSystemImportManager.addEntity = sinon.stub()
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+      })
+
+      it('returns the friendly invalid filename response', function (ctx) {
+        expect(ctx.res.statusCode).to.equal(422)
+        expect(ctx.res.body).to.deep.equal(
+          JSON.stringify({ success: false, error: 'invalid_filename' })
+        )
+      })
+
+      it('does not attempt to save the uploaded file', function (ctx) {
+        expect(ctx.FileSystemImportManager.addEntity).not.to.have.been.called
+        expect(ctx.ProjectGetter.promises.getProject).not.to.have.been.called
+      })
+
+      it('removes the uploaded temp file', function (ctx) {
+        expect(ctx.fsPromises.unlink).to.have.been.calledWith(ctx.path)
+      })
+    })
+
+    describe('into a project whose file tree lives in history', function () {
+      beforeEach(function (ctx) {
+        ctx.historyId = '1234567890'
+        ctx.project.overleaf = {
+          history: { id: ctx.historyId, otMigrationStage: 11 },
+        }
+        ctx.req.query = { path: 'chapters', base_version: '7' }
+        ctx.FileSystemImportManager.promises = {
+          addFileToHistory: sinon
+            .stub()
+            .resolves({ pathname: 'chapters/filename.png' }),
+        }
+      })
+
+      describe('successfully', function () {
+        beforeEach(async function (ctx) {
+          await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+        })
+
+        it('should write the file at the pathname below the folder', function (ctx) {
+          expect(
+            ctx.FileSystemImportManager.promises.addFileToHistory
+          ).to.have.been.calledWith(ctx.path, {
+            userId: ctx.user_id,
+            projectId: ctx.project_id,
+            historyId: ctx.historyId,
+            pathname: 'chapters/filename.png',
+            baseVersion: 7,
+            trackChanges: false,
+          })
+        })
+
+        it('should answer with the pathname it was written to', function (ctx) {
+          expect(ctx.res.body).to.deep.equal(
+            JSON.stringify({ success: true, path: 'chapters/filename.png' })
+          )
+        })
+
+        it('should flush the project to TPDS', function (ctx) {
+          expect(
+            ctx.TpdsProjectFlusher.promises.flushProjectToTpds
+          ).to.have.been.calledWith(ctx.project_id)
+        })
+
+        it('should time the request', function (ctx) {
+          ctx.metrics.Timer.prototype.done.called.should.equal(true)
+        })
+
+        it('should remove the uploaded file', function (ctx) {
+          ctx.fsPromises.unlink.calledWith(ctx.path).should.equal(true)
+        })
+      })
+
+      it('should keep the folder structure of an uploaded folder', async function (ctx) {
+        ctx.req.body.relativePath = 'foo/bar/' + ctx.fileName
+
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+
+        expect(
+          ctx.FileSystemImportManager.promises.addFileToHistory.firstCall
+            .args[1]
+        ).to.include({ pathname: 'chapters/foo/bar/filename.png' })
+        // There is no folder to create: the pathname prefix is the folder.
+        expect(ctx.EditorController.promises.mkdirp).to.be.undefined
+      })
+
+      it('should upload into the root of the project', async function (ctx) {
+        ctx.req.query.path = ''
+
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+
+        expect(
+          ctx.FileSystemImportManager.promises.addFileToHistory.firstCall
+            .args[1]
+        ).to.include({ pathname: 'filename.png' })
+      })
+
+      it('should record the change as tracked changes where they are on', async function (ctx) {
+        ctx.ProjectHelper.isTrackChangesEnabledForUser.returns(true)
+
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+
+        expect(
+          ctx.FileSystemImportManager.promises.addFileToHistory.firstCall
+            .args[1]
+        ).to.include({ trackChanges: true })
+      })
+
+      it('should report a pathname history would not accept', async function (ctx) {
+        // The folder prefix is the schema's to check; the joined pathname is
+        // the import manager's.
+        ctx.FileSystemImportManager.promises.addFileToHistory.rejects(
+          new InvalidNameError('Invalid path: chapters/filename.png')
+        )
+
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+
+        expect(
+          ctx.FileSystemImportManager.promises.addFileToHistory.firstCall
+            .args[1]
+        ).to.include({ pathname: 'chapters/filename.png' })
+        expect(ctx.res.statusCode).to.equal(422)
+        expect(ctx.res.body).to.deep.equal(
+          JSON.stringify({ success: false, error: 'invalid_filename' })
+        )
+        expect(ctx.fsPromises.unlink).to.have.been.calledWith(ctx.path)
+      })
+
+      it('should refuse a request that names no version', async function (ctx) {
+        delete ctx.req.query.base_version
+
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+
+        expect(ctx.res.statusCode).to.equal(409)
+        expect(ctx.res.body).to.deep.equal(
+          JSON.stringify({ success: false, error: 'invalid_upload_request' })
+        )
+        expect(ctx.FileSystemImportManager.promises.addFileToHistory).to.not
+          .have.been.called
+      })
+
+      it('should report a write history refused', async function (ctx) {
+        ctx.FileSystemImportManager.promises.addFileToHistory.rejects(
+          new Error('too many attempts setting content in history')
+        )
+
+        await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+
+        expect(ctx.res.statusCode).to.equal(422)
+        expect(ctx.res.body).to.deep.equal(JSON.stringify({ success: false }))
+        expect(ctx.fsPromises.unlink).to.have.been.calledWith(ctx.path)
+      })
+    })
+
+    it('should refuse a pathname for a project whose file tree is in mongo', async function (ctx) {
+      ctx.req.query = { path: 'chapters', base_version: '7' }
+      ctx.project.overleaf = { history: { id: '1', otMigrationStage: 0 } }
+
+      await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+
+      expect(ctx.res.statusCode).to.equal(409)
+      expect(ctx.res.body).to.deep.equal(
+        JSON.stringify({ success: false, error: 'invalid_upload_request' })
+      )
+      expect(ctx.fsPromises.unlink).to.have.been.calledWith(ctx.path)
+    })
+
     describe('request validation', function () {
       beforeEach(function () {
         setReqValidationModeForTests('enforce')
@@ -580,6 +951,20 @@ describe('ProjectUploadController', function () {
           ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
         ).to.be.rejectedWith(InvalidParamsError)
         expect(ctx.fsPromises.unlink).not.to.have.been.called
+      })
+
+      it('rejects a destination folder that walks out of the project', async function (ctx) {
+        ctx.req.query = { path: '../outside', base_version: '7' }
+        await expect(
+          ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+        ).to.be.rejectedWith(InvalidRequestError)
+      })
+
+      it('rejects a base version that is not one', async function (ctx) {
+        ctx.req.query = { path: 'chapters', base_version: 'latest' }
+        await expect(
+          ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+        ).to.be.rejectedWith(InvalidRequestError)
       })
     })
   })
@@ -593,6 +978,59 @@ describe('ProjectUploadController', function () {
       ctx.req.query = { type: 'docx' }
       ctx.archivePath = '/path/to/archive.zip'
       ctx.fsPromises.unlink = sinon.stub().resolves()
+    })
+
+    describe('with a workspaceId', function () {
+      beforeEach(function (ctx) {
+        ctx.workspaceId = '507f191e810c19729de860ec'
+        ctx.req.query = { type: 'docx', workspaceId: ctx.workspaceId }
+        ctx.DocumentConversionManager.promises.convertDocumentToLaTeXZipArchive =
+          sinon.stub().resolves(ctx.archivePath)
+        ctx.ProjectUploadManager.promises.createProjectFromZipArchive = sinon
+          .stub()
+          .resolves({ _id: 'new-project-id' })
+      })
+
+      it('validates the workspace via the getWorkspaceForUser hook', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon
+          .stub()
+          .resolves([{ _id: ctx.workspaceId }])
+        await ctx.ProjectUploadController.importDocument(ctx.req, ctx.res)
+        ctx.Modules.promises.hooks.fire
+          .calledWith('getWorkspaceForUser', ctx.user_id, ctx.workspaceId)
+          .should.equal(true)
+      })
+
+      it('creates the project with workspace_ref set to the resolved workspace', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon
+          .stub()
+          .resolves([{ _id: ctx.workspaceId }])
+        await ctx.ProjectUploadController.importDocument(ctx.req, ctx.res)
+        expect(
+          ctx.ProjectUploadManager.promises.createProjectFromZipArchive
+        ).to.have.been.calledWith(ctx.user_id, 'file', ctx.archivePath, {
+          workspace_ref: ctx.workspaceId,
+          segmentation: { source: 'import-docx' },
+        })
+      })
+
+      it('responds with 403 and does not create a project when the caller is not a workspace member', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon.stub().resolves([null])
+        ctx.req.accepts = () => 'json'
+        await ctx.ProjectUploadController.importDocument(ctx.req, ctx.res)
+        expect(ctx.res.statusCode).to.equal(403)
+        expect(
+          ctx.DocumentConversionManager.promises
+            .convertDocumentToLaTeXZipArchive
+        ).not.to.have.been.called
+      })
+
+      it('removes the uploaded file when the caller is not a workspace member', async function (ctx) {
+        ctx.Modules.promises.hooks.fire = sinon.stub().resolves([null])
+        ctx.req.accepts = () => 'json'
+        await ctx.ProjectUploadController.importDocument(ctx.req, ctx.res)
+        expect(ctx.fsPromises.unlink).to.have.been.calledWith(ctx.req.file.path)
+      })
     })
 
     describe('with conversionType=docx', async function () {
@@ -626,7 +1064,9 @@ describe('ProjectUploadController', function () {
         it('should use the resulting archive to create a new project', function (ctx) {
           expect(
             ctx.ProjectUploadManager.promises.createProjectFromZipArchive
-          ).to.have.been.calledWith(ctx.user_id, 'file', ctx.archivePath)
+          ).to.have.been.calledWith(ctx.user_id, 'file', ctx.archivePath, {
+            segmentation: { source: 'import-docx' },
+          })
         })
 
         it('should set the compiler to lualatex', function (ctx) {
@@ -703,6 +1143,20 @@ describe('ProjectUploadController', function () {
         expect(
           ctx.ProjectOptionsHandler.promises.setCompiler
         ).to.have.been.calledWith('new-project-id', 'lualatex')
+      })
+
+      it('should create the project at the OT migration stage the request asks for', async function (ctx) {
+        ctx.otMigrationStageForNewProject.resolves(HISTORY_FILE_TREE_STAGE)
+        await ctx.ProjectUploadController.importDocument(ctx.req, ctx.res)
+        expect(
+          ctx.ProjectUploadManager.promises.createProjectFromZipArchive
+        ).to.have.been.calledWith(
+          ctx.user_id,
+          'file',
+          ctx.archivePath,
+          { segmentation: { source: 'import-markdown' } },
+          { otMigrationStage: HISTORY_FILE_TREE_STAGE }
+        )
       })
 
       it('should unlink the archive after creating the project', function (ctx) {
@@ -906,6 +1360,18 @@ describe('ProjectUploadController', function () {
       }
       ctx.MulterError = MulterError
 
+      vi.doMock(
+        '../../../../app/src/Features/History/HistoryV1Client.mjs',
+
+        () => ({ default: {} })
+      )
+
+      vi.doMock(
+        '../../../../app/src/Features/History/EditorChange.mjs',
+
+        () => ({ applyEditorChange: sinon.stub(), editorChangeSchema: z.any() })
+      )
+
       vi.doMock('../../../../app/src/infrastructure/Multer.mjs', () => ({
         multer: { MulterError },
         multerUploadHandler: sinon.stub().returns({
@@ -948,6 +1414,14 @@ describe('ProjectUploadController', function () {
       vi.doMock('node:fs/promises', () => ({
         default: (ctx.fsPromises = {}),
       }))
+
+      ctx.otMigrationStageForNewProject = sinon.stub().resolves(undefined)
+      vi.doMock(
+        '../../../../app/src/Features/History/HistoryOTCreation.mjs',
+        () => ({
+          otMigrationStageForNewProject: ctx.otMigrationStageForNewProject,
+        })
+      )
 
       ctx.ProjectUploadController = (await import(modulePath)).default
     })
@@ -1030,6 +1504,24 @@ describe('ProjectUploadController', function () {
 
       it('should return a 422 response', function (ctx) {
         expect(ctx.res.statusCode).to.equal(422)
+      })
+
+      it('should not call next', function (ctx) {
+        expect(ctx.next).not.to.have.been.called
+      })
+    })
+
+    describe('when the field array index limit is exceeded', function () {
+      beforeEach(function (ctx) {
+        ctx.uploadSingleMiddleware.callsFake((req, res, cb) => {
+          cb(new ctx.MulterError('LIMIT_FIELD_ARRAY_INDEX'))
+        })
+        ctx.next = sinon.stub()
+        ctx.ProjectUploadController.multerMiddleware(ctx.req, ctx.res, ctx.next)
+      })
+
+      it('should return a 400 response', function (ctx) {
+        expect(ctx.res.statusCode).to.equal(400)
       })
 
       it('should not call next', function (ctx) {

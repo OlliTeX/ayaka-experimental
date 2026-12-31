@@ -1,3 +1,11 @@
+import {
+  createContext,
+  forwardRef,
+  useContext,
+  useEffect,
+  useId,
+  useState,
+} from 'react'
 import FocusTrap from '../focus-trap'
 import {
   Modal,
@@ -29,6 +37,10 @@ type OLModalHeaderProps = ModalHeaderProps & {
   closeButton?: boolean
 }
 
+const ModalTitleContext = createContext<
+  { titleId: string; setHasTitle: (hasTitle: boolean) => void } | undefined
+>(undefined)
+
 export function OLModal({
   children,
   show = false,
@@ -42,10 +54,14 @@ export function OLModal({
   backdropClassName,
   ...props
 }: OLModalProps) {
+  const titleId = useId()
+  const [hasTitle, setHasTitle] = useState(false)
+
   return (
     <Modal
       show={show}
       onHide={onHide}
+      aria-labelledby={hasTitle ? titleId : undefined}
       className={classNames({ 'modal-themed': themed }, className)}
       backdropClassName={classNames(
         { 'modal-backdrop-themed': themed },
@@ -62,7 +78,9 @@ export function OLModal({
           initialFocus,
         }}
       >
-        {children}
+        <ModalTitleContext.Provider value={{ titleId, setHasTitle }}>
+          {children}
+        </ModalTitleContext.Provider>
       </FocusTrap>
     </Modal>
   )
@@ -85,17 +103,34 @@ export function OLModalHeader({
   )
 }
 
-export function OLModalTitle({ children, ...props }: ModalTitleProps) {
+export function OLModalTitle({
+  children,
+  ...props
+}: Omit<ModalTitleProps, 'id'>) {
+  const modal = useContext(ModalTitleContext)
+  const setHasTitle = modal?.setHasTitle
+
+  useEffect(() => {
+    setHasTitle?.(true)
+    return () => setHasTitle?.(false)
+  }, [setHasTitle])
+
   return (
-    <Modal.Title as="h2" {...props}>
+    <Modal.Title as="h2" id={modal?.titleId} {...props}>
       {children}
     </Modal.Title>
   )
 }
 
-export function OLModalBody({ children, ...props }: ModalBodyProps) {
-  return <Modal.Body {...props}>{children}</Modal.Body>
-}
+export const OLModalBody = forwardRef<HTMLDivElement, ModalBodyProps>(
+  function OLModalBody({ children, ...props }, ref) {
+    return (
+      <Modal.Body ref={ref} {...props}>
+        {children}
+      </Modal.Body>
+    )
+  }
+)
 
 export function OLModalFooter({ children, ...props }: ModalFooterProps) {
   return <Modal.Footer {...props}>{children}</Modal.Footer>

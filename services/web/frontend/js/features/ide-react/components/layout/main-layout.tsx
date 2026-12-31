@@ -2,6 +2,7 @@ import { Panel, PanelGroup } from 'react-resizable-panels'
 import classNames from 'classnames'
 import { HorizontalResizeHandle } from '@/features/ide-react/components/resize/horizontal-resize-handle'
 import PdfPreview from '@/features/pdf-preview/components/pdf-preview'
+import PdfCompileStatus from '@/features/pdf-preview/components/pdf-compile-status'
 import { RailLayout } from '../rail/rail'
 import { Toolbar } from '../toolbar/toolbar'
 import { HorizontalToggler } from '@/features/ide-react/components/resize/horizontal-toggler'
@@ -48,6 +49,7 @@ export default function MainLayout() {
     <div className="ide-redesign-main">
       <Toolbar />
       <EditingPausedBanner />
+      <PdfCompileStatus />
       <div className="ide-redesign-body">
         <PanelGroup
           autoSaveId="ide-redesign-outer-layout"

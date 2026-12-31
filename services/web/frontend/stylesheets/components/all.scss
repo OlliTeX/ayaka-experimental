@@ -16,6 +16,7 @@
 @import 'input-suggestions';
 @import 'list';
 @import 'select';
+@import 'table';
 @import 'modal';
 @import 'clone-project-modal';
 @import 'quote';
@@ -23,7 +24,6 @@
 @import 'nav';
 @import 'navbar';
 @import 'styled-text';
-@import 'table';
 @import 'blog-posts';
 @import 'tabs';
 @import 'beta-badges';
@@ -46,8 +46,13 @@
 @import 'upgrade-prompt';
 @import 'integrations-panel';
 @import 'group-members';
+@import 'paywall-content';
+@import 'import-bibliography-paywall';
 @import 'upgrade-benefits';
 @import 'labeled-divider';
 @import 'autocomplete';
 @import 'group-users';
 @import 'word-count';
+@import 'user-avatars';
+@import 'user-colors';
+@import 'trash-empty-state';

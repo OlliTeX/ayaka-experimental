@@ -1,6 +1,11 @@
+const Module = require('node:module')
+
+// Node's own loader, which strips the types of a .ts file itself
+const loadWithNode = Module._extensions['.js']
+
 // Run babel on tests to allow support for import/export statements in Node
 require('@babel/register')({
-  extensions: ['.ts', '.tsx', '.js', '.jsx', '.mjs'],
+  extensions: ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts'],
   plugins: [
     [
       'module-resolver',
@@ -9,11 +14,21 @@ require('@babel/register')({
           '^@/(.+)': './frontend/js/\\1',
           '^@shared/(.+)': './shared/\\1',
           '^@modules/(.+)': './modules/\\1',
+          '^@ol-types/(.+)': './types/\\1',
         },
       },
     ],
   ],
 })
+
+// editor-core's .ts goes to Node's loader, not @babel/register. A .ts file
+// that register skips (one required mid-compile) would reach Node without its
+// format and load as JavaScript.
+const loadWithRegister = Module._extensions['.ts']
+Module._extensions['.ts'] = (module, filename) =>
+  /[\\/]libraries[\\/](?:overleaf-)?editor-core[\\/]/.test(filename)
+    ? loadWithNode(module, filename)
+    : loadWithRegister(module, filename)
 
 // Load JSDOM to mock the DOM in Node
 // Set pretendToBeVisual to enable requestAnimationFrame
@@ -22,13 +37,37 @@ require('jsdom-global')(undefined, {
   url: 'https://www.test-overleaf.com/',
 })
 
-// JSDOM doesn't define devicePixelRatio, which @juggle/resize-observer's
-// polyfill (used by virtualized lists) reads as a bare global on every
-// observation tick
+// JSDOM doesn't define devicePixelRatio, which some frontend code reads as a
+// bare global
 if (typeof global.devicePixelRatio === 'undefined') {
   global.devicePixelRatio = 1
   window.devicePixelRatio = 1
 }
+
+// jsdom's getComputedStyle matches every rule of every stylesheet in the
+// document against the element on each call (and against its ancestors, for
+// inherited properties), and Testing Library's *ByRole queries and
+// accessible-name computation call it for every candidate element. The suite
+// imports CSS as empty modules, so the only stylesheets that ever appear are
+// ones injected at runtime (e.g. by CodeMirror's style-mod), which stay in the
+// shared document for the rest of the run and made every later test slower.
+// Hide them from getComputedStyle so its cost doesn't depend on which tests
+// ran earlier. Inline styles and jsdom's default stylesheet still apply.
+const { implForWrapper } = require('jsdom/lib/jsdom/living/generated/utils')
+const styleSheetList = implForWrapper(document.styleSheets)
+const jsdomGetComputedStyle = window.getComputedStyle
+globalThis.getComputedStyle =
+  global.getComputedStyle =
+  window.getComputedStyle =
+    function getComputedStyle(...args) {
+      const sheets = styleSheetList._list
+      styleSheetList._list = []
+      try {
+        return jsdomGetComputedStyle.apply(this, args)
+      } finally {
+        styleSheetList._list = sheets
+      }
+    }
 
 const path = require('path')
 process.env.OVERLEAF_CONFIG = path.resolve(
@@ -36,11 +75,17 @@ process.env.OVERLEAF_CONFIG = path.resolve(
   '../../config/settings.webpack.js'
 )
 
+// Hand the editor offline mode, as a page entry does. After the config above, which is
+// where the macro reads the module's path from; without this every test would see the
+// seam's fallbacks whether or not the module is built.
+require('@/infrastructure/offline-mode-module')
+
 // Load sinon-chai assertions so expect(stubFn).to.have.been.calledWith('abc')
 // has a nicer failure messages
 const chai = require('chai')
 chai.use(require('sinon-chai'))
-chai.use(require('chai-as-promised'))
+const chaiAsPromised = require('chai-as-promised')
+chai.use(chaiAsPromised.default ?? chaiAsPromised)
 
 // Populate meta for top-level access in modules on import
 const { resetMeta } = require('./helpers/reset-meta')
@@ -72,11 +117,37 @@ globalThis.requestAnimationFrame = global.requestAnimationFrame =
   window.requestAnimationFrame
 globalThis.sessionStorage = global.sessionStorage = window.sessionStorage
 
-// add polyfill for ResizeObserver
+// add a no-op stub for ResizeObserver. jsdom has no layout, so the
+// @juggle/resize-observer polyfill never reported a real size, but its
+// scheduler called getComputedStyle on every observed element on every DOM
+// mutation and animation frame, which dominated the run time of the suite.
+// Tests that need a resize callback can install their own stub.
 globalThis.ResizeObserver =
   global.ResizeObserver =
   window.ResizeObserver =
-    require('@juggle/resize-observer').ResizeObserver
+    class ResizeObserver {
+      observe(target, options) {}
+      unobserve(target) {}
+      disconnect() {}
+    }
+
+// add a no-op stub for IntersectionObserver, which jsdom does not implement.
+// Tests that need an intersection callback can install their own stub.
+globalThis.IntersectionObserver =
+  global.IntersectionObserver =
+  window.IntersectionObserver =
+    class IntersectionObserver {
+      root = null
+      rootMargin = ''
+      thresholds = []
+      constructor(callback, options) {}
+      observe(target) {}
+      unobserve(target) {}
+      disconnect() {}
+      takeRecords() {
+        return []
+      }
+    }
 
 // add stub for matchMedia (used by react-bootstrap's Offcanvas, among others)
 globalThis.matchMedia =
@@ -104,6 +175,7 @@ globalThis.BroadcastChannel =
       addEventListener(type, listener) {}
       removeEventListener(type, listener) {}
       postMessage(message) {}
+      close() {}
     }
 
 // add stub for WebSocket state enum
@@ -124,7 +196,7 @@ globalThis.fetch =
 // ignore style/image files
 const { addHook } = require('pirates')
 addHook(() => '', {
-  exts: ['.css', '.scss', '.svg', '.png', '.gif', '.mp4', '.ort'],
+  exts: ['.css', '.scss', '.svg', '.png', '.gif', '.mp4', '.ort', '.webp'],
   ignoreNodeModules: false,
 })
 
@@ -146,12 +218,40 @@ Object.defineProperty(navigator, 'onLine', {
   get: () => true,
 })
 
-// Reset the URL after each test. Some features (e.g. the project dashboard)
-// push navigation state into the URL via history.pushState; because the jsdom
-// window is shared across the whole run, a dirty path would otherwise leak into
-// the next test's initial state and into the `page` field of analytics events.
+// Reset the shared jsdom window after each test, as the whole run shares one window.
+const { cleanup } = require('@testing-library/react')
+
 exports.mochaHooks = {
+  beforeAll() {
+    window.localStorage.clear()
+    window.sessionStorage.clear()
+  },
+
+  // Reset meta here rather than in afterEach: root afterEach hooks run after
+  // the nested ones, so a test tearing meta down would do it under a tree
+  // that is still mounted.
+  beforeEach() {
+    resetMeta()
+  },
+
   afterEach() {
     window.history.replaceState(null, '', '/')
+
+    // Root hooks run before Testing Library's own afterEach, so unmount here:
+    // emptying the body underneath a mounted tree would skip React's effect
+    // cleanups. cleanup() is idempotent, so the later hook becomes a no-op.
+    cleanup()
+
+    document.body.replaceChildren()
+    for (const { name } of [...document.body.attributes]) {
+      document.body.removeAttribute(name)
+    }
+
+    // Read the storage off the window rather than the global: the
+    // local-storage tests replace `global.localStorage` with a stub and leave
+    // it undefined, while the jsdom window keeps the real one throughout.
+    // This resets the store itself, so it bypasses the customLocalStorage wrapper.
+    window.localStorage.clear()
+    window.sessionStorage.clear()
   },
 }

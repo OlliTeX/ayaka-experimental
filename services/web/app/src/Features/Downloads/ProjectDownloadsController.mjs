@@ -12,6 +12,7 @@ import Validation from '../../infrastructure/Validation.mjs'
 import { expressify } from '@overleaf/promise-utils'
 import { pipeline } from 'node:stream/promises'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
 import { DocumentConversionError } from '../Errors/Errors.js'
 
 const { z, zz, parseReq } = Validation
@@ -145,6 +146,7 @@ async function exportProjectConversion(req, res) {
     if (error instanceof DocumentConversionError) {
       return res.status(422).json({
         error: error.message,
+        code: error.info?.code,
       })
     }
     throw error
@@ -212,7 +214,11 @@ export default {
       }
       ProjectGetter.getProject(
         projectId,
-        { name: true, 'overleaf.history.id': true },
+        {
+          name: true,
+          'overleaf.history.id': true,
+          'overleaf.history.otMigrationStage': true,
+        },
         function (error, project) {
           if (error) {
             return next(error)
@@ -234,7 +240,10 @@ export default {
               }
               ProjectZipStreamManager.createZipStreamForProject(
                 projectId,
-                enabled,
+                // A project whose file tree lives in history has no mongo entities
+                // to build a zip out of, so history is the only place it can be
+                // served from -- whether or not this user is in the rollout.
+                enabled || fileTreeIsInHistory(project),
                 project.overleaf.history.id,
                 function (error, stream, historyVersion) {
                   if (error) {

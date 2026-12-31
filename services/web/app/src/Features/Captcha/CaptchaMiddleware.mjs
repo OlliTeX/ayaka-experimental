@@ -4,6 +4,7 @@ import Settings from '@overleaf/settings'
 import Metrics from '@overleaf/metrics'
 import OError from '@overleaf/o-error'
 import DeviceHistory from './DeviceHistory.mjs'
+import RecaptchaConfigManager from './RecaptchaConfigManager.mjs'
 import AuthenticationController from '../Authentication/AuthenticationController.mjs'
 import { expressify } from '@overleaf/promise-utils'
 import EmailsHelper from '../Helpers/EmailHelper.mjs'
@@ -88,7 +89,13 @@ function validateCaptcha(action) {
       email &&
       (Settings.recaptcha.trustedUsers.includes(email) ||
         Settings.recaptcha.trustedUsersRegex?.test(email))
-    if (!Settings.recaptcha?.siteKey || Settings.recaptcha.disabled[action]) {
+    const actionDisabled = await RecaptchaConfigManager.isActionDisabled(
+      action
+    ).catch(err => {
+      logger.warn({ err, action }, 'failed to look up reCAPTCHA config')
+      return !!Settings.recaptcha?.disabled?.[action]
+    })
+    if (!Settings.recaptcha?.siteKey || actionDisabled) {
       if (action === 'login') {
         AuthenticationController.setAuditInfo(req, { captcha: 'disabled' })
       }

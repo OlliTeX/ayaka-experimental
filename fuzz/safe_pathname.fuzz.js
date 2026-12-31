@@ -2,7 +2,7 @@
 // if isClean() accepts it, so an accepted path must stay inside the project.
 
 const assert = require('assert')
-const safePathname = require('overleaf-editor-core/lib/safe_pathname')
+const safePathname = require('@overleaf/editor-core/lib/safe_pathname')
 
 module.exports.fuzz = function (buffer) {
   const pathname = buffer.toString('utf-8')

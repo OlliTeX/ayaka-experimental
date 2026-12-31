@@ -8,15 +8,21 @@ import { debugConsole } from '@/utils/debugging'
 import { Socket } from '@/features/ide-react/connection/types/socket'
 import { IdeEventEmitter } from '@/features/ide-react/create-ide-event-emitter'
 import EditorWatchdogManager from '@/features/ide-react/connection/editor-watchdog-manager'
+import {
+  HistoryOtDocs,
+  PROJECT_SAVED_EVENT,
+} from '@/features/ide-react/editor/history-ot-docs'
 
 export class OpenDocuments {
   private openDocs = new Map<string, DocumentContainer>()
 
-   
   constructor(
     private readonly socket: Socket,
     private readonly globalEditorWatchdogManager: EditorWatchdogManager,
-    private readonly events: IdeEventEmitter
+    private readonly events: IdeEventEmitter,
+    // Set only for a project whose docs live in the history system, where a doc is
+    // taken from the project snapshot rather than joined; see DocumentContainer.
+    private readonly historyOtDocs?: HistoryOtDocs
   ) {}
 
   getDocument(docId: string) {
@@ -85,8 +91,21 @@ export class OpenDocuments {
       this.socket,
       this.globalEditorWatchdogManager,
       this.events,
-      this.detachDoc.bind(this)
+      this.detachDoc.bind(this),
+      this.rekeyDoc.bind(this),
+      this.historyOtDocs
     )
+    this.openDocs.set(docId, doc)
+  }
+
+  /**
+   * Hold a doc under the id a rename gave it; otherwise opening it by its new
+   * name would build a second container.
+   */
+  private rekeyDoc(previousId: string, docId: string, doc: DocumentContainer) {
+    if (this.openDocs.get(previousId) !== doc) return
+    debugConsole.log(`[rekey] Document (${previousId}) is now (${docId})`)
+    this.openDocs.delete(previousId)
     this.openDocs.set(docId, doc)
   }
 
@@ -107,6 +126,11 @@ export class OpenDocuments {
   }
 
   hasUnsavedChanges() {
+    // A history project's unsent work is the project client's, held whether
+    // or not a doc is open.
+    if (this.historyOtDocs?.hasUnsavedChanges()) {
+      return true
+    }
     for (const doc of this.openDocs.values()) {
       if (doc.hasBufferedOps()) {
         return true
@@ -116,6 +140,7 @@ export class OpenDocuments {
   }
 
   flushAll() {
+    this.historyOtDocs?.flush()
     for (const doc of this.openDocs.values()) {
       doc.flush()
     }
@@ -137,21 +162,27 @@ export class OpenDocuments {
 
       let resolved = false
 
+      const stopListening = () => {
+        window.removeEventListener('doc:saved', listener)
+        window.removeEventListener(PROJECT_SAVED_EVENT, listener)
+      }
+
       const listener = () => {
         if (!this.hasUnsavedChanges()) {
           debugConsole.log('saved')
-          window.removeEventListener('doc:saved', listener)
+          stopListening()
           resolved = true
           resolve()
         }
       }
 
       window.addEventListener('doc:saved', listener)
+      window.addEventListener(PROJECT_SAVED_EVENT, listener)
 
       signal.addEventListener('abort', () => {
         if (!resolved) {
           debugConsole.log('aborted')
-          window.removeEventListener('doc:saved', listener)
+          stopListening()
           resolve()
         }
       })

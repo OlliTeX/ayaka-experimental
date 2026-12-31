@@ -21,8 +21,8 @@
   $hover-background: $background,
   $hover-border: $hover-background,
   $borderless: true,
-  $disabled-color: $content-disabled,
-  $disabled-background: $bg-light-disabled,
+  $disabled-color: var(--content-disabled-themed),
+  $disabled-background: var(--bg-disabled-themed),
   $disabled-border: $disabled-background,
   $active-background: $hover-background
 ) {

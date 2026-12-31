@@ -24,5 +24,15 @@ export default {
       contactsAuthenticationMiddleware(),
       ContactController.getContacts
     )
+    webRouter.delete(
+      '/user/contacts/:contact_id',
+      AuthenticationController.requireLogin(),
+      ContactController.removeContact
+    )
+    webRouter.post(
+      '/user/contacts/:contact_id/restore',
+      AuthenticationController.requireLogin(),
+      ContactController.restoreContact
+    )
   },
 }

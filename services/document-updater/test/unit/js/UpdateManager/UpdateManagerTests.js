@@ -26,6 +26,7 @@ describe('UpdateManager', function () {
     this.ProjectLockManager = {
       promises: {
         getLock: sinon.stub().resolves(this.projectLockValue),
+        tryLock: sinon.stub().resolves(this.projectLockValue),
         extendLock: sinon.stub().resolves(),
         releaseLock: sinon.stub().resolves(),
       },
@@ -92,6 +93,10 @@ describe('UpdateManager', function () {
       },
     }
 
+    this.ProjectReferencesQueue = {
+      onDocUpdated: sinon.stub(),
+    }
+
     this.buildSparseChangePreviews = sinon.stub().returns([])
     this.UpdateManager = SandboxedModule.require(MODULE_PATH, {
       requires: {
@@ -108,7 +113,8 @@ describe('UpdateManager', function () {
         './WebApiManager': this.WebApiManager,
         './Profiler': this.Profiler,
         './ProjectHistoryRedisManager': this.ProjectHistoryRedisManager,
-        './TrackedChangePreview': {
+        './ProjectReferencesQueue': this.ProjectReferencesQueue,
+        '@overleaf/tracked-change-preview': {
           buildSparseChangePreviews: this.buildSparseChangePreviews,
         },
       },
@@ -133,8 +139,8 @@ describe('UpdateManager', function () {
           )
         })
 
-        it('should acquire the project lock', function () {
-          this.ProjectLockManager.promises.getLock
+        it('should acquire the project lock without waiting for it', function () {
+          this.ProjectLockManager.promises.tryLock
             .calledWith(this.project_id)
             .should.equal(true)
         })
@@ -153,7 +159,7 @@ describe('UpdateManager', function () {
 
         it('should do everything with the lock acquired', function () {
           this.UpdateManager.promises.fetchAndApplyProjectUpdates
-            .calledAfter(this.ProjectLockManager.promises.getLock)
+            .calledAfter(this.ProjectLockManager.promises.tryLock)
             .should.equal(true)
           this.UpdateManager.promises.fetchAndApplyProjectUpdates
             .calledBefore(this.ProjectLockManager.promises.releaseLock)
@@ -186,6 +192,34 @@ describe('UpdateManager', function () {
             .should.equal(true)
         })
       })
+    })
+  })
+
+  describe('when another worker holds the project lock', function () {
+    beforeEach(async function () {
+      this.ProjectLockManager.promises.tryLock.resolves(null)
+      this.UpdateManager.promises.continueProcessingUpdatesWithLock = sinon
+        .stub()
+        .resolves()
+      this.UpdateManager.promises.fetchAndApplyProjectUpdates = sinon
+        .stub()
+        .resolves()
+      await this.UpdateManager.promises.processOutstandingUpdatesWithLock(
+        this.project_id
+      )
+    })
+
+    it('should leave the updates to the worker holding the lock', function () {
+      this.UpdateManager.promises.fetchAndApplyProjectUpdates.called.should.equal(
+        false
+      )
+      this.UpdateManager.promises.continueProcessingUpdatesWithLock.called.should.equal(
+        false
+      )
+    })
+
+    it('should not free the project lock', function () {
+      this.ProjectLockManager.promises.releaseLock.called.should.equal(false)
     })
   })
 

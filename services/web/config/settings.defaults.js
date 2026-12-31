@@ -438,6 +438,9 @@ module.exports = {
   ),
   maxUploadSize: parseInt(process.env.MAX_UPLOAD_SIZE || '50', 10) * 1024 * 1024, // MB
   multerOptions: {
+    limits: {
+      fieldArrayIndexLimit: 10,
+    },
     preservePath: process.env.MULTER_PRESERVE_PATH,
   },
 
@@ -548,7 +551,6 @@ module.exports = {
     : 'pdflatex',
   enableSubscriptions: false,
   restrictedCountries: [],
-  enableOnboardingEmails: process.env.ENABLE_ONBOARDING_EMAILS === 'true',
 
   enabledLinkedFileTypes: (process.env.ENABLED_LINKED_FILE_TYPES || '').split(
     ','

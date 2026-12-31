@@ -9,9 +9,9 @@ import { EditorManagerProvider } from '@/features/ide-react/context/editor-manag
 import { EditorOpenDocProvider } from '@/features/ide-react/context/editor-open-doc-context'
 import { EditorPropertiesProvider } from '@/features/ide-react/context/editor-properties-context'
 import { EditorProvider } from '@/shared/context/editor-context'
+import { EditorSessionProvider } from '@/features/ide-react/context/editor-session-context'
 import { EditorViewProvider } from '@/features/ide-react/context/editor-view-context'
 import { FileTreeDataProvider } from '@/shared/context/file-tree-data-context'
-import { EditorSessionProvider } from '@/features/ide-react/context/editor-session-context'
 import { FileTreeOpenProvider } from '@/features/ide-react/context/file-tree-open-context'
 import { FileTreePathProvider } from '@/features/file-tree/contexts/file-tree-path'
 import { IdeReactProvider } from '@/features/ide-react/context/ide-react-context'
@@ -106,79 +106,79 @@ export const ReactContextRoot: FC<
     <Providers.DeepLinkProvider>
       <Providers.SplitTestProvider>
         <Providers.ModalsContextProvider>
-          <Providers.ConnectionProvider>
-            <Providers.ProjectProvider>
-              <Providers.UserSettingsProvider>
-                <Providers.IdeReactProvider>
-                  <Providers.UserProvider>
-                    <Providers.SnapshotProvider>
-                      <Providers.DetachProvider>
-                        <Providers.EditorSessionProvider>
-                        <Providers.EditorOpenDocProvider>
-                          <Providers.EditorViewProvider>
-                            <Providers.EditorPropertiesProvider>
-                              <Providers.EditorProvider>
-                                <Providers.TutorialProvider>
-                                  <Providers.FileTreeDataProvider>
-                                    <Providers.FileTreePathProvider>
-                                      <Providers.UserFeaturesProvider>
-                                        <Providers.PermissionsProvider>
-                                          <Providers.RailProvider>
-                                            <Providers.LayoutProvider>
-                                              <Providers.ProjectSettingsProvider>
-                                                <Providers.EditorManagerProvider>
-                                                  <Providers.UnsavedDocsProvider>
-                                                    <Providers.ReferencesProvider>
-                                                      <Providers.LocalCompileProvider>
-                                                        <Providers.DetachCompileProvider>
-                                                          <Providers.ChatProvider>
-                                                            <Providers.FileTreeOpenProvider>
-                                                              <Providers.TabsProvider>
-                                                                <Providers.OnlineUsersProvider>
-                                                                  <Providers.MetadataProvider>
-                                                                    <Providers.OutlineProvider>
-                                                                      <Providers.CommandRegistryProvider>
-                                                                        <Providers.EditorSelectionProvider>
-                                                                          <Providers.ChangesUsersProvider>
-                                                                            {/* user custom key bindings (window keydown capture → command-registry handlers) */}
-                                                                            <CustomKeybindingsActivator />
-                                                                            {
-                                                                              childrenWrappedWithDynamicProviders
-                                                                            }
-                                                                          </Providers.ChangesUsersProvider>
-                                                                        </Providers.EditorSelectionProvider>
-                                                                      </Providers.CommandRegistryProvider>
-                                                                    </Providers.OutlineProvider>
-                                                                  </Providers.MetadataProvider>
-                                                                </Providers.OnlineUsersProvider>
-                                                              </Providers.TabsProvider>
-                                                            </Providers.FileTreeOpenProvider>
-                                                          </Providers.ChatProvider>
-                                                        </Providers.DetachCompileProvider>
-                                                      </Providers.LocalCompileProvider>
-                                                    </Providers.ReferencesProvider>
-                                                  </Providers.UnsavedDocsProvider>
-                                                </Providers.EditorManagerProvider>
-                                              </Providers.ProjectSettingsProvider>
-                                            </Providers.LayoutProvider>
-                                          </Providers.RailProvider>
-                                        </Providers.PermissionsProvider>
-                                      </Providers.UserFeaturesProvider>
-                                    </Providers.FileTreePathProvider>
-                                  </Providers.FileTreeDataProvider>
-                                </Providers.TutorialProvider>
-                              </Providers.EditorProvider>
-                            </Providers.EditorPropertiesProvider>
-                          </Providers.EditorViewProvider>
-                        </Providers.EditorOpenDocProvider>
-                        </Providers.EditorSessionProvider>
-                      </Providers.DetachProvider>
-                    </Providers.SnapshotProvider>
-                  </Providers.UserProvider>
-                </Providers.IdeReactProvider>
-              </Providers.UserSettingsProvider>
-            </Providers.ProjectProvider>
-          </Providers.ConnectionProvider>
+          <Providers.DetachProvider>
+            <Providers.UserSettingsProvider>
+              <Providers.EditorSessionProvider>
+                <Providers.ConnectionProvider>
+                  <Providers.ProjectProvider>
+                    <Providers.IdeReactProvider>
+                      <Providers.UserProvider>
+                        <Providers.SnapshotProvider>
+                          <Providers.EditorOpenDocProvider>
+                            <Providers.EditorViewProvider>
+                              <Providers.EditorPropertiesProvider>
+                                <Providers.EditorProvider>
+                                  <Providers.TutorialProvider>
+                                    <Providers.FileTreeDataProvider>
+                                      <Providers.FileTreePathProvider>
+                                        <Providers.UserFeaturesProvider>
+                                          <Providers.PermissionsProvider>
+                                            <Providers.RailProvider>
+                                              <Providers.LayoutProvider>
+                                                <Providers.ProjectSettingsProvider>
+                                                  <Providers.EditorManagerProvider>
+                                                    <Providers.UnsavedDocsProvider>
+                                                      <Providers.ReferencesProvider>
+                                                        <Providers.LocalCompileProvider>
+                                                          <Providers.DetachCompileProvider>
+                                                            <Providers.ChatProvider>
+                                                              <Providers.FileTreeOpenProvider>
+                                                                <Providers.TabsProvider>
+                                                                  <Providers.OnlineUsersProvider>
+                                                                    <Providers.MetadataProvider>
+                                                                      <Providers.OutlineProvider>
+                                                                        <Providers.CommandRegistryProvider>
+                                                                          <Providers.EditorSelectionProvider>
+                                                                            <Providers.ChangesUsersProvider>
+                                                                              {/* user custom key bindings (window keydown capture → command-registry handlers) */}
+                                                                              <CustomKeybindingsActivator />
+                                                                              {
+                                                                                childrenWrappedWithDynamicProviders
+                                                                              }
+                                                                            </Providers.ChangesUsersProvider>
+                                                                          </Providers.EditorSelectionProvider>
+                                                                        </Providers.CommandRegistryProvider>
+                                                                      </Providers.OutlineProvider>
+                                                                    </Providers.MetadataProvider>
+                                                                  </Providers.OnlineUsersProvider>
+                                                                </Providers.TabsProvider>
+                                                              </Providers.FileTreeOpenProvider>
+                                                            </Providers.ChatProvider>
+                                                          </Providers.DetachCompileProvider>
+                                                        </Providers.LocalCompileProvider>
+                                                      </Providers.ReferencesProvider>
+                                                    </Providers.UnsavedDocsProvider>
+                                                  </Providers.EditorManagerProvider>
+                                                </Providers.ProjectSettingsProvider>
+                                              </Providers.LayoutProvider>
+                                            </Providers.RailProvider>
+                                          </Providers.PermissionsProvider>
+                                        </Providers.UserFeaturesProvider>
+                                      </Providers.FileTreePathProvider>
+                                    </Providers.FileTreeDataProvider>
+                                  </Providers.TutorialProvider>
+                                </Providers.EditorProvider>
+                              </Providers.EditorPropertiesProvider>
+                            </Providers.EditorViewProvider>
+                          </Providers.EditorOpenDocProvider>
+                        </Providers.SnapshotProvider>
+                      </Providers.UserProvider>
+                    </Providers.IdeReactProvider>
+                  </Providers.ProjectProvider>
+                </Providers.ConnectionProvider>
+              </Providers.EditorSessionProvider>
+            </Providers.UserSettingsProvider>
+          </Providers.DetachProvider>
         </Providers.ModalsContextProvider>
       </Providers.SplitTestProvider>
     </Providers.DeepLinkProvider>

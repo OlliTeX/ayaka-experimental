@@ -9,6 +9,7 @@ import { callbackify } from '@overleaf/promise-utils'
 import HistoryManager from '../History/HistoryManager.mjs'
 import HistoryBlobStore from '../History/HistoryBlobStore.mjs'
 import * as HistoryOTContentManager from '../History/HistoryOTContentManager.mjs'
+import { fileTreeIsInHistory } from '../History/HistoryOTMigrationStages.mjs'
 import Errors from '../Errors/Errors.js'
 
 const {
@@ -22,7 +23,7 @@ async function createLinkedFile(
   projectId,
   linkedFileData,
   name,
-  parentFolderId,
+  destination,
   userId,
   historySource
 ) {
@@ -33,7 +34,7 @@ async function createLinkedFile(
     projectId,
     linkedFileData,
     name,
-    parentFolderId,
+    destination,
     userId,
     historySource
   )
@@ -43,7 +44,7 @@ async function refreshLinkedFile(
   projectId,
   linkedFileData,
   name,
-  parentFolderId,
+  destination,
   userId,
   historySource
 ) {
@@ -51,7 +52,7 @@ async function refreshLinkedFile(
     projectId,
     linkedFileData,
     name,
-    parentFolderId,
+    destination,
     userId,
     historySource
   )
@@ -61,7 +62,7 @@ async function _go(
   projectId,
   linkedFileData,
   name,
-  parentFolderId,
+  destination,
   userId,
   historySource
 ) {
@@ -69,23 +70,26 @@ async function _go(
   await _prepare(projectId, linkedFileData, userId)
   const sourceProject =
     await LinkedFilesHandler.promises.getSourceProject(linkedFileData)
-  const file = historySource
-    ? await _importFromHistory(
-        projectId,
-        sourceProject,
-        linkedFileData,
-        name,
-        parentFolderId,
-        userId
-      )
-    : await _importFromProject(
-        projectId,
-        sourceProject,
-        linkedFileData,
-        name,
-        parentFolderId,
-        userId
-      )
+  // A source project whose own file tree lives in history has no mongo tree left to
+  // find the entity in, whatever the caller asked for.
+  const file =
+    historySource || fileTreeIsInHistory(sourceProject)
+      ? await _importFromHistory(
+          projectId,
+          sourceProject,
+          linkedFileData,
+          name,
+          destination,
+          userId
+        )
+      : await _importFromProject(
+          projectId,
+          sourceProject,
+          linkedFileData,
+          name,
+          destination,
+          userId
+        )
   return file._id
 }
 
@@ -107,7 +111,7 @@ async function _importFromProject(
   sourceProject,
   linkedFileData,
   name,
-  parentFolderId,
+  destination,
   userId
 ) {
   const sourceProjectId = sourceProject._id
@@ -138,7 +142,7 @@ async function _importFromProject(
       lines.join('\n'),
       linkedFileData,
       name,
-      parentFolderId,
+      destination,
       userId
     )
   } else if (type === 'file') {
@@ -151,7 +155,7 @@ async function _importFromProject(
       stream,
       linkedFileData,
       name,
-      parentFolderId,
+      destination,
       userId
     )
   } else {
@@ -168,21 +172,21 @@ async function _importFromHistory(
   sourceProject,
   linkedFileData,
   name,
-  parentFolderId,
+  destination,
   userId
 ) {
   const sourceProjectId = sourceProject._id
   const sourceHistoryId = sourceProject.overleaf.history.id
 
-  // The snapshot only contains what has reached history, so push any pending
-  // updates through document-updater and project-history first.
+  // The snapshot holds only what has reached history, so flush
+  // document-updater and project-history first.
   await DocumentUpdaterHandler.promises.flushProjectToMongo(sourceProjectId)
   await HistoryManager.promises.flushProject(sourceProjectId)
 
   const { snapshot } =
     await HistoryOTContentManager.getLatestSnapshot(sourceHistoryId)
 
-  // Paths in the project tree are absolute (/main.tex), history pathnames are
+  // Project tree paths are absolute (/main.tex); history pathnames are
   // relative (main.tex).
   const pathname = linkedFileData.source_entity_path.replace(/^\//, '')
   const file = snapshot.getFile(pathname)
@@ -192,22 +196,36 @@ async function _importFromHistory(
         .getFilePathnames()
         .some(other => other.startsWith(`${pathname}/`))
     ) {
-      // History has no folder entities, a folder is only visible as the prefix
-      // of the pathnames below it.
+      // History has no folder entities; a folder is only a prefix of the
+      // pathnames below it.
       throw new BadEntityTypeError()
     }
     throw new SourceFileNotFoundError()
   }
 
-  // An eager load applies any edit operations that are not part of a blob yet.
-  // It only reads a blob for an editable file, the other kinds resolve to
-  // themselves.
+  // Copy blob to blob only into a history destination, and not when there is
+  // a ranges hash: the blob holds tracked-deleted text that only the ranges
+  // mark as deleted.
+  const blobHash = file.getRangesHash() ? null : file.getHash()
+  if ('pathname' in destination && blobHash) {
+    return await LinkedFilesHandler.promises.importBlobFromHistory(
+      projectId,
+      sourceHistoryId,
+      file,
+      linkedFileData,
+      destination,
+      userId
+    )
+  }
+
+  // Applies edit operations not yet in a blob; a non-editable file resolves
+  // to itself.
   await file.load('eager', new HistoryBlobStore(sourceHistoryId))
 
   const hash = file.getHash()
   if (hash) {
-    // A file that is not editable is content-addressed by a single blob, so
-    // stream it rather than holding it in memory.
+    // A non-editable file is a single blob, so stream it rather than hold it
+    // in memory.
     const { stream } = await HistoryManager.promises.requestBlob(
       sourceHistoryId,
       hash
@@ -217,7 +235,7 @@ async function _importFromHistory(
       stream,
       linkedFileData,
       name,
-      parentFolderId,
+      destination,
       userId
     )
   }
@@ -227,7 +245,7 @@ async function _importFromHistory(
     file.getContent({ filterTrackedDeletes: true }),
     linkedFileData,
     name,
-    parentFolderId,
+    destination,
     userId
   )
 }
@@ -251,7 +269,6 @@ function _validate(data) {
 }
 
 function _canCreate(data) {
-  // Don't allow creation of linked-files with v1 doc ids
   return data.v1_source_doc_id == null
 }
 

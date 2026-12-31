@@ -12,6 +12,7 @@ import { ConfirmModal, type Action } from '../admin-users/components/user-action
 import {
   ProjectStatusBadge,
   changeOwnerAction,
+  openProjectAction,
   projectActions,
 } from '../shared/project-status'
 import AuditLogTab from '../admin-user/tabs/audit-log-tab'
@@ -88,6 +89,7 @@ function AdminProjectPage() {
 
   // after a purge the page is gone: back to the owner's deleted projects
   const done = (action: Action) => {
+    if (action.key === 'open-project') return
     if (action.key === 'project-purge') {
       window.location.assign(back)
     } else {
@@ -153,7 +155,22 @@ function AdminProjectPage() {
           )}
           {!deleted && (
             <>
-              {linkAction('open_in_new', t('open_project'), `/project/${project.id}`)}
+              <OLTooltip
+                id="admin-project-open"
+                description={t('open_project')}
+                overlayProps={{ placement: 'top' }}
+              >
+                <OLIconButton
+                  variant="ghost"
+                  size="sm"
+                  icon="open_in_new"
+                  className="action-btn"
+                  accessibilityLabel={t('open_project')}
+                  onClick={() =>
+                    setOpen(openProjectAction(t, project.id))
+                  }
+                />
+              </OLTooltip>
               {linkAction(
                 'download',
                 t('download'),

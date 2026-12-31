@@ -2,12 +2,14 @@ import { fromZodError } from 'zod-validation-error'
 import {
   InvalidRequestError,
   InvalidParamsError,
+  handleValidationError,
 } from '@overleaf/validation-tools'
 import Errors, { NotFoundError } from './Errors.js'
 import SessionManager from '../Authentication/SessionManager.mjs'
 import SamlLogHandler from '../SamlLog/SamlLogHandler.mjs'
 import HttpErrorHandler from './HttpErrorHandler.mjs'
 import { plainTextResponse } from '../../infrastructure/Response.mjs'
+import { expectsHtml } from '../../infrastructure/RequestContentTypeDetection.mjs'
 import { expressifyErrorHandler } from '@overleaf/promise-utils'
 
 // Keep in sync with the third-party-datastore service, which matches on this
@@ -53,7 +55,11 @@ async function handleError(error, req, res, next) {
   } else if (error instanceof InvalidParamsError) {
     req.logger.setLevel('warn')
     if (shouldSendErrorResponse) {
-      notFound(req, res)
+      if (expectsHtml(req)) {
+        notFound(req, res)
+      } else {
+        handleValidationError(error, req, res, next)
+      }
     } else {
       // convert into a NotFoundError that the default handler understands
       return next(new NotFoundError('Not found').withCause(error))
@@ -95,6 +101,12 @@ async function handleError(error, req, res, next) {
       res.status(400)
       plainTextResponse(res, error.message)
     }
+  } else if (error instanceof Errors.FileTreeIsInHistoryError) {
+    req.logger.setLevel('warn')
+    if (shouldSendErrorResponse) {
+      res.status(409)
+      plainTextResponse(res, error.message)
+    }
   } else if (error instanceof Errors.NonDeletableEntityError) {
     req.logger.setLevel('warn')
     if (shouldSendErrorResponse) {
@@ -114,10 +126,14 @@ async function handleError(error, req, res, next) {
     }
   } else if (error instanceof InvalidRequestError) {
     req.logger.setLevel('warn')
-    res.status(400)
     if (shouldSendErrorResponse) {
-      const validationError = fromZodError(error.zodError)
-      res.render('general/400', { message: validationError.message })
+      if (expectsHtml(req)) {
+        const validationError = fromZodError(error.zodError)
+        res.status(400)
+        res.render('general/400', { message: validationError.message })
+      } else {
+        handleValidationError(error, req, res, next)
+      }
     }
   } else {
     req.logger.setLevel('error')
@@ -160,6 +176,9 @@ function handleApiError(err, req, res, next) {
     req.logger.setLevel('warn')
     if (shouldSendErrorResponse)
       res.status(422).json({ code: TOO_MANY_FILES_ERROR_CODE })
+  } else if (err instanceof Errors.FileTreeIsInHistoryError) {
+    req.logger.setLevel('warn')
+    if (shouldSendErrorResponse) res.sendStatus(409)
   } else {
     req.logger.setLevel('error')
     if (shouldSendErrorResponse) res.sendStatus(500)

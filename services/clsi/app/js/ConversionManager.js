@@ -34,6 +34,8 @@ async function convertToLaTeXWithLock(conversionId, inputPath, conversionType) {
   const conversionDir = Path.join(Settings.path.compilesDir, conversionId)
   const lock = await LockManager.acquire(conversionDir)
   try {
+    // A conversion runs at once, outside the limit of the compiles.
+    lock.startRun()
     return await convertToLaTeX(
       conversionId,
       conversionDir,
@@ -191,6 +193,8 @@ async function convertLaTeXToDocumentInDirWithLock(
 ) {
   const lock = await LockManager.acquire(compileDir)
   try {
+    // A conversion runs at once, outside the limit of the compiles.
+    lock.startRun()
     return await convertLaTeXToDocumentInDir(
       conversionId,
       compileDir,
@@ -340,6 +344,8 @@ async function convertPDFToJPEGWithLock(conversionId, inputPath, mode) {
   const conversionDir = Path.join(Settings.path.compilesDir, conversionId)
   const lock = await LockManager.acquire(conversionDir)
   try {
+    // A conversion runs at once, outside the limit of the compiles.
+    lock.startRun()
     return await convertPDFToJPEG(conversionId, conversionDir, inputPath, mode)
   } finally {
     lock.release()

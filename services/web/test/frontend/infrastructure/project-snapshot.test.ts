@@ -1,7 +1,13 @@
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
-import { File } from '@overleaf/editor-core'
-import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
+import { File, Snapshot } from '@overleaf/editor-core'
+import {
+  fetchRawChangesSince,
+  ProjectFiles,
+  ProjectSnapshot,
+  SimpleBlobStore,
+  VersionOutsideCurrentChunkError,
+} from '@/infrastructure/project-snapshot'
 
 describe('ProjectSnapshot', function () {
   let snapshot: ProjectSnapshot
@@ -146,15 +152,19 @@ describe('ProjectSnapshot', function () {
 
   function mockChanges() {
     fetchMock.getOnce(
-      `/project/${projectId}/changes?since=1&paginated=true`,
-      changes,
+      `/project/${projectId}/changes?since=1`,
+      { changes, hasMore: false },
       {
         name: 'changes-1',
       }
     )
-    fetchMock.get(`/project/${projectId}/changes?since=2&paginated=true`, [], {
-      name: 'changes-2',
-    })
+    fetchMock.get(
+      `/project/${projectId}/changes?since=2`,
+      { changes: [], hasMore: false },
+      {
+        name: 'changes-2',
+      }
+    )
   }
 
   // fetch-mock doesn't seem to expose the header to the response function,
@@ -799,6 +809,124 @@ describe('ProjectSnapshot', function () {
       await snapshot.refresh()
 
       expect(snapshot.getDocContents('fresh.tex')).to.equal(insertedText)
+    })
+  })
+
+  describe('fetchRawChangesSince', function () {
+    const change = (pathname: string) => ({
+      operations: [
+        { pathname, file: { hash: 'a'.repeat(40), stringLength: 0 } },
+      ],
+      timestamp: '2025-01-01T12:00:00.000Z',
+    })
+
+    afterEach(function () {
+      fetchMock.removeRoutes().clearHistory()
+    })
+
+    it('follows the pages of the whole history', async function () {
+      fetchMock.getOnce(`/project/${projectId}/changes?since=3`, {
+        changes: [change('one.tex')],
+        hasMore: true,
+      })
+      fetchMock.getOnce(`/project/${projectId}/changes?since=4`, {
+        changes: [change('two.tex')],
+        hasMore: false,
+      })
+
+      const changes = await fetchRawChangesSince(projectId, 3)
+
+      expect(changes.map(c => c.operations[0].pathname)).to.deep.equal([
+        'one.tex',
+        'two.tex',
+      ])
+    })
+
+    describe('for a session given a share link', function () {
+      beforeEach(function () {
+        window.metaAttributesCache.set('ol-isRestrictedTokenMember', true)
+      })
+
+      it('reads the current chunk instead of the whole history', async function () {
+        fetchMock.getOnce(
+          `/project/${projectId}/changes-current-chunk?since=3`,
+          { changes: [change('one.tex')] }
+        )
+
+        const changes = await fetchRawChangesSince(projectId, 3)
+
+        expect(changes.map(c => c.operations[0].pathname)).to.deep.equal([
+          'one.tex',
+        ])
+      })
+
+      it('reports a version the current chunk has left behind', async function () {
+        fetchMock.getOnce(
+          `/project/${projectId}/changes-current-chunk?since=3`,
+          409
+        )
+
+        await expect(fetchRawChangesSince(projectId, 3)).to.be.rejectedWith(
+          VersionOutsideCurrentChunkError
+        )
+      })
+
+      it('passes on any other failure', async function () {
+        fetchMock.getOnce(
+          `/project/${projectId}/changes-current-chunk?since=3`,
+          500
+        )
+
+        await expect(fetchRawChangesSince(projectId, 3)).to.be.rejectedWith(
+          Error
+        )
+      })
+    })
+  })
+})
+
+describe('ProjectFiles', function () {
+  const projectId = 'project-id'
+
+  describe('getFileText() over content the snapshot already holds', function () {
+    // Every editable file is preloaded into the snapshot, including the ones the file
+    // tree keeps on the binary side because they were uploaded or linked. The preview
+    // asks for a prefix; answering with the whole of a multi-megabyte file puts it all
+    // in the DOM and leaves the caller to mark as truncated something that was not.
+    const LIMIT = 2 * 1024 * 1024
+    const firstLine = 'name,value\n'
+    const content = firstLine + 'x'.repeat(3 * 1024 * 1024)
+
+    function files() {
+      return new ProjectFiles(
+        Snapshot.fromRaw({ files: { 'data.csv': { content } } }),
+        new SimpleBlobStore(projectId)
+      )
+    }
+
+    it('should cut it to the limit it was given', async function () {
+      const preview = await files().getFileText('data.csv', { maxSize: LIMIT })
+
+      expect(preview, 'cut to the preview limit').to.have.length(LIMIT)
+      expect(preview!.startsWith(firstLine), 'from the start of the file').to.be
+        .true
+    })
+
+    it('should agree with the byte length the caller marks it truncated by', async function () {
+      const projectFiles = files()
+
+      const preview = await projectFiles.getFileText('data.csv', {
+        maxSize: LIMIT,
+      })
+
+      expect(
+        projectFiles.getFileByteLength('data.csv')! > LIMIT,
+        'the caller shows "..." for this'
+      ).to.equal(preview!.length < content.length)
+    })
+
+    it('should answer the whole of it when no limit is asked for', async function () {
+      expect(await files().getFileText('data.csv')).to.equal(content)
     })
   })
 })

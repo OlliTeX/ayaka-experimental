@@ -52,6 +52,7 @@ function makeContainer(joinResponder: JoinResponder) {
     socket as unknown as Socket,
     watchdog,
     ideEmitter as unknown as IdeEventEmitter,
+    sinon.stub(),
     sinon.stub()
   )
   return { container, socket, sent }
@@ -191,7 +192,7 @@ describe('DocumentContainer offline recovery', function () {
 
     // the server has stored our op under its own change id
     container.doc!.clearInflightAndPendingOps()
-    container.doc!.trigger('saved')
+    container.doc!.emit('saved')
 
     expect(container.ranges!.changes.map(change => change.id)).to.deep.equal([
       serverChange.id,

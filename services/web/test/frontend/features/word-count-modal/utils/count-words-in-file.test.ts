@@ -77,8 +77,8 @@ describe('word-count', function () {
     )
 
     expect(this.data).to.deep.include({
-      abstractCharacters: 8,
-      abstractWords: 2,
+      abstractCharacters: 35,
+      abstractWords: 6,
       captionCharacters: 16,
       captionWords: 4,
       footnoteCharacters: 8,
@@ -132,8 +132,8 @@ describe('word-count', function () {
     )
 
     expect(this.data).to.deep.include({
-      abstractCharacters: 8,
-      abstractWords: 2,
+      abstractCharacters: 35,
+      abstractWords: 6,
       captionCharacters: 16,
       captionWords: 4,
       footnoteCharacters: 8,
@@ -161,8 +161,8 @@ describe('word-count', function () {
     const data = countWordsInContent(content as string, 'word-count.tex', this.segmenters)
 
     expect(data).to.deep.include({
-      abstractCharacters: 8,
-      abstractWords: 2,
+      abstractCharacters: 35,
+      abstractWords: 6,
       captionCharacters: 16,
       captionWords: 4,
       footnoteCharacters: 8,

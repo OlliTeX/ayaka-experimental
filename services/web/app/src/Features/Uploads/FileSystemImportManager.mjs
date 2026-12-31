@@ -1,10 +1,14 @@
 import fs from 'node:fs'
 import Path from 'node:path'
 import { callbackify } from 'node:util'
+import { importedFileMetadata, safePathname } from '@overleaf/editor-core'
+import { getStringLengthOfBuffer } from '@overleaf/editor-core/lib/blob_utils.js'
 import EditorController from '../Editor/EditorController.mjs'
 import Errors from '../Errors/Errors.js'
 import FileTypeManager from './FileTypeManager.mjs'
 import SafePath from '../Project/SafePath.mjs'
+import HistoryBlobStore from '../History/HistoryBlobStore.mjs'
+import { setContent } from '../History/HistoryOTContentManager.mjs'
 import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
 
@@ -14,6 +18,7 @@ export default {
   importFile: callbackify(importDir),
   promises: {
     addEntity,
+    addFileToHistory,
     importDir,
     importFile,
   },
@@ -172,6 +177,71 @@ async function addEntity(userId, projectId, folderId, name, fsPath, replace) {
       throw new Error(`unknown import type: ${importInfo.type}`)
     }
   }
+}
+
+/**
+ * Import the file at `fsPath` into a project whose files live in history,
+ * wherever `pathname` has moved to since `baseVersion`.
+ *
+ * An editable file is written as content, so an upload over a doc keeps its
+ * comments and records the difference as an edit (tracked, where track changes
+ * is on). Anything else is written as a blob of the exact bytes.
+ *
+ * @param {string} fsPath
+ * @param {object} destination
+ * @param {string} destination.userId
+ * @param {string} destination.projectId
+ * @param {string} destination.historyId
+ * @param {string} destination.pathname
+ * @param {number} destination.baseVersion - the version `pathname` is taken from
+ * @param {boolean} destination.trackChanges
+ * @return {Promise<{pathname: string}>} the pathname written to
+ */
+async function addFileToHistory(
+  fsPath,
+  { userId, projectId, historyId, pathname, baseVersion, trackChanges }
+) {
+  // Checked here, the one place every file-system write into a history file
+  // tree goes through: Path.join below would normalise a traversal away rather
+  // than reject it.
+  if (!safePathname.isClean(pathname)) {
+    throw new Errors.InvalidNameError(`Invalid path: ${pathname}`)
+  }
+
+  // The filename alone decides doc vs binary, as for an upload into mongo.
+  const importInfo = await importFile(fsPath, Path.join('/', pathname))
+  const opts = { baseVersion, userId, source: 'upload' }
+
+  if (importInfo.type === 'doc') {
+    // Written from the normalised lines, not the bytes on disk.
+    const content = importInfo.lines.join('\n')
+    // Content history cannot hold as text -- too long for one operation, or
+    // outside the basic multilingual plane -- is stored as a blob instead, which
+    // makes the file a binary one. Checked here because an edit built from such
+    // content would be rejected as it was applied.
+    if (getStringLengthOfBuffer(Buffer.from(content)) !== null) {
+      const { pathname: written } = await setContent(
+        projectId,
+        historyId,
+        pathname,
+        {
+          ...opts,
+          content,
+          tracking: trackChanges ? { userId, ts: new Date() } : undefined,
+        }
+      )
+      return { pathname: written }
+    }
+  }
+
+  const blob = await new HistoryBlobStore(historyId).putFile(fsPath)
+  const { pathname: written } = await setContent(
+    projectId,
+    historyId,
+    pathname,
+    { ...opts, blob, metadata: importedFileMetadata(new Date()) }
+  )
+  return { pathname: written }
 }
 
 async function _isSafeOnFileSystem(path) {

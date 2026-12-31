@@ -42,6 +42,8 @@ describe('HistoryOTUpdateManager', function () {
 
     this.RealTimeRedisManager = { sendData: sinon.stub() }
 
+    this.ProjectReferencesQueue = { onDocUpdated: sinon.stub() }
+
     this.HistoryOTUpdateManager = SandboxedModule.require(MODULE_PATH, {
       requires: {
         './Profiler': this.Profiler,
@@ -51,6 +53,7 @@ describe('HistoryOTUpdateManager', function () {
         './ProjectHistoryRedisManager': this.ProjectHistoryRedisManager,
         './HistoryManager': this.HistoryManager,
         './RealTimeRedisManager': this.RealTimeRedisManager,
+        './ProjectReferencesQueue': this.ProjectReferencesQueue,
       },
     })
   })

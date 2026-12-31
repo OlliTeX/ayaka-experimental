@@ -1269,6 +1269,19 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@babel/generator@npm:^7.25.6":
+  version: 7.29.21
+  resolution: "@babel/generator@npm:7.29.21"
+  dependencies:
+    "@babel/parser": "npm:^7.29.21"
+    "@babel/types": "npm:^7.29.20"
+    "@jridgewell/gen-mapping": "npm:^0.3.12"
+    "@jridgewell/trace-mapping": "npm:^0.3.28"
+    jsesc: "npm:^3.0.2"
+  checksum: 10c0/243dbd5f3cb2fa00bdf3997279195c42dd8277b7a6e92d0e57ee6fe0d4bbd7f9ef0a402d96d5ab8adb672bcf1c08c445f9139f44e47c7ae9a35f5f53877cc82d
+  languageName: node
+  linkType: hard
+
 "@babel/generator@npm:^7.28.5, @babel/generator@npm:^7.29.0":
   version: 7.29.1
   resolution: "@babel/generator@npm:7.29.1"
@@ -1636,7 +1649,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@babel/parser@npm:^7.1.0, @babel/parser@npm:^7.20.7":
+"@babel/parser@npm:^7.1.0, @babel/parser@npm:^7.20.7, @babel/parser@npm:^7.29.21":
   version: 7.29.21
   resolution: "@babel/parser@npm:7.29.21"
   dependencies:
@@ -4289,6 +4302,69 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@jazzer.js/bug-detectors@npm:4.0.0":
+  version: 4.0.0
+  resolution: "@jazzer.js/bug-detectors@npm:4.0.0"
+  dependencies:
+    "@jazzer.js/core": "npm:4.0.0"
+    "@jazzer.js/hooking": "npm:4.0.0"
+  checksum: 10c0/d040dd7ac8c0763a76162b896a9d331340aaecddcc09d55774ce3d30c136876218d2537f05f09236f8f49c59d102a3c82a737aa58d73e8f22eed1ccb5346a7f5
+  languageName: node
+  linkType: hard
+
+"@jazzer.js/core@npm:4.0.0":
+  version: 4.0.0
+  resolution: "@jazzer.js/core@npm:4.0.0"
+  dependencies:
+    "@jazzer.js/bug-detectors": "npm:4.0.0"
+    "@jazzer.js/fuzzer": "npm:4.0.0"
+    "@jazzer.js/hooking": "npm:4.0.0"
+    "@jazzer.js/instrumentor": "npm:4.0.0"
+    istanbul-lib-coverage: "npm:^3.2.2"
+    istanbul-lib-report: "npm:^3.0.1"
+    istanbul-reports: "npm:^3.1.7"
+    tmp: "npm:^0.2.5"
+    yargs: "npm:<18.0.0"
+  bin:
+    jazzer: dist/cli.js
+  checksum: 10c0/2923d8eb2b6a5ef7ecd99a118f13e0990805cd83b35d07482592145bf93b3ec0e81e7adff1299b2fa750310e2ca5862a45ab3ae80ff7c910e56e6cfd36bd6157
+  languageName: node
+  linkType: hard
+
+"@jazzer.js/fuzzer@npm:4.0.0":
+  version: 4.0.0
+  resolution: "@jazzer.js/fuzzer@npm:4.0.0"
+  dependencies:
+    bindings: "npm:^1.5.0"
+    cmake-js: "npm:^8.0.0"
+    node-addon-api: "npm:^8.7.0"
+  checksum: 10c0/3e8ff8c309da294f96f4e57df7a6ab9aead3a2d126ab079db46e5c4218e1f3a8b03bf1692bf5582c3deaedcf35030172e7868fec347a3eabff88be8f7cb5cd27
+  languageName: node
+  linkType: hard
+
+"@jazzer.js/hooking@npm:4.0.0":
+  version: 4.0.0
+  resolution: "@jazzer.js/hooking@npm:4.0.0"
+  checksum: 10c0/bf7bc1bf025500bbfe6d25f17df75c5b3bdc7089a498614d39e967b9eaf2b527fa1bff8775f39700f2f3ce3af230d8edd3111728b47cb5932b5b20e27bf5c091
+  languageName: node
+  linkType: hard
+
+"@jazzer.js/instrumentor@npm:4.0.0":
+  version: 4.0.0
+  resolution: "@jazzer.js/instrumentor@npm:4.0.0"
+  dependencies:
+    "@babel/core": "npm:^7.25.2"
+    "@babel/generator": "npm:^7.25.6"
+    "@jazzer.js/fuzzer": "npm:4.0.0"
+    "@jazzer.js/hooking": "npm:4.0.0"
+    istanbul-lib-hook: "npm:^3.0.0"
+    istanbul-lib-instrument: "npm:^6.0.3"
+    proper-lockfile: "npm:^4.1.2"
+    source-map-support: "npm:^0.5.21"
+  checksum: 10c0/f1bd49cb27227a12d1967eaddc4f992c149c366b2b1b002cf6be15d26451dff5fc0484c98af5183ced9ac77c76729440988e878a7e851b1e4004f183ef4bb27b
+  languageName: node
+  linkType: hard
+
 "@jest/pattern@npm:30.0.1":
   version: 30.0.1
   resolution: "@jest/pattern@npm:30.0.1"
@@ -6862,7 +6938,8 @@ __metadata:
     bcrypt: "npm:^6.0.0"
     east: "npm:2.0.3"
     eslint: "npm:^10.4.0"
-    mongodb: "npm:6.12.0"
+    mongodb: "npm:6.22.0"
+    vitest: "npm:4.1.12"
   languageName: unknown
   linkType: soft
 
@@ -7538,6 +7615,7 @@ __metadata:
     pirates: "npm:^4.0.1"
     postcss: "npm:^8.4.31"
     postcss-loader: "npm:^7.3.4"
+    prom-client: "npm:^14.1.1"
     prop-types: "npm:^15.7.2"
     pug: "npm:^3.0.3"
     pug-runtime: "npm:^3.0.1"
@@ -13186,7 +13264,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bindings@npm:^1.2.1":
+"bindings@npm:^1.2.1, bindings@npm:^1.5.0":
   version: 1.5.0
   resolution: "bindings@npm:1.5.0"
   dependencies:
@@ -14238,6 +14316,25 @@ __metadata:
     log: "npm:>= 1.2.0"
     mkdirp: "npm:>= 0.0.1"
   checksum: 10c0/7e6fe85540e46155329b44c8e2969e891f1e211583906721a34edd4bb194b699844a1ed7b7f5ac1444f17868bcd9313fda2ddc06a6626428143a8ee8f47d1594
+  languageName: node
+  linkType: hard
+
+"cmake-js@npm:^8.0.0":
+  version: 8.0.1
+  resolution: "cmake-js@npm:8.0.1"
+  dependencies:
+    debug: "npm:^4.4.3"
+    fs-extra: "npm:^11.3.3"
+    node-api-headers: "npm:^1.8.0"
+    rc: "npm:1.2.8"
+    semver: "npm:^7.7.3"
+    tar: "npm:^7.5.6"
+    url-join: "npm:^4.0.1"
+    which: "npm:^6.0.0"
+    yargs: "npm:^17.7.2"
+  bin:
+    cmake-js: bin/cmake-js
+  checksum: 10c0/b5275f50283a1a17df259db08e44e601ca10de47d73f72d80552da8ad8f8ee1c5bff626e931f342ebd767c83e3bdeda81dfebafe07d9ef6d069405bf1938141c
   languageName: node
   linkType: hard
 
@@ -15634,6 +15731,13 @@ __metadata:
   dependencies:
     type-detect: "npm:^4.0.0"
   checksum: 10c0/264e0613493b43552fc908f4ff87b8b445c0e6e075656649600e1b8a17a57ee03e960156fce7177646e4d2ddaf8e5ee616d76bd79929ff593e5c79e4e5e6c517
+  languageName: node
+  linkType: hard
+
+"deep-extend@npm:^0.6.0":
+  version: 0.6.0
+  resolution: "deep-extend@npm:0.6.0"
+  checksum: 10c0/1c6b0abcdb901e13a44c7d699116d3d4279fdb261983122a3783e7273844d5f2537dc2e1c454a23fcf645917f93fbf8d07101c1d03c015a87faa662755212566
   languageName: node
   linkType: hard
 
@@ -18309,6 +18413,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"fs-extra@npm:^11.3.3":
+  version: 11.4.1
+  resolution: "fs-extra@npm:11.4.1"
+  dependencies:
+    graceful-fs: "npm:^4.2.0"
+    jsonfile: "npm:^6.0.1"
+    universalify: "npm:^2.0.0"
+  checksum: 10c0/15fafc34e0b6c1b59f0f92aae90b5fab44129ad7ebc1362cc593f2dec1d8a765b7b70b40e2bc779ee146f6ff13a736a065ddb991e5b597e294919ccb0c8ff834
+  languageName: node
+  linkType: hard
+
 "fs-extra@npm:^9.0.1, fs-extra@npm:^9.1.0":
   version: 9.1.0
   resolution: "fs-extra@npm:9.1.0"
@@ -19981,7 +20096,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ini@npm:^1.3.5":
+"ini@npm:^1.3.5, ini@npm:~1.3.0":
   version: 1.3.8
   resolution: "ini@npm:1.3.8"
   checksum: 10c0/ec93838d2328b619532e4f1ff05df7909760b6f66d9c9e2ded11e5c1897d6f2f9980c54dd638f88654b00919ce31e827040631eab0a3969e4d1abefa0719516a
@@ -20717,7 +20832,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"istanbul-lib-instrument@npm:^6.0.2":
+"istanbul-lib-instrument@npm:^6.0.2, istanbul-lib-instrument@npm:^6.0.3":
   version: 6.0.3
   resolution: "istanbul-lib-instrument@npm:6.0.3"
   dependencies:
@@ -20766,7 +20881,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"istanbul-reports@npm:^3.0.2, istanbul-reports@npm:^3.1.4, istanbul-reports@npm:^3.2.0":
+"istanbul-reports@npm:^3.0.2, istanbul-reports@npm:^3.1.4, istanbul-reports@npm:^3.1.7, istanbul-reports@npm:^3.2.0":
   version: 3.2.0
   resolution: "istanbul-reports@npm:3.2.0"
   dependencies:
@@ -23908,6 +24023,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"node-addon-api@npm:^8.7.0":
+  version: 8.9.2
+  resolution: "node-addon-api@npm:8.9.2"
+  dependencies:
+    node-gyp: "npm:latest"
+  checksum: 10c0/5cf5231e0da22b22862e6b593982a0e390ca89d022a9ac666c83deceecf20378cb8afe47c456ac1a58a9f62ef60099c950aec05814a287fdfd751d9d154fb12d
+  languageName: node
+  linkType: hard
+
+"node-api-headers@npm:^1.8.0":
+  version: 1.9.0
+  resolution: "node-api-headers@npm:1.9.0"
+  checksum: 10c0/7702eb5218c25ff7cc96b4e342815b3bfe940cbd81f233015799e37dad4f34d34db68aa10945a5243b0c8d074f70fb88d90a553a088a52434c2343e532d50dc2
+  languageName: node
+  linkType: hard
+
 "node-exports-info@npm:^1.6.0":
   version: 1.6.0
   resolution: "node-exports-info@npm:1.6.0"
@@ -24478,9 +24609,13 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "overleaf@workspace:."
   dependencies:
+    "@babel/types": "npm:^7.29.20"
     "@eslint/compat": "npm:^2.1.0"
     "@eslint/js": "npm:^10.0.1"
+    "@jazzer.js/core": "npm:4.0.0"
+    "@overleaf/editor-core": "workspace:*"
     "@overleaf/eslint-plugin": "workspace:*"
+    "@overleaf/ranges-tracker": "workspace:*"
     "@prettier/plugin-pug": "npm:^3.4.0"
     "@types/chai": "npm:^4.3.0"
     "@types/chai-as-promised": "npm:^8.0.2"
@@ -26748,6 +26883,20 @@ __metadata:
   languageName: node
   linkType: hard
 
+"rc@npm:1.2.8":
+  version: 1.2.8
+  resolution: "rc@npm:1.2.8"
+  dependencies:
+    deep-extend: "npm:^0.6.0"
+    ini: "npm:~1.3.0"
+    minimist: "npm:^1.2.0"
+    strip-json-comments: "npm:~2.0.1"
+  bin:
+    rc: ./cli.js
+  checksum: 10c0/24a07653150f0d9ac7168e52943cc3cb4b7a22c0e43c7dff3219977c2fdca5a2760a304a029c20811a0e79d351f57d46c9bde216193a0f73978496afc2b85b15
+  languageName: node
+  linkType: hard
+
 "react-aria@npm:3.48.0":
   version: 3.48.0
   resolution: "react-aria@npm:3.48.0"
@@ -28966,7 +29115,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"source-map-support@npm:^0.5.16, source-map-support@npm:~0.5.20":
+"source-map-support@npm:^0.5.16, source-map-support@npm:^0.5.21, source-map-support@npm:~0.5.20":
   version: 0.5.21
   resolution: "source-map-support@npm:0.5.21"
   dependencies:
@@ -29586,6 +29735,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"strip-json-comments@npm:~2.0.1":
+  version: 2.0.1
+  resolution: "strip-json-comments@npm:2.0.1"
+  checksum: 10c0/b509231cbdee45064ff4f9fd73609e2bcc4e84a4d508e9dd0f31f70356473fde18abfb5838c17d56fb236f5a06b102ef115438de0600b749e818a35fbbc48c43
+  languageName: node
+  linkType: hard
+
 "stripe@npm:23.1.0":
   version: 23.1.0
   resolution: "stripe@npm:23.1.0"
@@ -30098,6 +30254,19 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tar@npm:^7.5.6":
+  version: 7.5.24
+  resolution: "tar@npm:7.5.24"
+  dependencies:
+    "@isaacs/fs-minipass": "npm:^4.0.0"
+    chownr: "npm:^3.0.0"
+    minipass: "npm:^7.1.2"
+    minizlib: "npm:^3.1.0"
+    yallist: "npm:^5.0.0"
+  checksum: 10c0/6e9b955e6af05fdabf0400cd166f45795c7595657906a9afb1a86fe94a491936e1a7c1d068ec9ab8145db0fea66f0294db0a23f2e0183124d110df450f154275
+  languageName: node
+  linkType: hard
+
 "tarn@npm:^3.0.2":
   version: 3.0.2
   resolution: "tarn@npm:3.0.2"
@@ -30542,7 +30711,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tmp@npm:^0.2.3, tmp@npm:~0.2.4":
+"tmp@npm:^0.2.3, tmp@npm:^0.2.5, tmp@npm:~0.2.4":
   version: 0.2.7
   resolution: "tmp@npm:0.2.7"
   checksum: 10c0/59eb55584f2f07210d3231b6a1f6b5c2b9794d8a7b509c8ee867ed2acad6d2245ee2448b7937b676ffbff3155a70077edde8a69f9d7cf0f90c86a62e8910c357
@@ -31276,6 +31445,13 @@ __metadata:
   dependencies:
     punycode: "npm:^2.1.0"
   checksum: 10c0/4ef57b45aa820d7ac6496e9208559986c665e49447cb072744c13b66925a362d96dd5a46c4530a6b8e203e5db5fe849369444440cb22ecfc26c679359e5dfa3c
+  languageName: node
+  linkType: hard
+
+"url-join@npm:^4.0.1":
+  version: 4.0.1
+  resolution: "url-join@npm:4.0.1"
+  checksum: 10c0/ac65e2c7c562d7b49b68edddcf55385d3e922bc1dd5d90419ea40b53b6de1607d1e45ceb71efb9d60da02c681d13c6cb3a1aa8b13fc0c989dfc219df97ee992d
   languageName: node
   linkType: hard
 
@@ -32704,6 +32880,21 @@ __metadata:
     flat: "npm:^5.0.2"
     is-plain-obj: "npm:^2.1.0"
   checksum: 10c0/a5a7d6dc157efa95122e16780c019f40ed91d4af6d2bac066db8194ed0ec5c330abb115daa5a79ff07a9b80b8ea80c925baacf354c4c12edd878c0529927ff03
+  languageName: node
+  linkType: hard
+
+"yargs@npm:<18.0.0":
+  version: 17.7.3
+  resolution: "yargs@npm:17.7.3"
+  dependencies:
+    cliui: "npm:^8.0.1"
+    escalade: "npm:^3.1.1"
+    get-caller-file: "npm:^2.0.5"
+    require-directory: "npm:^2.1.1"
+    string-width: "npm:^4.2.3"
+    y18n: "npm:^5.0.5"
+    yargs-parser: "npm:^21.1.1"
+  checksum: 10c0/7a28572f7e785a57886e34fdbddb9b28756dec552e1453d5f6e7cdd00ad8721a4e8c4321d33683f5e61cacb36ad43258adbb48396b71ec4ed14abee0fc0d0c1f
   languageName: node
   linkType: hard
 

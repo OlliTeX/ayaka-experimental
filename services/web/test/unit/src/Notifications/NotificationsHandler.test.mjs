@@ -1,4 +1,4 @@
-import { assert, beforeEach, describe, it, vi } from 'vitest'
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import path from 'node:path'
 const modulePath = path.join(
@@ -12,9 +12,11 @@ describe('NotificationsHandler', function () {
   const notificationUrl = 'http://notification.overleaf.testing'
 
   beforeEach(async function (ctx) {
+    ctx.RequestFailedError = class RequestFailedError extends Error {}
     ctx.FetchUtils = {
       fetchJson: sinon.stub().resolves(),
       fetchNothing: sinon.stub().resolves(),
+      RequestFailedError: ctx.RequestFailedError,
     }
 
     vi.doMock('@overleaf/settings', () => ({
@@ -47,6 +49,22 @@ describe('NotificationsHandler', function () {
       const unreadNotifications =
         await ctx.handler.promises.getUserNotifications(userId)
       unreadNotifications.length.should.equal(0)
+    })
+
+    it('should return an empty array when the request fails', async function (ctx) {
+      ctx.FetchUtils.fetchJson.rejects(new ctx.RequestFailedError('boom'))
+      const unreadNotifications =
+        await ctx.handler.promises.getUserNotifications(userId)
+      unreadNotifications.length.should.equal(0)
+    })
+
+    it('should throw on a failed request when asked to', async function (ctx) {
+      ctx.FetchUtils.fetchJson.rejects(new ctx.RequestFailedError('boom'))
+      await expect(
+        ctx.handler.promises.getUserNotifications(userId, {
+          throwOnRequestFailure: true,
+        })
+      ).to.be.rejectedWith('boom')
     })
   })
 
@@ -128,6 +146,34 @@ describe('NotificationsHandler', function () {
         }
         assert.deepEqual(args.json, expectedJson)
       })
+    })
+  })
+
+  describe('request failures', function () {
+    beforeEach(function (ctx) {
+      ctx.failure = new ctx.RequestFailedError('500')
+      ctx.FetchUtils.fetchNothing.rejects(ctx.failure)
+    })
+
+    it('swallows them by default', async function (ctx) {
+      await ctx.handler.promises.createNotification(userId, 'k', 't', {}, null)
+      await ctx.handler.promises.markAsReadWithKey(userId, 'k')
+    })
+
+    it('throws them from createNotification when asked', async function (ctx) {
+      const error = await ctx.handler.promises
+        .createNotification(userId, 'k', 't', {}, null, true, {
+          throwOnRequestFailure: true,
+        })
+        .catch(err => err)
+      expect(error).toBe(ctx.failure)
+    })
+
+    it('throws them from markAsReadWithKey when asked', async function (ctx) {
+      const error = await ctx.handler.promises
+        .markAsReadWithKey(userId, 'k', { throwOnRequestFailure: true })
+        .catch(err => err)
+      expect(error).toBe(ctx.failure)
     })
   })
 

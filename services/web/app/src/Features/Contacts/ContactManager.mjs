@@ -7,6 +7,7 @@ async function touchContact(userId, contactId) {
     {
       $inc: { [`contacts.${contactId}.n`]: 1 },
       $set: { [`contacts.${contactId}.ts`]: new Date() },
+      $unset: { [`contacts.${contactId}.hidden`]: true },
     },
     { upsert: true }
   )
@@ -27,6 +28,18 @@ async function addContact(userId, contactId) {
   ])
 }
 
+// hidden contacts are kept so that removal can be undone
+async function setContactHidden(userId, contactId, hidden) {
+  const field = `contacts.${contactId}.hidden`
+  await db.contacts.updateOne(
+    {
+      user_id: new ObjectId(userId.toString()),
+      [`contacts.${contactId}`]: { $exists: true },
+    },
+    hidden ? { $set: { [field]: true } } : { $unset: { [field]: true } }
+  )
+}
+
 // sort by decreasing count, decreasing timestamp.
 // i.e. highest count, most recent first.
 function sortContacts(a, b) {
@@ -35,6 +48,7 @@ function sortContacts(a, b) {
 
 function buildContactIds(contacts, limit) {
   return Object.entries(contacts || {})
+    .filter(([, { hidden }]) => !hidden)
     .map(([id, { n, ts }]) => ({ id, n, ts }))
     .sort(sortContacts)
     .slice(0, limit)
@@ -47,5 +61,6 @@ export default {
   promises: {
     getContactIds,
     addContact,
+    setContactHidden,
   },
 }

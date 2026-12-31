@@ -7,7 +7,6 @@ import UserDeleter from './UserDeleter.mjs'
 import UserGetter from './UserGetter.mjs'
 import UserUpdater from './UserUpdater.mjs'
 import Analytics from '../Analytics/AnalyticsManager.mjs'
-import UserOnboardingEmailManager from './UserOnboardingEmailManager.mjs'
 import UserPostRegistrationAnalyticsManager from './UserPostRegistrationAnalyticsManager.mjs'
 import OError from '@overleaf/o-error'
 
@@ -122,13 +121,12 @@ async function createNewUser(attributes, options = {}) {
 
   if (Features.hasFeature('saas')) {
     try {
-      await UserOnboardingEmailManager.scheduleOnboardingEmail(user)
       await UserPostRegistrationAnalyticsManager.schedulePostRegistrationAnalytics(
         user
       )
     } catch (error) {
       logger.error(
-        OError.tag(error, 'Failed to schedule sending of onboarding email', {
+        OError.tag(error, 'Failed to schedule post registration analytics', {
           userId: user._id,
         })
       )

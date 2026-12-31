@@ -27,11 +27,13 @@ function ClickableElementEnhancer<E extends React.ElementType>({
   ...rest
 }: ClickableElementEnhancerProps<E>) {
   const isClickedRef = useRef(false)
+  const elRef = useRef<Element | null>(null)
   const elRectRef = useRef<DOMRect>()
   const restProps = rest as PolymorphicComponentProps<E>
 
   const handleMouseDown = (e: React.MouseEvent) => {
     isClickedRef.current = true
+    elRef.current = e.currentTarget
     elRectRef.current = (e.target as HTMLElement).getBoundingClientRect()
     onMouseDown?.(e)
   }
@@ -42,6 +44,11 @@ function ClickableElementEnhancer<E extends React.ElementType>({
         isClickedRef.current = false
 
         if (!elRectRef.current) {
+          return
+        }
+
+        // Released on the element, so its own click event handles it
+        if (e.target instanceof Node && elRef.current?.contains(e.target)) {
           return
         }
 
@@ -69,7 +76,13 @@ function ClickableElementEnhancer<E extends React.ElementType>({
     }
   }, [onClick, offset])
 
-  return <PolymorphicComponent onMouseDown={handleMouseDown} {...restProps} />
+  return (
+    <PolymorphicComponent
+      onMouseDown={handleMouseDown}
+      onClick={onClick}
+      {...restProps}
+    />
+  )
 }
 
 export default ClickableElementEnhancer

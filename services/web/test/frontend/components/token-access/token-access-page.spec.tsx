@@ -10,9 +10,6 @@ describe('<TokenAccessPage/>', function () {
     cy.window().then(win => {
       win.metaAttributesCache.set('ol-postUrl', url)
       win.metaAttributesCache.set('ol-user', { email: 'test@example.com' })
-      win.metaAttributesCache.set('ol-splitTestVariants', {
-        'sharing-updates': 'enabled',
-      })
     })
   })
 

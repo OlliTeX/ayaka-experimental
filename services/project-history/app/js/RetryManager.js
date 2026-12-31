@@ -17,6 +17,8 @@ const TEMPORARY_FAILURES = [
   'Error: failed to extend lock',
   'Error: tried to release timed out lock',
   'Error: Timeout',
+  'FetchError: connect timeout',
+  'FetchError: socket hang up',
 ]
 
 const HARD_FAILURES = [

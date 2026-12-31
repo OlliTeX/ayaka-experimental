@@ -126,6 +126,10 @@ const CommandDropdownChild = ({ item }: { item: Entry<TaggedCommand> }) => {
          
         onClick={onClickHandler}
         href={item.href}
+        // Following the link in the editor window fires beforeunload, which
+        // tells a detached PDF window that the editor has closed.
+        target={item.href ? '_blank' : undefined}
+        rel={item.href ? 'noreferrer' : undefined}
         disabled={item.disabled}
         leadingIcon={item.leadingIcon}
         trailingIcon={

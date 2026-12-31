@@ -42,6 +42,11 @@ describe('System messages admin page (#17b/#17c port)', () => {
     cy.mount(<SystemMessagesPage />)
     cy.get('#sm-new-message').type('Maintenance window')
     cy.get('[data-testid=sm-add]').click()
+    cy.get('#admin-user-add-system-message-modal').should('be.visible')
+    cy.get('@addMessage.all').should('have.length', 0)
+    cy.get('#admin-user-add-system-message-modal')
+      .contains('button', 'Post message')
+      .click()
 
     cy.wait('@addMessage').then(interception => {
       expect(interception.request.body).to.deep.equal({
@@ -61,6 +66,11 @@ describe('System messages admin page (#17b/#17c port)', () => {
     // "All pages" is exclusive: checking a surface deselects it
     cy.get('.sm-placement-chip').contains('Editor (IDE)').click()
     cy.get('[data-testid=sm-add]').click()
+    cy.get('#admin-user-add-system-message-modal').should('be.visible')
+    cy.get('@addMessage.all').should('have.length', 0)
+    cy.get('#admin-user-add-system-message-modal')
+      .contains('button', 'Post message')
+      .click()
 
     cy.wait('@addMessage').then(interception => {
       expect(interception.request.body).to.deep.equal({
@@ -114,11 +124,12 @@ describe('System messages admin page (#17b/#17c port)', () => {
 
   it('clears all messages after confirmation', function () {
     cy.mount(<SystemMessagesPage />)
-    const clear = cy.get('[data-testid=sm-clear]')
-    // first click arms the confirmation, second click fires the request
-    clear.click()
-    cy.get('[data-testid=sm-clear-confirm]').should('exist')
-    cy.get('[data-testid=sm-clear-confirm]').click()
+    cy.get('[data-testid=sm-clear]').click()
+    cy.get('#admin-user-clear-system-messages-modal').should('be.visible')
+    cy.get('@clearMessages.all').should('have.length', 0)
+    cy.get('#admin-user-clear-system-messages-modal')
+      .contains('button', 'Clear all messages')
+      .click()
 
     cy.wait('@clearMessages')
     cy.get('[data-testid=sm-toast]')

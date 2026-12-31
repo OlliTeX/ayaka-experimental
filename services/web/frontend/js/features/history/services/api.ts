@@ -7,7 +7,10 @@ import { FileDiff, FileRemoved } from './types/file'
 import { FetchUpdatesResponse } from './types/update'
 import { Label } from './types/label'
 import { DocDiffResponse } from './types/doc'
-import { RestoreFileResponse } from './types/restore-file'
+import {
+  RestoreFileResponse,
+  RestoreProjectResponse,
+} from './types/restore-file'
 
 const BATCH_SIZE = 10
 
@@ -105,7 +108,8 @@ export function restoreFileToVersion(
 }
 
 export function restoreProjectToVersion(projectId: string, version: number) {
-  return postJSON(`/project/${projectId}/revert-project`, {
-    body: { version },
-  })
+  return postJSON<RestoreProjectResponse>(
+    `/project/${projectId}/revert-project`,
+    { body: { version } }
+  )
 }

@@ -885,10 +885,10 @@ export function getPathsAtVersion(req, res, next) {
   })
 }
 
-export function healthCheck(req, res) {
+export function smokeTest(req, res) {
   HealthChecker.check(err => {
     if (err != null) {
-      logger.err({ err }, 'error performing health check')
+      logger.err({ err }, 'error performing smoke test')
       res.sendStatus(500)
     } else {
       res.sendStatus(200)

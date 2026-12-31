@@ -1,7 +1,7 @@
 import React from 'react'
 import OLFormControl from '@/shared/components/ol/ol-form-control'
 
-interface FormFieldInputProps extends React.ComponentProps<typeof OLFormControl> {
+type FormFieldInputProps = React.ComponentProps<typeof OLFormControl> & {
   value: string
   placeholder?: string
   onChange: React.ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement>

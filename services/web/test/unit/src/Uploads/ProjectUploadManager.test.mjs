@@ -98,11 +98,7 @@ describe('ProjectUploadManager', function () {
         .withArgs(ctx.mainContent)
         .returns(ctx.projectName),
     }
-    ctx.DocumentUpdaterHandler = {
-      promises: {
-        updateProjectStructure: sinon.stub().resolves(),
-      },
-    }
+    ctx.notifyProjectStructureChanged = sinon.stub().resolves()
     ctx.FileStoreHandler = {
       promises: {
         uploadFileFromDiskWithHistoryId: sinon.stub().resolves({
@@ -179,9 +175,9 @@ describe('ProjectUploadManager', function () {
     }))
 
     vi.doMock(
-      '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler',
+      '../../../../app/src/Features/Project/ProjectStructureNotifier.mts',
       () => ({
-        default: ctx.DocumentUpdaterHandler,
+        notifyProjectStructureChanged: ctx.notifyProjectStructureChanged,
       })
     )
 
@@ -285,16 +281,15 @@ describe('ProjectUploadManager', function () {
       })
 
       it('should notify document updater', function (ctx) {
-        ctx.DocumentUpdaterHandler.promises.updateProjectStructure.should.have.been.calledWith(
-          ctx.project._id,
+        ctx.notifyProjectStructureChanged.should.have.been.calledWith(
+          ctx.project._id.toString(),
           ctx.project.overleaf.history.id,
-          ctx.ownerId,
           {
             newDocs: ctx.docEntries,
             newFiles: ctx.fileEntries,
             newProject: { version: ctx.newProjectVersion },
           },
-          null
+          { userId: ctx.ownerId.toString() }
         )
       })
 
@@ -418,16 +413,15 @@ describe('ProjectUploadManager', function () {
     })
 
     it('should notify document updater', function (ctx) {
-      ctx.DocumentUpdaterHandler.promises.updateProjectStructure.should.have.been.calledWith(
-        ctx.project._id,
+      ctx.notifyProjectStructureChanged.should.have.been.calledWith(
+        ctx.project._id.toString(),
         ctx.project.overleaf.history.id,
-        ctx.ownerId,
         {
           newDocs: ctx.docEntries,
           newFiles: ctx.fileEntries,
           newProject: { version: ctx.newProjectVersion },
         },
-        null
+        { userId: ctx.ownerId.toString() }
       )
     })
 

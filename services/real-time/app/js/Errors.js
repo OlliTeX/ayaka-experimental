@@ -10,8 +10,15 @@ class ClientRequestedMissingOpsError extends OError {
 }
 
 class CodedError extends OError {
-  constructor(message, code) {
-    super(message, { code })
+  /**
+   * @param {string} message
+   * @param {string} code - the only part of this the client is told, see
+   *   Router._handleError
+   * @param {Object} [info] - extra logging context; stays server side
+   * @param {Error} [cause]
+   */
+  constructor(message, code, info, cause) {
+    super(message, { ...info, code }, cause)
   }
 }
 

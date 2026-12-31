@@ -226,4 +226,29 @@ describe('ChatApiHandler', function () {
       expect(ctx.result).to.deep.equal(ctx.chatResponse)
     })
   })
+
+  describe('chat api paths', function () {
+    it('refuses an id that would take the request to another path', async function (ctx) {
+      await expect(
+        ctx.ChatApiHandler.promises.getThread(ctx.project_id, '../../admin')
+      ).to.be.rejected
+      expect(ctx.FetchUtils.fetchJson).not.to.have.been.called
+    })
+
+    it('asks chat to report the change as a query parameter', async function (ctx) {
+      ctx.FetchUtils.fetchJson.resolves({ changed: true })
+      await ctx.ChatApiHandler.promises.deleteThreadReportingChange(
+        ctx.project_id,
+        'thread-id'
+      )
+      ctx.FetchUtils.fetchJson.should.have.been.calledWith(
+        sinon.match(
+          url =>
+            url.toString() ===
+            `${ctx.settings.apis.chat.internal_url}/project/${ctx.project_id}/thread/thread-id?report_change=1`
+        ),
+        { method: 'DELETE' }
+      )
+    })
+  })
 })

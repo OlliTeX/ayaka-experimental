@@ -170,7 +170,11 @@ describe('ProjectDownloadsController', function () {
 
     it("should look up the project's name", function (ctx) {
       return ctx.ProjectGetter.getProject
-        .calledWith(ctx.project_id, { name: true, 'overleaf.history.id': true })
+        .calledWith(ctx.project_id, {
+          name: true,
+          'overleaf.history.id': true,
+          'overleaf.history.otMigrationStage': true,
+        })
         .should.equal(true)
     })
 
@@ -196,6 +200,54 @@ describe('ProjectDownloadsController', function () {
           ctx.req.ip
         )
         .should.equal(true)
+    })
+  })
+
+  describe('downloadProject of a project whose file tree lives in history', function () {
+    function downloadAtStage(ctx, otMigrationStage) {
+      ctx.stream = { pipe: sinon.stub() }
+      ctx.ProjectZipStreamManager.createZipStreamForProject = sinon
+        .stub()
+        .yields(null, ctx.stream)
+      ctx.req.params = { Project_id: ctx.project_id }
+      ctx.req.ip = '192.168.1.1'
+      ctx.req.session = { user: { _id: 'user-id-123' } }
+      ctx.ProjectGetter.getProject = sinon.stub().callsArgWith(2, null, {
+        name: 'a project',
+        overleaf: { history: { id: 123, otMigrationStage } },
+      })
+      ctx.DocumentUpdaterHandler.flushProjectToMongo = sinon
+        .stub()
+        .callsArgWith(1)
+      ctx.Metrics.inc = sinon.stub()
+      ctx.ProjectDownloadsController.downloadProject(ctx.req, ctx.res, ctx.next)
+    }
+
+    it('zips from history although the flag is off', function (ctx) {
+      downloadAtStage(ctx, 11)
+      sinon.assert.calledWith(
+        ctx.ProjectZipStreamManager.createZipStreamForProject,
+        ctx.project_id,
+        true
+      )
+    })
+
+    it('leaves a project below the gate to the flag', function (ctx) {
+      downloadAtStage(ctx, 1)
+      sinon.assert.calledWith(
+        ctx.ProjectZipStreamManager.createZipStreamForProject,
+        ctx.project_id,
+        false
+      )
+    })
+
+    it('asks for the stage along with the history id', function (ctx) {
+      downloadAtStage(ctx, 11)
+      sinon.assert.calledWith(ctx.ProjectGetter.getProject, ctx.project_id, {
+        name: true,
+        'overleaf.history.id': true,
+        'overleaf.history.otMigrationStage': true,
+      })
     })
   })
 
@@ -576,7 +628,7 @@ describe('ProjectDownloadsController', function () {
           {
             conversionId: '12345678-1234-4234-8234-123456789012',
             buildId: '0123456789a-0123456789abcdef',
-            clsiServerId: null,
+            clsiServerId: undefined,
             file: 'output.docx',
           }
         )
@@ -742,6 +794,39 @@ describe('ProjectDownloadsController', function () {
       })
     })
 
+    describe('when conversion fails with a DocumentConversionError carrying a code', function () {
+      beforeEach(async function (ctx) {
+        ctx.projectId = '5e9b1c2a3b4c5d6e7f8a9b0c'
+        ctx.userId = 'test-user-id'
+        ctx.req.params = { Project_id: ctx.projectId, type: 'docx' }
+        ctx.req.query = {}
+        ctx.req.session = { user: { _id: ctx.userId } }
+
+        ctx.res.json = sinon.stub().returns(ctx.res)
+
+        ctx.SessionManager.getLoggedInUserId.returns(ctx.userId)
+        ctx.DocumentConversionManager.promises.convertProjectToDocument.rejects(
+          new DocumentConversionError('The conversion timed out.', {
+            code: 'timeout',
+          })
+        )
+
+        await ctx.ProjectDownloadsController.exportProjectConversion(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+      })
+
+      it('should respond with 422, the message and the code', function (ctx) {
+        expect(ctx.res.statusCode).to.equal(422)
+        sinon.assert.calledWith(ctx.res.json, {
+          error: 'The conversion timed out.',
+          code: 'timeout',
+        })
+      })
+    })
+
     describe('when conversion fails with a DocumentConversionError', function () {
       beforeEach(async function (ctx) {
         ctx.projectId = '5e9b1c2a3b4c5d6e7f8a9b0c'
@@ -764,10 +849,11 @@ describe('ProjectDownloadsController', function () {
         )
       })
 
-      it('should respond with 422 and the pandoc message', function (ctx) {
+      it('should respond with 422 and the pandoc message, without a code', function (ctx) {
         expect(ctx.res.statusCode).to.equal(422)
         sinon.assert.calledWith(ctx.res.json, {
           error: 'parse error at line 5',
+          code: undefined,
         })
       })
 

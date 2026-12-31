@@ -4,6 +4,7 @@ import OError from '@overleaf/o-error'
 import express from 'express'
 import * as Errors from './Errors.js'
 import * as Router from './Router.js'
+import { isShuttingDown, timeSinceShutdown } from './GracefulShutdown.js'
 import { handleValidationError } from '@overleaf/validation-tools'
 
 const HistoryLogger = logger.initialize('project-history').logger
@@ -39,6 +40,45 @@ HistoryLogger.addSerializers({
 })
 
 export const app = express()
+
+// Project ids, versions and hashes, so late requests group by route rather than
+// each being unique. The segment after a version is a user filename on the
+// snapshot, ranges and metadata routes, and nothing else sits in that position.
+function normalizePath(path) {
+  const segments = path.split('/')
+  return segments
+    .map((segment, i) => {
+      if (
+        /^[0-9a-f]{24}$/.test(segment) ||
+        /^[0-9a-f]{40}$/.test(segment) ||
+        /^\d+$/.test(segment)
+      ) {
+        return ':id'
+      }
+      return segments[i - 2] === 'version' ? ':filename' : segment
+    })
+    .join('/')
+}
+
+// Ahead of the body parsers, so a late request rejected for an oversized or
+// malformed body is still logged and still told to close the connection.
+app.use(function (req, res, next) {
+  if (isShuttingDown()) {
+    // The path only: the query string carries a pathname on some routes, and
+    // would carry a credential a future endpoint accepted as a parameter.
+    logger.warn(
+      {
+        method: req.method,
+        path: normalizePath(req.path),
+        timeSinceShutdown: timeSinceShutdown(),
+      },
+      'request received after shutting down'
+    )
+    res.set('Connection', 'close')
+  }
+  next()
+})
+
 app.use(express.json())
 app.use(express.urlencoded({ extended: true }))
 app.use(Metrics.http.monitor(logger))

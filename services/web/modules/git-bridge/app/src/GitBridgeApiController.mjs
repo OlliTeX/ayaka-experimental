@@ -17,8 +17,13 @@ import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEn
 import FileWriter from '../../../../app/src/infrastructure/FileWriter.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
 import SafePath from '../../../../app/src/Features/Project/SafePath.mjs'
+import redactUrl from '../../../../app/src/infrastructure/UrlRedaction.mjs'
 import EditorController from '../../../../app/src/Features/Editor/EditorController.mjs'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
+import {
+  getAllowedGitBridgeOrigins,
+  validateSnapshotUrls,
+} from './SnapshotUrlValidation.mjs'
 
 /**
  * GET /api/v0/docs/:project_id
@@ -245,7 +250,7 @@ async function getSnapshot(req, res, next) {
         // /project/:project_id/version/:version/:pathname
         const blobUrl = `${settings.apis.v1_history.url}/projects/${projectId}/blobs/${hash}?token=${generateHistoryToken(projectId)}`
         logger.debug(
-          { projectId, pathname, blobUrl },
+          { projectId, pathname, blobUrl: redactUrl(blobUrl) },
           'Generated blob URL for binary file'
         )
         atts.push([blobUrl, pathname])
@@ -312,7 +317,17 @@ async function postSnapshot(req, res, next) {
     }
 
     logger.info(
-      { projectId, latestVerId, files: files, postbackUrl },
+      {
+        projectId,
+        latestVerId,
+        files: Array.isArray(files)
+          ? files.map(file => ({
+              ...file,
+              url: file.url ? redactUrl(file.url) : file.url,
+            }))
+          : files,
+        postbackUrl: redactUrl(postbackUrl),
+      },
       'Received snapshot push'
     )
 
@@ -343,6 +358,19 @@ async function postSnapshot(req, res, next) {
         status: 409,
         code: 'outOfDate',
         message: 'Out of Date',
+      })
+    }
+
+    const urlValidation = validateSnapshotUrls(
+      projectId,
+      files,
+      postbackUrl,
+      getAllowedGitBridgeOrigins(settings)
+    )
+    if (!urlValidation.valid) {
+      return res.status(400).json({
+        code: 'invalidFiles',
+        errors: urlValidation.errors,
       })
     }
 
@@ -598,10 +626,13 @@ async function sendPostback(postbackUrl, data) {
       },
       body: JSON.stringify(data),
     })
-    logger.debug({ postbackUrl, data }, 'Postback sent successfully')
+    logger.debug(
+      { postbackUrl: redactUrl(postbackUrl), data },
+      'Postback sent successfully'
+    )
   } catch (err) {
     logger.error(
-      { err, postbackUrl, data },
+      { err, postbackUrl: redactUrl(postbackUrl), data },
       'Failed to send postback to git-bridge'
     )
     throw err

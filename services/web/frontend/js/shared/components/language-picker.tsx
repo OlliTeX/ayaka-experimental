@@ -54,8 +54,9 @@ function LanguagePicker({ showHeader } = { showHeader: false }) {
               <li role="none" key={subdomain} translate="no">
                 <OLDropdownItem
                   href={`${subdomainDetails.url}${currentUrlWithQueryParams}`}
+                  lang={subdomainDetails.lngCode}
                   active={isActive}
-                  aria-current={isActive ? 'true' : false}
+                  aria-current={isActive ? 'true' : undefined}
                   trailingIcon={isActive ? 'check' : null}
                 >
                   {translatedLanguages?.[subdomainDetails.lngCode]}

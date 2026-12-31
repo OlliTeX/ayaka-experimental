@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import { Readable } from 'node:stream'
+import { HistoryV1Client } from '@overleaf/editor-core/lib/client'
 
 const modulePath =
   '../../../../app/src/Features/LinkedFiles/ProjectFileAgent.mjs'
 
 const SOURCE_BLOB_HASH = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 const SOURCE_CONTENT = 'source content'
+const RANGES_BLOB_HASH = 'b1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 
 function rawChunk(files, changes = []) {
   return {
@@ -21,7 +23,7 @@ describe('ProjectFileAgent', function () {
   beforeEach(async function (ctx) {
     ctx.projectId = 'project-id'
     ctx.fileName = 'linked-file.txt'
-    ctx.parentFolderId = 'parent-folder-id'
+    ctx.destination = { parentFolderId: 'parent-folder-id' }
     ctx.userId = 'user-id'
     ctx.linkedFileData = {
       provider: 'project_file',
@@ -35,6 +37,7 @@ describe('ProjectFileAgent', function () {
     }
     ctx.file = { _id: 'new-file-id' }
     ctx.blobStoreHashes = []
+    ctx.rangesBlobs = {}
 
     ctx.AuthorizationManager = {
       promises: { canUserReadProject: sinon.stub().resolves(true) },
@@ -56,6 +59,7 @@ describe('ProjectFileAgent', function () {
         getSourceProject: sinon.stub().resolves(ctx.sourceProject),
         importContent: sinon.stub().resolves(ctx.file),
         importFromStream: sinon.stub().resolves(ctx.file),
+        importBlobFromHistory: sinon.stub().resolves({ _id: null }),
       },
     }
     ctx.HistoryManager = {
@@ -64,8 +68,18 @@ describe('ProjectFileAgent', function () {
         requestBlob: sinon
           .stub()
           .resolves({ stream: Readable.from([SOURCE_CONTENT]) }),
-        getLatestHistoryWithHistoryId: sinon.stub(),
       },
+    }
+    ctx.historyClient = {
+      getLatestChunk: sinon.stub(),
+      getAllChangesSince: sinon.stub().resolves([]),
+      // The chunk fold is the library's, over the stubbed chunk read: what a
+      // test says about a chunk is then what the code under test sees.
+      getHeadSnapshot: historyId =>
+        HistoryV1Client.prototype.getHeadSnapshot.call(
+          ctx.historyClient,
+          historyId
+        ),
     }
 
     vi.doMock(
@@ -95,6 +109,10 @@ describe('ProjectFileAgent', function () {
       () => ({ default: ctx.HistoryManager })
     )
     vi.doMock(
+      '../../../../app/src/Features/History/HistoryV1Client.mjs',
+      () => ({ default: ctx.historyClient })
+    )
+    vi.doMock(
       '../../../../app/src/Features/History/HistoryBlobStore.mjs',
       () => ({
         default: class {
@@ -106,11 +124,16 @@ describe('ProjectFileAgent', function () {
             ctx.blobStoreHashes.push(hash)
             return SOURCE_CONTENT
           }
+
+          async getObject(hash) {
+            ctx.blobStoreHashes.push(hash)
+            return ctx.rangesBlobs[hash]
+          }
         },
       })
     )
-    // Import the error classes from the same module graph as the module under
-    // test, so that instanceof checks on both sides agree.
+    // From the same module graph as the module under test, so instanceof
+    // checks agree.
     ctx.Errors = (
       await import('../../../../app/src/Features/Errors/Errors.js')
     ).default
@@ -123,7 +146,7 @@ describe('ProjectFileAgent', function () {
         ctx.projectId,
         ctx.linkedFileData,
         ctx.fileName,
-        ctx.parentFolderId,
+        ctx.destination,
         ctx.userId,
         ctx.historySource
       )
@@ -197,7 +220,7 @@ describe('ProjectFileAgent', function () {
         'source\ncontent',
         ctx.linkedFileData,
         ctx.fileName,
-        ctx.parentFolderId,
+        ctx.destination,
         ctx.userId
       )
     })
@@ -245,15 +268,14 @@ describe('ProjectFileAgent', function () {
       await ctx.createLinkedFile()
 
       expect(ctx.HistoryManager.promises.flushProject).to.not.have.been.called
-      expect(ctx.HistoryManager.promises.getLatestHistoryWithHistoryId).to.not
-        .have.been.called
+      expect(ctx.historyClient.getLatestChunk).to.not.have.been.called
     })
   })
 
   describe('with the source in the history snapshot', function () {
     beforeEach(function (ctx) {
       ctx.historySource = true
-      ctx.HistoryManager.promises.getLatestHistoryWithHistoryId.resolves(
+      ctx.historyClient.getLatestChunk.resolves(
         rawChunk({
           'test.txt': {
             hash: SOURCE_BLOB_HASH,
@@ -272,14 +294,12 @@ describe('ProjectFileAgent', function () {
       expect(ctx.HistoryManager.promises.flushProject).to.have.been.calledWith(
         'source-project-id'
       )
-      expect(
-        ctx.HistoryManager.promises.getLatestHistoryWithHistoryId
-      ).to.have.been.calledWith('source-history-id')
+      expect(ctx.historyClient.getLatestChunk).to.have.been.calledWith(
+        'source-history-id'
+      )
       expect(
         ctx.HistoryManager.promises.flushProject
-      ).to.have.been.calledBefore(
-        ctx.HistoryManager.promises.getLatestHistoryWithHistoryId
-      )
+      ).to.have.been.calledBefore(ctx.historyClient.getLatestChunk)
     })
 
     it('does not look up the source path in the project tree', async function (ctx) {
@@ -287,6 +307,19 @@ describe('ProjectFileAgent', function () {
 
       expect(ctx.ProjectLocator.promises.findElementByPath).to.not.have.been
         .called
+    })
+
+    it('reads from history for a source project whose tree is in history', async function (ctx) {
+      ctx.historySource = false
+      ctx.sourceProject.overleaf.history.otMigrationStage = 11
+
+      expect(await ctx.createLinkedFile()).to.equal('new-file-id')
+
+      expect(ctx.ProjectLocator.promises.findElementByPath).to.not.have.been
+        .called
+      expect(ctx.historyClient.getLatestChunk).to.have.been.calledWith(
+        'source-history-id'
+      )
     })
 
     it('imports the content of an editable file', async function (ctx) {
@@ -301,14 +334,14 @@ describe('ProjectFileAgent', function () {
         SOURCE_CONTENT,
         ctx.linkedFileData,
         ctx.fileName,
-        ctx.parentFolderId,
+        ctx.destination,
         ctx.userId
       )
       expect(ctx.HistoryManager.promises.requestBlob).to.not.have.been.called
     })
 
     it('streams the blob of a file that is not editable', async function (ctx) {
-      ctx.HistoryManager.promises.getLatestHistoryWithHistoryId.resolves(
+      ctx.historyClient.getLatestChunk.resolves(
         rawChunk({
           'test.txt': {
             hash: SOURCE_BLOB_HASH,
@@ -331,7 +364,7 @@ describe('ProjectFileAgent', function () {
     })
 
     it('imports the content of a file with pending edits', async function (ctx) {
-      ctx.HistoryManager.promises.getLatestHistoryWithHistoryId.resolves(
+      ctx.historyClient.getLatestChunk.resolves(
         rawChunk(
           {
             'test.txt': {
@@ -364,7 +397,7 @@ describe('ProjectFileAgent', function () {
         `edited ${SOURCE_CONTENT}`,
         ctx.linkedFileData,
         ctx.fileName,
-        ctx.parentFolderId,
+        ctx.destination,
         ctx.userId
       )
       expect(ctx.HistoryManager.promises.requestBlob).to.not.have.been.called
@@ -383,7 +416,7 @@ describe('ProjectFileAgent', function () {
     })
 
     it('reports a source path that is a folder', async function (ctx) {
-      ctx.HistoryManager.promises.getLatestHistoryWithHistoryId.resolves(
+      ctx.historyClient.getLatestChunk.resolves(
         rawChunk({
           'folder/test.txt': {
             hash: SOURCE_BLOB_HASH,
@@ -397,13 +430,139 @@ describe('ProjectFileAgent', function () {
       )
     })
 
+    describe('with a pathname as the destination', function () {
+      beforeEach(function (ctx) {
+        ctx.destination = { pathname: 'refs/linked.bib', baseVersion: 7 }
+      })
+
+      it('copies the blob of an editable file', async function (ctx) {
+        expect(await ctx.createLinkedFile()).to.equal(null)
+
+        expect(
+          ctx.LinkedFilesHandler.promises.importBlobFromHistory
+        ).to.have.been.calledWith(
+          ctx.projectId,
+          'source-history-id',
+          sinon.match.any,
+          ctx.linkedFileData,
+          ctx.destination,
+          ctx.userId
+        )
+        const sourceFile =
+          ctx.LinkedFilesHandler.promises.importBlobFromHistory.firstCall
+            .args[2]
+        expect(sourceFile.getHash()).to.equal(SOURCE_BLOB_HASH)
+        expect(ctx.blobStoreHashes).to.deep.equal([])
+        expect(ctx.HistoryManager.promises.requestBlob).to.not.have.been.called
+        expect(ctx.LinkedFilesHandler.promises.importContent).to.not.have.been
+          .called
+      })
+
+      it('reads a file whose blob may hold tracked-deleted text', async function (ctx) {
+        ctx.rangesBlobs[RANGES_BLOB_HASH] = {
+          comments: [],
+          trackedChanges: [
+            {
+              range: { pos: 0, length: 'source '.length },
+              tracking: {
+                type: 'delete',
+                userId: 'author-id',
+                ts: '2026-08-11T09:00:00.000Z',
+              },
+            },
+          ],
+        }
+        ctx.historyClient.getLatestChunk.resolves(
+          rawChunk({
+            'test.txt': {
+              hash: SOURCE_BLOB_HASH,
+              stringLength: SOURCE_CONTENT.length,
+              rangesHash: RANGES_BLOB_HASH,
+            },
+          })
+        )
+
+        await ctx.createLinkedFile()
+
+        expect(ctx.LinkedFilesHandler.promises.importBlobFromHistory).to.not
+          .have.been.called
+        expect(
+          ctx.LinkedFilesHandler.promises.importContent
+        ).to.have.been.calledWith(
+          ctx.projectId,
+          'content',
+          ctx.linkedFileData,
+          ctx.fileName,
+          ctx.destination,
+          ctx.userId
+        )
+      })
+
+      it('copies the blob of a file that is not editable', async function (ctx) {
+        ctx.historyClient.getLatestChunk.resolves(
+          rawChunk({
+            'test.txt': {
+              hash: SOURCE_BLOB_HASH,
+              byteLength: SOURCE_CONTENT.length,
+            },
+          })
+        )
+
+        await ctx.createLinkedFile()
+
+        expect(ctx.LinkedFilesHandler.promises.importBlobFromHistory).to.have
+          .been.called
+        expect(ctx.LinkedFilesHandler.promises.importFromStream).to.not.have
+          .been.called
+      })
+
+      it('imports the content of a file with pending edits', async function (ctx) {
+        ctx.historyClient.getLatestChunk.resolves(
+          rawChunk(
+            {
+              'test.txt': {
+                hash: SOURCE_BLOB_HASH,
+                stringLength: SOURCE_CONTENT.length,
+              },
+            },
+            [
+              {
+                operations: [
+                  {
+                    pathname: 'test.txt',
+                    textOperation: ['edited ', SOURCE_CONTENT.length],
+                  },
+                ],
+                timestamp: '2026-08-11T09:00:00.000Z',
+              },
+            ]
+          )
+        )
+
+        await ctx.createLinkedFile()
+
+        expect(ctx.LinkedFilesHandler.promises.importBlobFromHistory).to.not
+          .have.been.called
+        expect(
+          ctx.LinkedFilesHandler.promises.importContent
+        ).to.have.been.calledWith(
+          ctx.projectId,
+          `edited ${SOURCE_CONTENT}`,
+          ctx.linkedFileData,
+          ctx.fileName,
+          ctx.destination,
+          ctx.userId
+        )
+      })
+    })
+
     it('reads the snapshot when refreshing too', async function (ctx) {
       expect(
         await ctx.ProjectFileAgent.promises.refreshLinkedFile(
           ctx.projectId,
           ctx.linkedFileData,
           ctx.fileName,
-          ctx.parentFolderId,
+          ctx.destination,
           ctx.userId,
           true
         )

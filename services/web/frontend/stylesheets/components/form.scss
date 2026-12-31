@@ -16,6 +16,7 @@
 
 @mixin form-check-light {
   --checkbox-label-color: var(--content-primary);
+  --checkbox-description-color: var(--content-secondary);
   --checkbox-border-color: var(--border-primary);
   --checkbox-bg: var(--bg-light-primary);
 
@@ -58,6 +59,7 @@
 
 @mixin form-check-dark {
   --checkbox-label-color: var(--content-primary-dark);
+  --checkbox-description-color: var(--content-secondary-dark);
   --checkbox-border-color: var(--border-primary-dark);
   --checkbox-bg: var(--bg-dark-primary);
 
@@ -136,6 +138,7 @@
   --input-placeholder-content: var(--content-placeholder);
   --input-border-hover: var(--border-hover);
   --input-field-content-disabled: var(--content-disabled);
+  --input-border-active: var(--border-active);
 }
 
 @mixin dark-input {
@@ -145,6 +148,7 @@
   --input-placeholder-content: var(--content-placeholder-dark);
   --input-border-hover: var(--border-hover-dark);
   --input-field-content-disabled: var(--content-disabled-dark);
+  --input-border-active: var(--border-active-dark);
 }
 
 :root {
@@ -324,6 +328,8 @@
 }
 
 .form-check-label-description {
+  color: var(--checkbox-description-color);
+
   .form-text-inner {
     margin-top: var(--spacing-01) !important;
   }
@@ -430,6 +436,29 @@
         var(--icon-width)
     );
   }
+
+  .form-control-end-icon:has(> .form-control-counter) {
+    pointer-events: none;
+
+    > :not(.form-control-counter) {
+      pointer-events: auto;
+    }
+  }
+
+  //  `--form-control-counter-width` allows consuming components to determine space needed based on max input character length
+  &:has(> .form-control-end-icon > .form-control-counter)
+    .form-control-offset-end {
+    padding-right: calc(
+      var(--form-control-padding-x) + var(--form-control-icon-offset-y) +
+        var(--form-control-counter-width)
+    );
+  }
+
+  .form-control-counter {
+    color: var(--content-secondary);
+    font-size: var(--font-size-02);
+    white-space: nowrap;
+  }
 }
 
 .form-control {
@@ -446,10 +475,10 @@
   &:focus-visible,
   &:invalid:focus-visible,
   &.is-invalid:focus-visible {
-    color: $input-focus-color;
-    background-color: $input-focus-bg;
+    color: var(--input-field-color);
+    background-color: var(--input-field-bg);
     outline: 0;
-    border-color: $input-focus-border-color;
+    border-color: var(--input-border-active);
     box-shadow: $input-focus-box-shadow;
   }
 }
@@ -533,6 +562,7 @@ input[type='range'] {
 input.form-control[type='text'],
 input.form-control[type='search'],
 input.form-control[type='number'],
+input.form-control[type='email'],
 input.form-control[type='url'],
 textarea.form-control {
   color: var(--input-field-color);
@@ -558,6 +588,6 @@ textarea.form-control {
   &:focus-visible {
     color: var(--input-field-color);
     background-color: var(--input-field-bg);
-    border-color: var(--input-border-hover);
+    border-color: var(--input-border-active);
   }
 }

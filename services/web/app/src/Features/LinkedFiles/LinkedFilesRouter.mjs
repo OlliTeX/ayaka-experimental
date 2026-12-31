@@ -36,5 +36,25 @@ export default {
       }),
       LinkedFilesController.refreshLinkedFile
     )
+
+    webRouter.post(
+      '/project/:project_id/linked-file-by-path',
+      AuthenticationController.requireLogin(),
+      AuthorizationMiddleware.ensureUserCanWriteProjectContent,
+      RateLimiterMiddleware.rateLimit(rateLimiters.createLinkedFile, {
+        params: ['project_id'],
+      }),
+      LinkedFilesController.createLinkedFileByPath
+    )
+
+    webRouter.post(
+      '/project/:project_id/linked-file-by-path/refresh',
+      AuthenticationController.requireLogin(),
+      AuthorizationMiddleware.ensureUserCanWriteProjectContent,
+      RateLimiterMiddleware.rateLimit(rateLimiters.refreshLinkedFile, {
+        params: ['project_id'],
+      }),
+      LinkedFilesController.refreshLinkedFileByPath
+    )
   },
 }

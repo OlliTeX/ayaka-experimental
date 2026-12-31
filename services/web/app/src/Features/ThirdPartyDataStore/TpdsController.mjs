@@ -12,6 +12,7 @@ import ProjectDetailsHandler from '../Project/ProjectDetailsHandler.mjs'
 import HttpErrorHandler from '../Errors/HttpErrorHandler.mjs'
 import TpdsQueueManager from './TpdsQueueManager.mjs'
 import { parseReq, z, zz } from '@overleaf/validation-tools'
+import { ProjectCreationSources } from '../Project/ProjectCreationSources.mjs'
 
 // project_id/projectId is either a valid Mongo ObjectId (look up an existing
 // project) or absent/empty (fall back to resolving/creating by name) -- see
@@ -42,7 +43,7 @@ async function createProject(req, res) {
   const project = await ProjectCreationHandler.promises.createBlankProject(
     userId,
     projectName,
-    {},
+    { segmentation: { source: ProjectCreationSources.DROPBOX } },
     { skipCreatingInTPDS: true }
   )
   res.json({
@@ -90,6 +91,7 @@ async function resolveProject(req, res) {
     projectId: project._id.toString(),
     historyId: project.overleaf?.history?.id,
     otMigrationStage: project.overleaf?.history?.otMigrationStage ?? 0,
+    name: project.name,
   })
 }
 

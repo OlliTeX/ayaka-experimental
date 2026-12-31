@@ -1,4 +1,5 @@
 import logger from '@overleaf/logger'
+import { isShuttingDown } from '../../GracefulShutdown.js'
 import { parseReq } from '@overleaf/validation-tools'
 import { promiseMapWithLimit } from '@overleaf/promise-utils'
 import * as MessageManager from './MessageManager.js'
@@ -7,8 +8,15 @@ import * as ThreadManager from '../Threads/ThreadManager.js'
 import * as Schemas from './MessageHttpSchemas.js'
 
 export async function getStatus(req, res) {
-  const message = 'chat is alive'
-  res.send(message)
+  if (isShuttingDown()) {
+    return res.sendStatus(503)
+  }
+
+  res.send('chat is alive')
+}
+
+export function healthCheck(req, res) {
+  res.send('chat is alive')
 }
 
 export async function getGlobalMessages(req, res) {
@@ -63,9 +71,66 @@ export async function sendGlobalMessage(req, res) {
 export async function sendMessage(req, res) {
   const {
     params: { projectId, threadId },
-    body: { user_id: userId, content },
+    body: { user_id: userId, content, id },
   } = parseReq(req, Schemas.sendMessage)
+  if (id) {
+    await _sendMessageOnce(userId, projectId, content, threadId, id, res)
+    return
+  }
   await _sendMessage(userId, projectId, content, threadId, res)
+}
+
+/**
+ * A message under an id its client minted, which may be sent again: 201 the first
+ * time, 200 after. A thread, or the message, deleted meanwhile refuses it for
+ * good, rather than being brought back by it.
+ */
+async function _sendMessageOnce(
+  userId,
+  projectId,
+  content,
+  clientThreadId,
+  id,
+  res
+) {
+  if (await ThreadManager.isThreadDeleted(projectId, clientThreadId)) {
+    res.sendStatus(410)
+    return
+  }
+  const thread = await ThreadManager.findOrCreateThread(
+    projectId,
+    clientThreadId
+  )
+  let result
+  try {
+    result = await MessageManager.createMessageOnce(
+      thread._id,
+      userId,
+      content,
+      Date.now(),
+      id
+    )
+  } catch (error) {
+    if (error instanceof MessageManager.MessageIdTakenError) {
+      res.sendStatus(409)
+      return
+    }
+    if (error instanceof MessageManager.MessageDeletedError) {
+      res.sendStatus(410)
+      return
+    }
+    throw error
+  }
+  // Deleted after the check above: its deletion may have missed the room made here.
+  if (await ThreadManager.isThreadDeleted(projectId, clientThreadId)) {
+    await MessageManager.deleteAllMessagesInRoom(thread._id)
+    await ThreadManager.forgetRoom(thread._id)
+    res.sendStatus(410)
+    return
+  }
+  const message = MessageFormatter.formatMessageForClientSide(result.message)
+  message.room_id = projectId
+  res.status(result.created ? 201 : 200).json(message)
 }
 
 export async function getThreads(req, res) {
@@ -149,29 +214,39 @@ export async function resolveThread(req, res) {
   const {
     params: { projectId, threadId },
     body: { user_id: userId },
+    query: { report_change: reportChange, change_id: changeId },
   } = parseReq(req, Schemas.resolveThread)
   logger.debug({ userId, projectId, threadId }, 'marking thread as resolved')
-  await ThreadManager.resolveThread(projectId, threadId, userId)
-  res.sendStatus(204)
+  const changed = await ThreadManager.resolveThread(
+    projectId,
+    threadId,
+    userId,
+    { createRoom: Boolean(reportChange), changeId }
+  )
+  _answerChange(res, reportChange, changed)
 }
 
 export async function reopenThread(req, res) {
   const {
     params: { projectId, threadId },
+    query: { report_change: reportChange, change_id: changeId },
   } = parseReq(req, Schemas.reopenThread)
   logger.debug({ projectId, threadId }, 'reopening thread')
-  await ThreadManager.reopenThread(projectId, threadId)
-  res.sendStatus(204)
+  const changed = await ThreadManager.reopenThread(projectId, threadId, {
+    changeId,
+  })
+  _answerChange(res, reportChange, changed)
 }
 
 export async function deleteThread(req, res) {
   const {
     params: { projectId, threadId },
+    query: { report_change: reportChange },
   } = parseReq(req, Schemas.deleteThread)
   logger.debug({ projectId, threadId }, 'deleting thread')
   const roomId = await ThreadManager.deleteThread(projectId, threadId)
-  await MessageManager.deleteAllMessagesInRoom(roomId)
-  res.sendStatus(204)
+  if (roomId) await MessageManager.deleteAllMessagesInRoom(roomId)
+  _answerChange(res, reportChange, Boolean(roomId))
 }
 
 export async function editMessage(req, res) {
@@ -180,7 +255,11 @@ export async function editMessage(req, res) {
     body: { content, userId },
   } = parseReq(req, Schemas.editMessage)
   logger.debug({ projectId, threadId, messageId, content }, 'editing message')
-  const room = await ThreadManager.findOrCreateThread(projectId, threadId)
+  const room = await _findThread(projectId, threadId)
+  if (!room) {
+    res.sendStatus(404)
+    return
+  }
   const found = await MessageManager.updateMessage(
     room._id,
     messageId,
@@ -224,8 +303,11 @@ export async function deleteMessage(req, res) {
     params: { projectId, threadId, messageId },
   } = parseReq(req, Schemas.deleteMessage)
   logger.debug({ projectId, threadId, messageId }, 'deleting message')
-  const room = await ThreadManager.findOrCreateThread(projectId, threadId)
-  await MessageManager.deleteMessage(room._id, messageId)
+  const room = await _findThread(projectId, threadId)
+  if (room) {
+    await MessageManager.rememberDeleted(projectId, room._id, messageId)
+    await MessageManager.deleteMessage(room._id, messageId)
+  }
   res.sendStatus(204)
 }
 
@@ -233,9 +315,23 @@ export async function deleteUserMessage(req, res) {
   const {
     params: { projectId, threadId, userId, messageId },
   } = parseReq(req, Schemas.deleteUserMessage)
-  const room = await ThreadManager.findOrCreateThread(projectId, threadId)
-  await MessageManager.deleteUserMessage(userId, room._id, messageId)
+  const room = await _findThread(projectId, threadId)
+  if (room) {
+    await MessageManager.rememberDeleted(projectId, room._id, messageId, userId)
+    await MessageManager.deleteUserMessage(userId, room._id, messageId)
+  }
   res.sendStatus(204)
+}
+
+export async function claimAnnouncement(req, res) {
+  const {
+    params: { projectId, threadId, messageId },
+  } = parseReq(req, Schemas.claimAnnouncement)
+  const room = await _findThread(projectId, threadId)
+  const claimed = room
+    ? await MessageManager.claimAnnouncement(room._id, messageId)
+    : false
+  res.json({ claimed })
 }
 
 export async function deleteGlobalMessage(req, res) {
@@ -269,7 +365,33 @@ export async function destroyProject(req, res) {
   await MessageManager.deleteAllMessagesInRooms(roomIds)
   logger.debug({ projectId }, 'deleting all threads in project')
   await ThreadManager.deleteAllThreadsInProject(projectId)
+  await MessageManager.forgetDeletedMessagesInProject(projectId)
   res.sendStatus(204)
+}
+
+/**
+ * Whether a lifecycle action changed anything, for a caller that asks: a replayed
+ * action that changed nothing is not announced again.
+ */
+function _answerChange(res, reportChange, changed) {
+  if (reportChange) {
+    res.json({ changed })
+    return
+  }
+  res.sendStatus(204)
+}
+
+/**
+ * Without creating it: an edit or a deletion replayed after the thread was
+ * deleted must not bring it back.
+ */
+async function _findThread(projectId, threadId) {
+  try {
+    return await ThreadManager.findThread(projectId, threadId)
+  } catch (error) {
+    if (error instanceof ThreadManager.MissingThreadError) return null
+    throw error
+  }
 }
 
 async function _sendMessage(userId, projectId, content, clientThreadId, res) {

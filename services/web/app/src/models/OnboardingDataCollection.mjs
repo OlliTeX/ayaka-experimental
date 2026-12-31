@@ -16,6 +16,7 @@ export const OnboardingDataCollectionSchema = new Schema(
     nonprofitJobTitle: { type: String, default: null },
     role: { type: String, default: null },
     subjectArea: { type: String, default: null },
+    shouldReceiveUpdates: { type: Boolean, default: null },
     updatedAt: { type: Date, default: Date.now },
   },
   {

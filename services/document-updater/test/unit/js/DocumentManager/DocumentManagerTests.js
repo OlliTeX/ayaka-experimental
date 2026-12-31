@@ -1667,4 +1667,706 @@ describe('DocumentManager', function () {
       })
     })
   })
+
+  describe('addBibtexEntries', function () {
+    beforeEach(function () {
+      this.DocumentManager.promises.setDoc = sinon
+        .stub()
+        .resolves({ rev: '123' })
+      this.DocumentManager.promises.getDoc = sinon.stub().resolves({
+        lines: ['@misc{existing,}'],
+      })
+    })
+
+    describe('successfully', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.addBibtexEntries(
+          this.project_id,
+          this.doc_id,
+          '@article{added,\n  year = {2020},\n}',
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should call setDoc with the entry appended', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          ['@misc{existing,}', '', '@article{added,', '  year = {2020},', '}'],
+          this.source,
+          this.user_id,
+          false,
+          false
+        )
+      })
+
+      it('should return the setDoc output and the keys added', function () {
+        expect(this.result).to.deep.equal({ rev: '123', keys: ['added'] })
+      })
+    })
+
+    describe('when the doc already uses the citation key', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.addBibtexEntries(
+          this.project_id,
+          this.doc_id,
+          '@misc{existing,}',
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should append the entry under a free key', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          ['@misc{existing,}', '', '@misc{existinga,}'],
+          this.source,
+          this.user_id,
+          false,
+          false
+        )
+      })
+
+      it('should report the key it was given', function () {
+        expect(this.result.keys).to.deep.equal(['existinga'])
+      })
+    })
+
+    describe('when there is nothing to add', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.addBibtexEntries(
+          this.project_id,
+          this.doc_id,
+          'not bibtex at all',
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should not write the doc', function () {
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+
+      it('should report no keys', function () {
+        expect(this.result).to.deep.equal({ keys: [] })
+      })
+    })
+
+    describe('when the doc would become too big', function () {
+      beforeEach(function () {
+        this.Settings.max_doc_length = 100
+      })
+
+      it('should fail with FileTooLarge error', async function () {
+        await expect(
+          this.DocumentManager.promises.addBibtexEntries(
+            this.project_id,
+            this.doc_id,
+            `@misc{added, title = {${'x'.repeat(1000)}}}`,
+            this.source,
+            this.user_id
+          )
+        ).to.eventually.be.rejectedWith(Errors.FileTooLargeError)
+      })
+
+      it('should not write the doc', async function () {
+        await expect(
+          this.DocumentManager.promises.addBibtexEntries(
+            this.project_id,
+            this.doc_id,
+            `@misc{added, title = {${'x'.repeat(1000)}}}`,
+            this.source,
+            this.user_id
+          )
+        ).to.eventually.be.rejected
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+    })
+  })
+
+  describe('editBibtexEntry', function () {
+    beforeEach(function () {
+      this.DocumentManager.promises.setDoc = sinon
+        .stub()
+        .resolves({ rev: '123' })
+      this.DocumentManager.promises.getDoc = sinon.stub().resolves({
+        lines: ['@misc{a,', '  year = 2020,', '}', '@misc{b,}'],
+      })
+    })
+
+    describe('successfully', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.editBibtexEntry(
+          this.project_id,
+          this.doc_id,
+          'a',
+          '@misc{a,\n  year = 2021,\n}',
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should call setDoc with the entry replaced', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          ['@misc{a,', '  year = 2021,', '}', '@misc{b,}'],
+          this.source,
+          this.user_id,
+          false,
+          false
+        )
+      })
+
+      it('should return the setDoc output and the key', function () {
+        expect(this.result).to.deep.equal({ rev: '123', key: 'a' })
+      })
+    })
+
+    describe('when the key was changed', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.editBibtexEntry(
+          this.project_id,
+          this.doc_id,
+          'a',
+          '@misc{c,}',
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should report the new key', function () {
+        expect(this.result.key).to.equal('c')
+      })
+    })
+
+    describe('when the new key belongs to another entry', function () {
+      it('should fail with DuplicateCitationKeyError', async function () {
+        await expect(
+          this.DocumentManager.promises.editBibtexEntry(
+            this.project_id,
+            this.doc_id,
+            'a',
+            '@misc{b,}',
+            this.source,
+            this.user_id
+          )
+        ).to.eventually.be.rejectedWith(Errors.DuplicateCitationKeyError)
+      })
+
+      it('should not write the doc', async function () {
+        await expect(
+          this.DocumentManager.promises.editBibtexEntry(
+            this.project_id,
+            this.doc_id,
+            'a',
+            '@misc{b,}',
+            this.source,
+            this.user_id
+          )
+        ).to.eventually.be.rejected
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+    })
+
+    describe('when the entry is not in the doc', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.editBibtexEntry(
+          this.project_id,
+          this.doc_id,
+          'missing',
+          '@misc{c,}',
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should not write the doc', function () {
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+
+      it('should report no key', function () {
+        expect(this.result).to.deep.equal({ key: null })
+      })
+    })
+
+    describe('when the doc would become too big', function () {
+      beforeEach(function () {
+        this.Settings.max_doc_length = 100
+      })
+
+      it('should fail with FileTooLarge error', async function () {
+        await expect(
+          this.DocumentManager.promises.editBibtexEntry(
+            this.project_id,
+            this.doc_id,
+            'a',
+            `@misc{a, title = {${'x'.repeat(1000)}}}`,
+            this.source,
+            this.user_id
+          )
+        ).to.eventually.be.rejectedWith(Errors.FileTooLargeError)
+      })
+
+      it('should not write the doc', async function () {
+        await expect(
+          this.DocumentManager.promises.editBibtexEntry(
+            this.project_id,
+            this.doc_id,
+            'a',
+            `@misc{a, title = {${'x'.repeat(1000)}}}`,
+            this.source,
+            this.user_id
+          )
+        ).to.eventually.be.rejected
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+    })
+  })
+
+  describe('deleteBibtexEntries', function () {
+    beforeEach(function () {
+      this.DocumentManager.promises.setDoc = sinon
+        .stub()
+        .resolves({ rev: '123' })
+      this.DocumentManager.promises.getDoc = sinon.stub().resolves({
+        lines: ['@misc{a,}', '@misc{b,}', '@misc{c,}'],
+      })
+    })
+
+    describe('successfully', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.deleteBibtexEntries(
+          this.project_id,
+          this.doc_id,
+          this.user_id,
+          ['a', 'c'],
+          this.source
+        )
+      })
+
+      it('should call setDoc without the deleted entries', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          ['', '@misc{b,}', ''],
+          this.source,
+          this.user_id,
+          false,
+          false
+        )
+      })
+
+      it('should return the setDoc output and the keys deleted', function () {
+        expect(this.result).to.deep.equal({ rev: '123', keys: ['a', 'c'] })
+      })
+    })
+
+    describe('when some keys are not in the doc', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.deleteBibtexEntries(
+          this.project_id,
+          this.doc_id,
+          this.user_id,
+          ['a', 'missing'],
+          this.source
+        )
+      })
+
+      it('should report only the keys it deleted', function () {
+        expect(this.result.keys).to.deep.equal(['a'])
+      })
+    })
+
+    describe('when track changes is on', function () {
+      beforeEach(async function () {
+        await this.DocumentManager.promises.deleteBibtexEntries(
+          this.project_id,
+          this.doc_id,
+          this.user_id,
+          ['a'],
+          this.source,
+          true
+        )
+      })
+
+      it('should pass it on to setDoc', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          sinon.match.array,
+          this.source,
+          this.user_id,
+          false,
+          false,
+          true
+        )
+      })
+    })
+  })
+
+  describe('replaceInDoc', function () {
+    beforeEach(function () {
+      this.DocumentManager.promises.setDoc = sinon
+        .stub()
+        .resolves({ rev: '123' })
+      this.DocumentManager.promises.getDoc = sinon.stub().resolves({
+        lines: ['\\section{One}', 'one two', 'two'],
+      })
+    })
+
+    describe('with a single match', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.replaceInDoc(
+          this.project_id,
+          this.doc_id,
+          [{ oldText: 'one two', newText: 'one\nthree', replaceAll: false }],
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should call setDoc with the text replaced', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          ['\\section{One}', 'one', 'three', 'two'],
+          this.source,
+          this.user_id,
+          false,
+          true
+        )
+      })
+
+      it('should return the setDoc output and the number of replacements', function () {
+        expect(this.result).to.deep.equal({ rev: '123', replacements: 1 })
+      })
+    })
+
+    describe('with a match across lines', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.replaceInDoc(
+          this.project_id,
+          this.doc_id,
+          [{ oldText: 'two\ntwo', newText: 'two', replaceAll: false }],
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should join the lines', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          ['\\section{One}', 'one two']
+        )
+      })
+    })
+
+    describe('with replacement text containing $ patterns', function () {
+      beforeEach(async function () {
+        await this.DocumentManager.promises.replaceInDoc(
+          this.project_id,
+          this.doc_id,
+          [{ oldText: 'one two', newText: "$& $' $$x$", replaceAll: false }],
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should insert the replacement text literally', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          ['\\section{One}', "$& $' $$x$", 'two']
+        )
+      })
+    })
+
+    describe('with several matches and replaceAll', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.replaceInDoc(
+          this.project_id,
+          this.doc_id,
+          [{ oldText: 'two', newText: '2', replaceAll: true }],
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should replace every match', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          ['\\section{One}', 'one 2', '2']
+        )
+      })
+
+      it('should return the number of replacements', function () {
+        expect(this.result.replacements).to.equal(2)
+      })
+    })
+
+    describe('with several edits', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.replaceInDoc(
+          this.project_id,
+          this.doc_id,
+          [
+            { oldText: 'One', newText: 'First' },
+            { oldText: 'two', newText: '2', replaceAll: true },
+            { oldText: 'one 2', newText: 'one two' },
+          ],
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should apply each edit to the result of the one before', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledOnceWith(
+          this.project_id,
+          this.doc_id,
+          ['\\section{First}', 'one two', '2']
+        )
+      })
+
+      it('should return the total number of replacements', function () {
+        expect(this.result.replacements).to.equal(4)
+      })
+    })
+
+    describe('when a later edit does not match', function () {
+      it('should fail with a TextMatchError naming the edit, without changing the doc', async function () {
+        let error
+        try {
+          await this.DocumentManager.promises.replaceInDoc(
+            this.project_id,
+            this.doc_id,
+            [
+              { oldText: 'One', newText: 'First' },
+              { oldText: 'One', newText: 'Again' },
+            ],
+            this.source,
+            this.user_id
+          )
+        } catch (err) {
+          error = err
+        }
+        expect(error).to.be.instanceOf(Errors.TextMatchError)
+        expect(error.matches).to.equal(0)
+        expect(error.edit).to.equal(1)
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+    })
+
+    describe('with empty text to replace', function () {
+      it('should fail without changing the doc', async function () {
+        await expect(
+          this.DocumentManager.promises.replaceInDoc(
+            this.project_id,
+            this.doc_id,
+            [{ oldText: '', newText: 'x', replaceAll: true }],
+            this.source,
+            this.user_id
+          )
+        ).to.be.rejectedWith('text to replace must not be empty')
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+    })
+
+    describe('with several matches and no replaceAll', function () {
+      it('should fail with a TextMatchError naming the number of matches', async function () {
+        let error
+        try {
+          await this.DocumentManager.promises.replaceInDoc(
+            this.project_id,
+            this.doc_id,
+            [{ oldText: 'two', newText: '2', replaceAll: false }],
+            this.source,
+            this.user_id
+          )
+        } catch (err) {
+          error = err
+        }
+        expect(error).to.be.instanceOf(Errors.TextMatchError)
+        expect(error.matches).to.equal(2)
+        expect(error.edit).to.equal(0)
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+    })
+
+    describe('without a match', function () {
+      it('should fail with a TextMatchError for no matches', async function () {
+        let error
+        try {
+          await this.DocumentManager.promises.replaceInDoc(
+            this.project_id,
+            this.doc_id,
+            [{ oldText: 'three', newText: '3', replaceAll: true }],
+            this.source,
+            this.user_id
+          )
+        } catch (err) {
+          error = err
+        }
+        expect(error).to.be.instanceOf(Errors.TextMatchError)
+        expect(error.matches).to.equal(0)
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+    })
+
+    describe('when the doc would become too big', function () {
+      beforeEach(function () {
+        this.Settings.max_doc_length = 100
+      })
+
+      it('should fail with FileTooLarge error without writing the doc', async function () {
+        await expect(
+          this.DocumentManager.promises.replaceInDoc(
+            this.project_id,
+            this.doc_id,
+            [{ oldText: 'two', newText: 'x'.repeat(1000), replaceAll: true }],
+            this.source,
+            this.user_id
+          )
+        ).to.eventually.be.rejectedWith(Errors.FileTooLargeError)
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+
+      it('should fail when an edit makes the doc too big, even if a later edit shrinks it', async function () {
+        const long = 'x'.repeat(1000)
+        await expect(
+          this.DocumentManager.promises.replaceInDoc(
+            this.project_id,
+            this.doc_id,
+            [
+              { oldText: 'two', newText: long, replaceAll: true },
+              { oldText: long, newText: 'two', replaceAll: true },
+            ],
+            this.source,
+            this.user_id
+          )
+        ).to.eventually.be.rejectedWith(Errors.FileTooLargeError)
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+
+      it('should count the newline after the last line', async function () {
+        this.DocumentManager.promises.getDoc.resolves({ lines: ['ab'] })
+        const long = 'x'.repeat(99)
+        await expect(
+          this.DocumentManager.promises.replaceInDoc(
+            this.project_id,
+            this.doc_id,
+            [
+              { oldText: 'a', newText: long },
+              { oldText: long, newText: 'a' },
+            ],
+            this.source,
+            this.user_id
+          )
+        ).to.eventually.be.rejectedWith(Errors.FileTooLargeError)
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+    })
+  })
+
+  describe('setDocIfVersion', function () {
+    beforeEach(function () {
+      this.DocumentManager.promises.setDoc = sinon
+        .stub()
+        .resolves({ rev: '123' })
+      this.DocumentManager.promises.getDoc = sinon.stub().resolves({
+        lines: ['one', 'two'],
+        version: 42,
+      })
+    })
+
+    describe('at the expected version', function () {
+      beforeEach(async function () {
+        this.result = await this.DocumentManager.promises.setDocIfVersion(
+          this.project_id,
+          this.doc_id,
+          ['one', '2'],
+          42,
+          this.source,
+          this.user_id,
+          true
+        )
+      })
+
+      it('should call setDoc with the new lines', function () {
+        this.DocumentManager.promises.setDoc.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          ['one', '2'],
+          this.source,
+          this.user_id,
+          false,
+          true,
+          true
+        )
+      })
+
+      it('should return the setDoc output and the next version', function () {
+        expect(this.result).to.deep.equal({ rev: '123', version: 43 })
+      })
+    })
+
+    describe('with unchanged content', function () {
+      it('should return the same version', async function () {
+        const result = await this.DocumentManager.promises.setDocIfVersion(
+          this.project_id,
+          this.doc_id,
+          ['one', 'two'],
+          42,
+          this.source,
+          this.user_id
+        )
+        expect(result.version).to.equal(42)
+      })
+    })
+
+    describe('at another version', function () {
+      it('should fail with a VersionMismatchError naming the current version', async function () {
+        let error
+        try {
+          await this.DocumentManager.promises.setDocIfVersion(
+            this.project_id,
+            this.doc_id,
+            ['one', '2'],
+            41,
+            this.source,
+            this.user_id
+          )
+        } catch (err) {
+          error = err
+        }
+        expect(error).to.be.instanceOf(Errors.VersionMismatchError)
+        expect(error.currentVersion).to.equal(42)
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+    })
+
+    describe('when the doc would become too big', function () {
+      beforeEach(function () {
+        this.Settings.max_doc_length = 100
+      })
+
+      it('should fail with FileTooLarge error without writing the doc', async function () {
+        await expect(
+          this.DocumentManager.promises.setDocIfVersion(
+            this.project_id,
+            this.doc_id,
+            ['x'.repeat(1000)],
+            42,
+            this.source,
+            this.user_id
+          )
+        ).to.eventually.be.rejectedWith(Errors.FileTooLargeError)
+        this.DocumentManager.promises.setDoc.should.not.have.been.called
+      })
+    })
+  })
 })

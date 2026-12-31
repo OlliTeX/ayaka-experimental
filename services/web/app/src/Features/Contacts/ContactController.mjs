@@ -3,6 +3,7 @@ import ContactManager from './ContactManager.mjs'
 import UserGetter from '../User/UserGetter.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
 import { expressify } from '@overleaf/promise-utils'
+import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
 
 function _formatContact(contact) {
   return {
@@ -58,6 +59,23 @@ async function getContacts(req, res) {
   })
 }
 
+const contactSchema = z.object({
+  params: z.strictObject({ contact_id: zz.objectId() }),
+})
+
+function setContactHidden(hidden) {
+  return expressify(async (req, res) => {
+    const {
+      params: { contact_id: contactId },
+    } = parseReq(req, contactSchema)
+    const userId = SessionManager.getLoggedInUserId(req.session)
+    await ContactManager.promises.setContactHidden(userId, contactId, hidden)
+    res.sendStatus(204)
+  })
+}
+
 export default {
   getContacts: expressify(getContacts),
+  removeContact: setContactHidden(true),
+  restoreContact: setContactHidden(false),
 }

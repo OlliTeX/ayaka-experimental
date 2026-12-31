@@ -293,9 +293,7 @@ export class SocketIOMock extends SocketShimBase {
       get transport() {
         return {}
       },
-      get transports() {
-        return []
-      },
+      transports: [],
 
       connect() {},
       // unused vars kept to document the interface

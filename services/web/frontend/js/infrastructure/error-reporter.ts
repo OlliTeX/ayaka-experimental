@@ -12,11 +12,14 @@ const {
 } = getMeta('ol-ExposedSettings')
 
 const buildIdRegex = /(\/build\/|buildId=)[a-z0-9-]+/
+const contentIdRegex = /(\/content\/)[a-z0-9-]+/
 
 const reporterPromise = sentryDsn ? sentryReporter() : nullReporter()
 
 const sanitizeUrl = (url: string) => {
-  return url.replace(buildIdRegex, '$1[redacted]')
+  return url
+    .replace(buildIdRegex, '$1[redacted]')
+    .replace(contentIdRegex, '$1[redacted]')
 }
 
 const sanitizeUrls = (event: ErrorEvent) => {
@@ -44,7 +47,23 @@ const sanitizeUrls = (event: ErrorEvent) => {
   if (event.extra?.url) {
     event.extra.url = sanitizeUrl(event.extra.url as string)
   }
-  return event
+}
+
+// build ids and content ids in error messages
+const buildOrContentIdRegex =
+  /\/(content|build)\/[a-f0-9]{8,16}-[a-f0-9]{8,16}/g
+
+export const sanitizeExceptionValues = (event: ErrorEvent) => {
+  if (event.exception?.values) {
+    for (const exception of event.exception.values) {
+      if (exception.value) {
+        exception.value = exception.value.replaceAll(
+          buildOrContentIdRegex,
+          '/$1/[redacted]'
+        )
+      }
+    }
+  }
 }
 
 const isPropensityNetworkError = (err: ErrorEvent) => {
@@ -101,8 +120,6 @@ function sentryReporter() {
             // Ignore a frequent unhandled promise rejection
             /Non-Error promise rejection captured with keys: currentTarget, detail, isTrusted, target/,
             /Non-Error promise rejection captured with keys: message, status/,
-            // Ignore a frequent blocked image
-            "Blocked 'image' from 'www.googletagmanager.com'",
           ],
 
           denyUrls: [
@@ -155,7 +172,10 @@ function sentryReporter() {
               }
             }
 
-            return sanitizeUrls(event)
+            sanitizeUrls(event)
+            sanitizeExceptionValues(event)
+
+            return event
           },
         })
 

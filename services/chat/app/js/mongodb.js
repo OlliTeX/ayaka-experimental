@@ -16,6 +16,8 @@ const mongoDb = mongoClient.db()
 export const db = {
   messages: mongoDb.collection('messages'),
   rooms: mongoDb.collection('rooms'),
+  deletedThreads: mongoDb.collection('deletedThreads'),
+  deletedMessages: mongoDb.collection('deletedMessages'),
 }
 
 Metrics.mongodb.monitor(mongoClient)

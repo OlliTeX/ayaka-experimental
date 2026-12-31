@@ -18,6 +18,7 @@ import AdminAuthorizationHelper from '../Features/Helpers/AdminAuthorizationHelp
 import { addOptionalCleanupHandlerAfterDrainingConnections } from './GracefulShutdown.mjs'
 import { sanitizeSessionUserForFrontEnd } from './FrontEndUser.mjs'
 import { expressify } from '@overleaf/promise-utils'
+import RecaptchaConfigManager from '../Features/Captcha/RecaptchaConfigManager.mjs'
 
 const {
   canRedirectToAdminDomain,
@@ -424,7 +425,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       recaptchaSiteKey: Settings.recaptcha?.siteKey,
       recaptchaSiteKeyV3: Settings.recaptcha?.siteKeyV3,
       recaptchaEnterpriseSiteKey: Settings.recaptcha?.enterpriseSiteKey,
-      recaptchaDisabled: Settings.recaptcha?.disabled,
+      recaptchaDisabled: RecaptchaConfigManager.getConfigSync(),
       textExtensions: Settings.textExtensions,
       editableFilenames: Settings.editableFilenames,
       validRootDocExtensions: Settings.validRootDocExtensions,

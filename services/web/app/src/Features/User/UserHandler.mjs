@@ -12,7 +12,7 @@ async function countActiveUsers() {
   const oneYearAgo = new Date()
   oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1)
   return await db.users.countDocuments(
-    { lastActive: { $gte: oneYearAgo } },
+    { lastActive: { $gte: oneYearAgo }, suspended: { $ne: true } },
     { readPreference: READ_PREFERENCE_SECONDARY }
   )
 }

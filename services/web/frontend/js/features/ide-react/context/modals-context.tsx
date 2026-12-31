@@ -13,8 +13,11 @@ import OutOfSyncModal, {
   OutOfSyncModalProps,
 } from '@/features/ide-react/components/modals/out-of-sync-modal'
 import UnableToSyncModal, {
-  UnableToSyncModalProps,
+  UnableToSyncModalData,
 } from '@/features/ide-react/components/modals/unable-to-sync-modal'
+import ReloadEditorModal, {
+  ReloadEditorReason,
+} from '@/features/ide-react/components/modals/reload-editor-modal'
 import GenericConfirmModal, {
   GenericConfirmModalOwnProps,
 } from '../components/modals/generic-confirm-modal'
@@ -29,19 +32,14 @@ type ModalsContextValue = {
   showOutOfSyncModal: (
     editorContent: OutOfSyncModalProps['editorContent']
   ) => void
-  showUnableToSyncModal: (
-    data: Pick<
-      UnableToSyncModalProps,
-      | 'baseContent'
-      | 'targetContent'
-      | 'docName'
-      | 'rootFolderId'
-      | 'reloadAfterClose'
-    >
-  ) => void
+  showFileTreeOutOfSyncModal: () => void
+  showProjectMovedOnModal: () => void
+  showUnableToSyncModal: (data: UnableToSyncModalData) => void
 }
 
-const ModalsContext = createContext<ModalsContextValue | undefined>(undefined)
+export const ModalsContext = createContext<ModalsContextValue | undefined>(
+  undefined
+)
 
 export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
   children,
@@ -65,22 +63,15 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
 
   const [shouldShowUnableToSyncModal, setShouldShowUnableToSyncModal] =
     useState(false)
-  const [unableToSyncModalData, setUnableToSyncModalData] = useState<
-    Pick<
-      UnableToSyncModalProps,
-      | 'baseContent'
-      | 'targetContent'
-      | 'docName'
-      | 'rootFolderId'
-      | 'reloadAfterClose'
-    >
-  >({
-    baseContent: '',
-    targetContent: '',
-    docName: null,
-    rootFolderId: undefined,
-    reloadAfterClose: undefined,
-  })
+  const [unableToSyncModalData, setUnableToSyncModalData] =
+    useState<UnableToSyncModalData>({
+      reason: 'offline',
+      baseContent: '',
+      targetContent: '',
+      docName: null,
+      rootFolderId: undefined,
+      reloadAfterClose: undefined,
+    })
 
   const handleHideGenericModal = useCallback(() => {
     setShowGenericModal(false)
@@ -123,26 +114,31 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
     setShouldShowOutOfSyncModal(true)
   }, [])
 
+  const [reloadEditorReason, setReloadEditorReason] =
+    useState<ReloadEditorReason | null>(null)
+
+  const handleHideReloadEditorModal = useCallback(() => {
+    setReloadEditorReason(null)
+  }, [])
+
+  const showFileTreeOutOfSyncModal = useCallback(() => {
+    setReloadEditorReason('file-tree-out-of-sync')
+  }, [])
+
+  const showProjectMovedOnModal = useCallback(() => {
+    setReloadEditorReason('project-moved-on')
+  }, [])
+
   const handleHideUnableToSyncModal = useCallback(() => {
     setShouldShowUnableToSyncModal(false)
   }, [])
 
-  const showUnableToSyncModal = useCallback(
-    (
-      data: Pick<
-        UnableToSyncModalProps,
-        | 'baseContent'
-        | 'targetContent'
-        | 'docName'
-        | 'rootFolderId'
-        | 'reloadAfterClose'
-      >
-    ) => {
-      setUnableToSyncModalData(data)
-      setShouldShowUnableToSyncModal(true)
-    },
-    []
-  )
+  const showUnableToSyncModal = useCallback((data: UnableToSyncModalData) => {
+    setUnableToSyncModalData(data)
+    setShouldShowUnableToSyncModal(true)
+    // Both end in a reload, and only this one can let go of kept work.
+    setReloadEditorReason(null)
+  }, [])
 
   const value = useMemo<ModalsContextValue>(
     () => ({
@@ -150,6 +146,8 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
       showGenericConfirmModal,
       genericModalVisible: showGenericModal,
       showOutOfSyncModal,
+      showFileTreeOutOfSyncModal,
+      showProjectMovedOnModal,
       showUnableToSyncModal,
     }),
     [
@@ -157,6 +155,8 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
       showGenericConfirmModal,
       showGenericModal,
       showOutOfSyncModal,
+      showFileTreeOutOfSyncModal,
+      showProjectMovedOnModal,
       showUnableToSyncModal,
     ]
   )
@@ -179,6 +179,10 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
         {...outOfSyncModalData}
         show={shouldShowOutOfSyncModal}
         onHide={handleHideOutOfSyncModal}
+      />
+      <ReloadEditorModal
+        reason={reloadEditorReason}
+        onHide={handleHideReloadEditorModal}
       />
       <UnableToSyncModal
         {...unableToSyncModalData}

@@ -6,6 +6,7 @@ import {
 } from './types/connection-state'
 import SocketIoShim from '../../../ide/connection/SocketIoShim'
 import getMeta from '../../../utils/meta'
+import type { EditorSession } from '@/infrastructure/offline-mode'
 import { Socket } from '@/features/ide-react/connection/types/socket'
 import { debugConsole } from '@/utils/debugging'
 import { isSplitTestEnabled } from '@/utils/splitTestUtils'
@@ -63,7 +64,7 @@ export class ConnectionManager extends EventTarget {
     lastLatency: 0,
   }
 
-  constructor() {
+  constructor(editorSession: Pick<EditorSession, 'historyClientId'>) {
     super()
 
     this.lastUserActivity = performance.now()
@@ -80,12 +81,31 @@ export class ConnectionManager extends EventTarget {
       }
     })
 
+    // bail out if socket.io failed to load (e.g. the real-time server is down).
+    // Also what keeps the detached PDF window, which does not load socket.io, from
+    // reading the editor id below: its session has none, and asking for it throws.
+    if (typeof window.io !== 'object') {
+      this.socket = SocketIoShim.stub() as unknown as Socket
+      this.switchToWsFallbackIfPossible()
+      debugConsole.error(
+        'Socket.io javascript not loaded. Please check that the real-time service is running and accessible.'
+      )
+      this.changeState({
+        ...this.state,
+        error: 'io-not-loaded',
+      })
+      return
+    }
+
     const parsedURL = new URL(
       getMeta('ol-wsUrl') || '/socket.io',
       window.origin
     )
     const query = new URLSearchParams({
       projectId: getMeta('ol-project_id'),
+      // Lets history recognise a change this client resends. Sent once per
+      // connection rather than with each change.
+      historyClientId: editorSession.historyClientId,
     })
     if (externalSocketHeartbeat) {
       query.set('esh', '1')
@@ -100,19 +120,6 @@ export class ConnectionManager extends EventTarget {
       reconnect: false,
     }) as unknown as Socket
     this.socket = socket
-
-    // bail out if socket.io failed to load (e.g. the real-time server is down)
-    if (typeof window.io !== 'object') {
-      this.switchToWsFallbackIfPossible()
-      debugConsole.error(
-        'Socket.io javascript not loaded. Please check that the real-time service is running and accessible.'
-      )
-      this.changeState({
-        ...this.state,
-        error: 'io-not-loaded',
-      })
-      return
-    }
 
     socket.on('connect', () => this.onConnect())
     socket.on('disconnect', () => this.onDisconnect())

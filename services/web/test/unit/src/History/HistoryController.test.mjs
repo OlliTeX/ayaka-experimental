@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
-import { RequestFailedError } from '@overleaf/fetch-utils'
+import { RequestFailedError, NO_TIMEOUT } from '@overleaf/fetch-utils'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
 import mongodb from 'mongodb-legacy'
 
@@ -42,6 +42,11 @@ describe('HistoryController', function () {
         resyncProjectHistory: sinon.stub().resolves(),
       },
     }
+    ctx.TpdsUpdateSender = {
+      promises: {
+        syncProject: sinon.stub().resolves(),
+      },
+    }
 
     ctx.fetchJson = sinon.stub()
     ctx.fetchStream = sinon.stub().resolves(ctx.stream)
@@ -65,7 +70,12 @@ describe('HistoryController', function () {
       fetchStream: ctx.fetchStream,
       fetchStreamWithResponse: ctx.fetchStreamWithResponse,
       fetchNothing: ctx.fetchNothing,
+      RequestFailedError,
+      NO_TIMEOUT,
     }))
+
+    ctx.timersPromises = { setTimeout: sinon.stub().resolves() }
+    vi.doMock('node:timers/promises', () => ctx.timersPromises)
 
     vi.doMock('../../../../app/src/infrastructure/mongodb.mjs', () => ({
       default: { ObjectId },
@@ -100,6 +110,13 @@ describe('HistoryController', function () {
     )
 
     vi.doMock(
+      '../../../../app/src/Features/ThirdPartyDataStore/TpdsUpdateSender.mjs',
+      () => ({
+        default: ctx.TpdsUpdateSender,
+      })
+    )
+
+    vi.doMock(
       '../../../../app/src/Features/Project/ProjectAuditLogHandler.mjs',
       () => ({
         default: (ctx.ProjectAuditLogHandler = {
@@ -113,7 +130,15 @@ describe('HistoryController', function () {
     }))
 
     vi.doMock('../../../../app/src/Features/Project/ProjectGetter.mjs', () => ({
-      default: (ctx.ProjectGetter = {}),
+      default: (ctx.ProjectGetter = {
+        promises: {
+          // Below the history file-tree stage, so a restore takes the mongo
+          // path unless a test says otherwise.
+          getProject: sinon
+            .stub()
+            .resolves({ _id: 'a-project-id', overleaf: {} }),
+        },
+      }),
     }))
 
     vi.doMock(
@@ -133,8 +158,43 @@ describe('HistoryController', function () {
       })
     )
 
+    vi.doMock(
+      '../../../../app/src/Features/Errors/HttpErrorHandler.mjs',
+      () => ({
+        default: (ctx.HttpErrorHandler = {
+          conflict: sinon.stub(),
+          notFound: sinon.stub(),
+          unprocessableEntity: sinon.stub(),
+        }),
+      })
+    )
+
+    vi.doMock(
+      '../../../../app/src/Features/History/HistoryRestoreManager.mjs',
+      () =>
+        (ctx.HistoryRestoreManager = {
+          revertFileInHistory: sinon
+            .stub()
+            .resolves({ pathname: 'main.tex', version: 8 }),
+          revertProjectInHistory: sinon
+            .stub()
+            .resolves({ pathnames: ['main.tex'], version: 8 }),
+          restoreFileInHistory: sinon
+            .stub()
+            .resolves({ pathname: 'main.tex', version: 8 }),
+        })
+    )
+
+    vi.doMock('../../../../app/src/infrastructure/Modules.mjs', () => ({
+      default: (ctx.Modules = {
+        promises: { hooks: { fire: sinon.stub().resolves() } },
+      }),
+    }))
+
     vi.doMock('../../../../app/src/infrastructure/Features.mjs', () => ({
-      default: (ctx.Features = sinon.stub().withArgs('saas').returns(true)),
+      default: (ctx.Features = {
+        hasFeature: sinon.stub().withArgs('saas').returns(true),
+      }),
     }))
 
     ctx.HistoryController = (await import(modulePath)).default
@@ -176,12 +236,13 @@ describe('HistoryController', function () {
     it('should call the project history api', function (ctx) {
       ctx.fetchStreamWithResponse.should.have.been.calledWith(
         `${ctx.settings.apis.project_history.url}${ctx.req.url}`,
-        {
+        sinon.match({
           method: ctx.req.method,
           headers: {
             'X-User-Id': ctx.user_id,
           },
-        }
+          signal: sinon.match.instanceOf(AbortSignal),
+        })
       )
     })
 
@@ -248,12 +309,13 @@ describe('HistoryController', function () {
     it('should call the project history api', function (ctx) {
       ctx.fetchJson.should.have.been.calledWith(
         `${ctx.settings.apis.project_history.url}${ctx.req.url}`,
-        {
+        sinon.match({
           method: ctx.req.method,
           headers: {
             'X-User-Id': ctx.user_id,
           },
-        }
+          signal: sinon.match.instanceOf(AbortSignal),
+        })
       )
     })
 
@@ -392,6 +454,104 @@ describe('HistoryController', function () {
         ctx.ProjectEntityUpdateHandler.promises.resyncProjectHistory.should.not
           .have.been.called
       })
+    })
+  })
+
+  describe('recordProjectModified', function () {
+    beforeEach(function (ctx) {
+      ctx.req = {
+        params: { Project_id: ctx.project_id },
+        body: {
+          timestamp: 1700000000000,
+          fromVersion: 12,
+          toVersion: 20,
+        },
+      }
+      ctx.res = { sendStatus: sinon.stub() }
+    })
+
+    it('fires the projectModified hook', async function (ctx) {
+      await ctx.HistoryController.recordProjectModified(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+
+      expect(ctx.Modules.promises.hooks.fire).to.have.been.calledWith(
+        'projectModified',
+        {
+          projectId: ctx.project_id,
+          timestamp: 1700000000000,
+          fromVersion: 12,
+          toVersion: 20,
+        }
+      )
+      expect(ctx.res.sendStatus).to.have.been.calledWith(204)
+    })
+
+    it('syncs Dropbox without firing the projectModified hook when notify is false', async function (ctx) {
+      ctx.req.body.notify = false
+      ctx.ProjectGetter.promises.getProject.resolves({
+        overleaf: { history: { otMigrationStage: 11 } },
+      })
+
+      await ctx.HistoryController.recordProjectModified(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+
+      expect(ctx.Modules.promises.hooks.fire).not.to.have.been.called
+      expect(ctx.TpdsUpdateSender.promises.syncProject).to.have.been.calledWith(
+        { projectId: ctx.project_id }
+      )
+      expect(ctx.res.sendStatus).to.have.been.calledWith(204)
+    })
+
+    it('schedules Dropbox sync for a history-backed project', async function (ctx) {
+      ctx.ProjectGetter.promises.getProject.resolves({
+        overleaf: { history: { otMigrationStage: 11 } },
+      })
+
+      await ctx.HistoryController.recordProjectModified(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+
+      expect(ctx.TpdsUpdateSender.promises.syncProject).to.have.been.calledWith(
+        {
+          projectId: ctx.project_id,
+        }
+      )
+    })
+
+    it('does not schedule Dropbox sync for a legacy project', async function (ctx) {
+      ctx.ProjectGetter.promises.getProject.resolves({
+        overleaf: { history: { otMigrationStage: 10 } },
+      })
+
+      await ctx.HistoryController.recordProjectModified(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+
+      expect(ctx.TpdsUpdateSender.promises.syncProject).not.to.have.been.called
+    })
+
+    it('rejects a request without a version range', async function (ctx) {
+      delete ctx.req.body.fromVersion
+
+      await ctx.HistoryController.recordProjectModified(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+
+      expect(ctx.next).to.have.been.calledOnce
+      expect(ctx.next.firstCall.args[0]).to.be.an.instanceof(Error)
+      expect(ctx.Modules.promises.hooks.fire).not.to.have.been.called
     })
   })
 
@@ -551,6 +711,104 @@ describe('HistoryController', function () {
       ctx.next.should.have.been.calledOnce
       ctx.next.firstCall.args[0].should.be.an.instanceof(Error)
       ctx.RestoreManager.promises.revertProject.should.not.have.been.called
+    })
+  })
+
+  describe('restoring a project whose file tree lives in history', function () {
+    beforeEach(function (ctx) {
+      ctx.res = { json: sinon.stub() }
+      ctx.ProjectAuditLogHandler.addEntryIfManagedInBackground = sinon.stub()
+      ctx.ProjectGetter.promises.getProject.resolves({
+        _id: ctx.project_id,
+        overleaf: { history: { id: '1234', otMigrationStage: 11 } },
+      })
+      ctx.req = {
+        params: { project_id: ctx.project_id },
+        body: { version: 42, pathname: 'foo/bar.tex' },
+        session: {},
+        ip: '1.2.3.4',
+      }
+    })
+
+    it('reverts a file through history and answers with the pathname', async function (ctx) {
+      await ctx.HistoryController.revertFile(ctx.req, ctx.res, ctx.next)
+
+      expect(ctx.HistoryRestoreManager.revertFileInHistory).to.have.been.called
+      expect(ctx.res.json).to.have.been.calledWith({
+        path: 'main.tex',
+        version: 8,
+      })
+      expect(ctx.RestoreManager.promises.revertFile).to.not.have.been.called
+    })
+
+    it('reverts a project through history and answers with the pathnames', async function (ctx) {
+      ctx.req.body = { version: 42 }
+
+      await ctx.HistoryController.revertProject(ctx.req, ctx.res, ctx.next)
+
+      expect(ctx.res.json).to.have.been.calledWith({
+        paths: ['main.tex'],
+        version: 8,
+      })
+      expect(ctx.RestoreManager.promises.revertProject).to.not.have.been.called
+    })
+
+    it('restores a deleted file through history', async function (ctx) {
+      await ctx.HistoryController.restoreFileFromV2(ctx.req, ctx.res, ctx.next)
+
+      expect(ctx.HistoryRestoreManager.restoreFileInHistory).to.have.been.called
+      expect(ctx.res.json).to.have.been.calledWith({
+        path: 'main.tex',
+        version: 8,
+      })
+      expect(ctx.RestoreManager.promises.restoreFileFromV2).to.not.have.been
+        .called
+    })
+
+    it('records the pathname it restored in the audit log', async function (ctx) {
+      await ctx.HistoryController.revertFile(ctx.req, ctx.res, ctx.next)
+
+      const [, action, , , info] =
+        ctx.ProjectAuditLogHandler.addEntryIfManagedInBackground.firstCall.args
+      expect(action).to.equal('project-history-version-restored')
+      expect(info).to.deep.equal({
+        version: 42,
+        scope: 'file',
+        pathname: 'foo/bar.tex',
+        restoredPathname: 'main.tex',
+        historyVersion: 8,
+      })
+    })
+
+    it('answers a version history refuses with a 422', async function (ctx) {
+      ctx.HistoryRestoreManager.revertFileInHistory.rejects(
+        new Errors.UnprocessableHistoryChangeError('nope')
+      )
+
+      await ctx.HistoryController.revertFile(ctx.req, ctx.res, ctx.next)
+
+      expect(ctx.HttpErrorHandler.unprocessableEntity).to.have.been.called
+      expect(ctx.next).to.not.have.been.called
+    })
+
+    it('answers a project that moved on with a 409', async function (ctx) {
+      ctx.HistoryRestoreManager.revertFileInHistory.rejects(
+        new Errors.TooManyHistoryAttemptsError('gave up')
+      )
+
+      await ctx.HistoryController.revertFile(ctx.req, ctx.res, ctx.next)
+
+      expect(ctx.HttpErrorHandler.conflict).to.have.been.called
+    })
+
+    it('answers a pathname the version does not hold with a 404', async function (ctx) {
+      ctx.HistoryRestoreManager.revertFileInHistory.rejects(
+        new Errors.NotFoundError('no such file')
+      )
+
+      await ctx.HistoryController.revertFile(ctx.req, ctx.res, ctx.next)
+
+      expect(ctx.HttpErrorHandler.notFound).to.have.been.called
     })
   })
 
@@ -735,6 +993,92 @@ describe('HistoryController', function () {
 
       it('should not have status 206', function (ctx) {
         ctx.res.status.should.not.have.been.calledWith(206)
+      })
+    })
+  })
+
+  describe('_pipeHistoryZipToResponse', function () {
+    beforeEach(function (ctx) {
+      ctx.settings.apis.v1_history = {
+        url: 'http://v1-history.example.com',
+        user: 'staging',
+        pass: 'password',
+      }
+      ctx.v1ProjectId = 42
+      ctx.version = 5
+      ctx.zipName = 'My Project (Version 5)'
+      ctx.req = { destroyed: false }
+      ctx.res = {
+        setTimeout: sinon.stub(),
+        attachment: sinon.stub(),
+        setHeader: sinon.stub(),
+      }
+    })
+
+    function call(ctx) {
+      return ctx.HistoryController.promises._pipeHistoryZipToResponse(
+        ctx.v1ProjectId,
+        ctx.version,
+        ctx.zipName,
+        ctx.req,
+        ctx.res
+      )
+    }
+
+    describe('when saas is disabled', function () {
+      beforeEach(async function (ctx) {
+        ctx.Features.hasFeature.withArgs('saas').returns(false)
+        await call(ctx)
+      })
+
+      it('streams the zip directly from the v1 history api with no timeout', function (ctx) {
+        ctx.fetchStream.should.have.been.calledWith(
+          `${ctx.settings.apis.v1_history.url}/projects/${ctx.v1ProjectId}/version/${ctx.version}/zip`,
+          {
+            basicAuth: {
+              user: ctx.settings.apis.v1_history.user,
+              password: ctx.settings.apis.v1_history.pass,
+            },
+            signal: NO_TIMEOUT,
+          }
+        )
+      })
+
+      it('pipes the stream to the response', function (ctx) {
+        expect(ctx.Stream.pipeline).to.have.been.calledWith(ctx.stream, ctx.res)
+      })
+    })
+
+    describe('when saas is enabled', function () {
+      beforeEach(function (ctx) {
+        ctx.zipUrl = 'http://signed-url.example.com/zip'
+        ctx.fetchJson.resolves({ zipUrl: ctx.zipUrl })
+      })
+
+      it('creates the zip without NO_TIMEOUT, since that request only kicks off a background job', async function (ctx) {
+        await call(ctx)
+        ctx.fetchJson.should.have.been.calledWith(
+          `${ctx.settings.apis.v1_history.url}/projects/${ctx.v1ProjectId}/version/${ctx.version}/zip`,
+          {
+            method: 'POST',
+            basicAuth: {
+              user: ctx.settings.apis.v1_history.user,
+              password: ctx.settings.apis.v1_history.pass,
+            },
+          }
+        )
+      })
+
+      it('streams the zip from the signed url with no timeout', async function (ctx) {
+        await call(ctx)
+        ctx.fetchStream.should.have.been.calledWith(ctx.zipUrl, {
+          signal: NO_TIMEOUT,
+        })
+      })
+
+      it('pipes the stream to the response', async function (ctx) {
+        await call(ctx)
+        expect(ctx.Stream.pipeline).to.have.been.calledWith(ctx.stream, ctx.res)
       })
     })
   })

@@ -16,15 +16,32 @@ import Notification from '@/shared/components/notification'
 import { downloadFileContent } from '@/utils/download-file'
 import { useLocation } from '@/shared/hooks/use-location'
 import { sendMB } from '@/infrastructure/event-tracking'
+import type { PermissionsLevel } from '@/features/ide-react/types/permissions'
 
-export type UnableToSyncModalProps = {
+type OfflineEdits = {
+  /** One doc whose offline edits could not be combined with the server's. */
+  reason: 'offline'
   baseContent: string
   targetContent: string
   docName: string | null
   rootFolderId: string | undefined
+  reloadAfterClose?: boolean
+}
+
+type RefusedChanges = {
+  /** Work the server would not take, kept in storage. Hiding reloads, as the editor is locked. */
+  reason: 'refused'
+  /** Lets go of the kept work before the modal hides on discard. */
+  beforeClose: () => Promise<void>
+  /** The user's access to the project now, which decides what they're told. */
+  permissionsLevel: PermissionsLevel
+}
+
+export type UnableToSyncModalData = OfflineEdits | RefusedChanges
+
+export type UnableToSyncModalProps = UnableToSyncModalData & {
   show: boolean
   onHide: () => void
-  reloadAfterClose?: boolean
 }
 
 // Generates the offline copy filename with a timestamp to avoid duplicates.
@@ -49,18 +66,10 @@ function buildOfflineFilename(docName: string | null): string {
   return `${docName.slice(0, lastDot)}${suffix}${docName.slice(lastDot)}`
 }
 
-function UnableToSyncModal({
-  baseContent,
-  targetContent,
-  docName,
-  rootFolderId,
-  show,
-  onHide: onHideProp,
-  reloadAfterClose = false,
-}: UnableToSyncModalProps) {
-  const { t } = useTranslation()
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState(false)
+function UnableToSyncModal(props: UnableToSyncModalProps) {
+  const { show, onHide: onHideProp } = props
+  const reloadAfterClose =
+    props.reason === 'refused' || (props.reloadAfterClose ?? false)
   const location = useLocation()
 
   useEffect(() => {
@@ -75,6 +84,45 @@ function UnableToSyncModal({
       location.reload()
     }
   }, [onHideProp, reloadAfterClose, location])
+
+  return (
+    <OLModal
+      show={show}
+      onHide={onHide}
+      className="unable-to-sync-modal"
+      backdrop="static"
+      keyboard={false}
+      centered
+    >
+      {props.reason === 'refused' ? (
+        <RefusedChangesContent
+          beforeClose={props.beforeClose}
+          permissionsLevel={props.permissionsLevel}
+          onHide={onHide}
+        />
+      ) : (
+        <OfflineEditsContent
+          baseContent={props.baseContent}
+          targetContent={props.targetContent}
+          docName={props.docName}
+          rootFolderId={props.rootFolderId}
+          onHide={onHide}
+        />
+      )}
+    </OLModal>
+  )
+}
+
+function OfflineEditsContent({
+  baseContent,
+  targetContent,
+  docName,
+  rootFolderId,
+  onHide,
+}: Omit<OfflineEdits, 'reason'> & { onHide: () => void }) {
+  const { t } = useTranslation()
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(false)
 
   const handleDiscardChanges = useCallback(() => {
     sendMB('unable-to-sync-modal-click', { action: 'discard-changes' })
@@ -120,14 +168,7 @@ function UnableToSyncModal({
   }, [docName, targetContent, rootFolderId, onHide])
 
   return (
-    <OLModal
-      show={show}
-      onHide={onHide}
-      className="unable-to-sync-modal"
-      backdrop="static"
-      keyboard={false}
-      centered
-    >
+    <>
       <OLModalHeader closeButton={false}>
         <OLModalTitle>{t('your_offline_edits_couldnt_be_synced')}</OLModalTitle>
       </OLModalHeader>
@@ -142,14 +183,16 @@ function UnableToSyncModal({
               <Trans
                 i18nKey="unable_to_save_check_connection_or_download"
                 components={[
-                  // eslint-disable-next-line jsx-a11y/anchor-has-content,react/jsx-key
                   <a
+                    key="download"
                     href="#"
                     onClick={e => {
                       e.preventDefault()
                       handleDownload()
                     }}
-                  />,
+                  >
+                    {t('download_file')}
+                  </a>,
                 ]}
               />
             }
@@ -169,7 +212,68 @@ function UnableToSyncModal({
           {t('save_as_new_file')}
         </OLButton>
       </OLModalFooter>
-    </OLModal>
+    </>
+  )
+}
+
+function RefusedChangesContent({
+  beforeClose,
+  permissionsLevel,
+  onHide,
+}: Omit<RefusedChanges, 'reason'> & { onHide: () => void }) {
+  const { t } = useTranslation()
+  const [discarding, setDiscarding] = useState(false)
+  const [discardError, setDiscardError] = useState(false)
+
+  const handleDiscardChanges = useCallback(() => {
+    sendMB('unable-to-sync-modal-click', { action: 'discard-changes' })
+    setDiscardError(false)
+    setDiscarding(true)
+    beforeClose().then(onHide, error => {
+      // Hiding would reload, and the kept work would be offered again unexplained.
+      debugConsole.error('Failed to let go of kept work', error)
+      setDiscarding(false)
+      setDiscardError(true)
+    })
+  }, [beforeClose, onHide])
+
+  return (
+    <>
+      <OLModalHeader closeButton={false}>
+        <OLModalTitle>{t('your_offline_edits_couldnt_be_synced')}</OLModalTitle>
+      </OLModalHeader>
+      <OLModalBody>
+        <p>
+          {permissionsLevel === 'review'
+            ? t(
+                'you_now_have_review_only_access_so_we_couldnt_add_your_offline_changes'
+              )
+            : t(
+                'you_now_have_view_only_access_so_we_couldnt_add_your_offline_changes'
+              )}
+        </p>
+        {discardError && (
+          <Notification
+            type="error"
+            content={t('we_couldnt_discard_your_changes')}
+          />
+        )}
+      </OLModalBody>
+      <OLModalFooter>
+        <OLButton
+          variant="danger-ghost"
+          onClick={handleDiscardChanges}
+          isLoading={discarding}
+          loadingLabel={t('loading')}
+        >
+          {t('discard_changes')}
+        </OLButton>
+        {/* TODO: save the kept work as a new project.
+        <OLButton variant="primary">
+          {t('save_as_new_project')}
+        </OLButton> */}
+      </OLModalFooter>
+    </>
   )
 }
 

@@ -172,6 +172,89 @@ describe('DocumentUpdaterController', function () {
       })
     })
 
+    describe('with a restricted client', function () {
+      beforeEach(function (ctx) {
+        ctx.restrictedClient = new MockClient()
+        ctx.restrictedClient.ol_context = { is_restricted_user: true }
+        ctx.io.sockets.clients.returns([
+          ...ctx.otherClients,
+          ctx.restrictedClient,
+        ])
+      })
+
+      it('sends only a version bump for a comment-only update', function (ctx) {
+        const update = {
+          op: [{ c: 'comment text', p: 12 }],
+          meta: { source: ctx.sourceClient.publicId },
+          v: 42,
+          doc: ctx.doc_id,
+        }
+        ctx.EditorUpdatesController._applyUpdateFromDocumentUpdater(
+          ctx.io,
+          ctx.project_id,
+          ctx.doc_id,
+          update
+        )
+
+        ctx.restrictedClient.emit
+          .calledWith('otUpdateApplied', { v: 42, doc: ctx.doc_id })
+          .should.equal(true)
+      })
+
+      it('strips only comment components from a mixed update', function (ctx) {
+        const update = {
+          op: [{ i: 'hello', p: 0 }, { c: 'comment text', p: 12 }],
+          meta: { source: ctx.sourceClient.publicId },
+          v: 42,
+          doc: ctx.doc_id,
+        }
+        ctx.EditorUpdatesController._applyUpdateFromDocumentUpdater(
+          ctx.io,
+          ctx.project_id,
+          ctx.doc_id,
+          update
+        )
+
+        ctx.restrictedClient.emit.firstCall.args.should.deep.equal([
+          'otUpdateApplied',
+          {
+            op: [{ i: 'hello', p: 0 }],
+            meta: { source: ctx.sourceClient.publicId },
+            v: 42,
+            doc: ctx.doc_id,
+          },
+        ])
+      })
+
+      it('hides history-OT comment operations from a restricted client', function (ctx) {
+        const update = {
+          op: [
+            { textOperation: ['insert', 0, 'hello'] },
+            { commentId: 'c-123', resolved: true },
+          ],
+          meta: { source: ctx.sourceClient.publicId },
+          v: 42,
+          doc: ctx.doc_id,
+        }
+        ctx.EditorUpdatesController._applyUpdateFromDocumentUpdater(
+          ctx.io,
+          ctx.project_id,
+          ctx.doc_id,
+          update
+        )
+
+        ctx.restrictedClient.emit.firstCall.args.should.deep.equal([
+          'otUpdateApplied',
+          {
+            op: [{ textOperation: ['insert', 0, 'hello'] }],
+            meta: { source: ctx.sourceClient.publicId },
+            v: 42,
+            doc: ctx.doc_id,
+          },
+        ])
+      })
+    })
+
     describe('with a duplicate op', function () {
       beforeEach(function (ctx) {
         ctx.update.dup = true

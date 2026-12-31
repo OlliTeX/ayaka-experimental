@@ -82,33 +82,17 @@ func (h *ReceivePackHandler) ServeAdvertise(workDir string, response io.Writer) 
 func (h *ReceivePackHandler) Handle(workDir, gitProtocol string, requestBody io.Reader, response io.Writer) error {
 	cmd := exec.Command(h.gitBinary, "receive-pack", "--stateless-rpc", workDir)
 	cmd.Env = h.env(gitProtocol)
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return fmt.Errorf("gitproto: receive-pack: %w", err)
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return fmt.Errorf("gitproto: receive-pack: %w", err)
-	}
+	// Let os/exec own the stdin/stdout copies. In particular, do not call
+	// Wait while a StdoutPipe is still being drained: Wait closes that pipe
+	// and can truncate the response (an intermittent "file already closed"
+	// / early-EOF failure). Cmd.Wait also waits for these copies to finish.
+	cmd.Stdin = requestBody
+	cmd.Stdout = response
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("gitproto: failed to start receive-pack: %w", err)
 	}
 
-	// Drain child stdout → response until EOF, in parallel with pumping
-	// request body → child stdin (the stateless-rpc push is a single
-	// body, but the copy ordering matters for backpressure as above).
-	done := make(chan struct{})
-	go func() {
-		defer stdin.Close()
-		_, _ = io.Copy(stdin, requestBody)
-	}()
-	go func() {
-		defer close(done)
-		_, _ = io.Copy(response, stdout)
-	}()
-
-	_ = cmd.Wait() // exit 0/1/2 are all servable; stderr dropped (transport
-	<-done
+	_ = cmd.Wait() // exit 0/1/2 are all servable; stderr dropped (transport)
 	return nil
 }
 

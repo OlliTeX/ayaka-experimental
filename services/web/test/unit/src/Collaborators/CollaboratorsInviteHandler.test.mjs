@@ -612,12 +612,6 @@ describe('CollaboratorsInviteHandler', function () {
           )
           .should.equal(true)
       })
-
-      it('does not remove reusable invites after accept', async function (ctx) {
-        ctx.fakeInvite.reusable = true
-        await ctx.call()
-        ctx.ProjectInvite.deleteOne.callCount.should.equal(0)
-      })
     })
 
     describe('when the project has no more edit collaborator slots', function () {
@@ -749,28 +743,6 @@ describe('CollaboratorsInviteHandler', function () {
       await ctx.call()
       expect(ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel).to
         .not.have.been.called
-    })
-  })
-
-  describe('createSharingLinkInvite', function () {
-    beforeEach(function (ctx) {
-      ctx.ProjectInvite.prototype.save.callsFake(async function () {
-        return this
-      })
-      ctx.call = async () => {
-        return await ctx.CollaboratorsInviteHandler.promises.createSharingLinkInvite(
-          ctx.projectId,
-          'readOnly',
-          undefined
-        )
-      }
-    })
-
-    it('creates reusable invite with encrypted token', async function (ctx) {
-      const invite = await ctx.call()
-      expect(ctx.CollaboratorsInviteHelper.encryptToken).to.have.been.calledOnce
-      expect(invite.reusable).to.equal(true)
-      expect(invite.encryptedToken).to.equal('encrypted-token')
     })
   })
 

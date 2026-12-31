@@ -1,7 +1,10 @@
 // @ts-check
 
 import Settings from '@overleaf/settings'
-import { RateLimiter } from '../../infrastructure/RateLimiter.mjs'
+import {
+  RateLimiter,
+  openProjectRateLimiter,
+} from '../../infrastructure/RateLimiter.mjs'
 import AuthenticationController from '../Authentication/AuthenticationController.mjs'
 import AuthorizationMiddleware from '../Authorization/AuthorizationMiddleware.mjs'
 import RateLimiterMiddleware from '../Security/RateLimiterMiddleware.mjs'
@@ -22,6 +25,11 @@ const rateLimiters = {
     points: 30,
     duration: 60,
   }),
+  // The editor loads the chunk as it opens the project.
+  getLatestHistory: new RateLimiter(
+    'get-latest-history',
+    openProjectRateLimiter.getOptions()
+  ),
 }
 
 /**
@@ -120,6 +128,11 @@ function apply(webRouter, privateApiRouter) {
     AuthenticationController.requirePrivateApiAuth(),
     HistoryController.resyncProjectHistory
   )
+  privateApiRouter.post(
+    '/project/:Project_id/history/modified',
+    AuthenticationController.requirePrivateApiAuth(),
+    HistoryController.recordProjectModified
+  )
 
   // History labels
 
@@ -145,8 +158,11 @@ function apply(webRouter, privateApiRouter) {
 
   webRouter.get(
     '/project/:project_id/latest/history',
+    RateLimiterMiddleware.rateLimit(rateLimiters.getLatestHistory, {
+      params: ['project_id'],
+    }),
     AsyncLocalStorage.middleware,
-    AuthorizationMiddleware.blockRestrictedUserFromProject,
+    AuthorizationMiddleware.blockRestrictedUserUnlessFileTreeInHistory,
     AuthorizationMiddleware.ensureUserCanReadProject,
     HistoryController.getLatestHistory
   )
@@ -156,6 +172,26 @@ function apply(webRouter, privateApiRouter) {
     AuthorizationMiddleware.blockRestrictedUserFromProject,
     AuthorizationMiddleware.ensureUserCanReadProject,
     HistoryController.getChanges
+  )
+  // Unlike `/changes`, reaches no further back than the current chunk, which a
+  // restricted user may see.
+  webRouter.get(
+    '/project/:project_id/changes-current-chunk',
+    AsyncLocalStorage.middleware,
+    AuthorizationMiddleware.blockRestrictedUserUnlessFileTreeInHistory,
+    AuthorizationMiddleware.ensureUserCanReadProject,
+    HistoryController.getChangesInCurrentChunk
+  )
+  // Write access for the whole change. real-time grades privilege per
+  // operation, because the review panel submits comment ops from clients that
+  // cannot write; this route takes the strictest level rather than copying
+  // that rule.
+  webRouter.post(
+    '/project/:project_id/changes/apply',
+    AsyncLocalStorage.middleware,
+    AuthorizationMiddleware.blockRestrictedUserFromProject,
+    AuthorizationMiddleware.ensureUserCanWriteProjectContent,
+    HistoryController.applyChange
   )
 }
 

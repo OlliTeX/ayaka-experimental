@@ -409,6 +409,7 @@
     "pirates": "^4.0.1",
     "postcss": "^8.4.31",
     "postcss-loader": "^7.3.4",
+    "prom-client": "^14.1.1",
     "prop-types": "^15.7.2",
     "pyodide": "0.29.3",
     "qrcode": "^1.4.4",

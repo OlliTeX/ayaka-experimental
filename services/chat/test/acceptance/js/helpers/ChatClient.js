@@ -164,6 +164,14 @@ export async function checkStatus() {
   })
 }
 
+export async function checkHealth() {
+  return await asyncRequest({
+    method: 'get',
+    url: `/health_check`,
+    json: true,
+  })
+}
+
 export async function getMetric(matcher) {
   const { body } = await asyncRequest({
     method: 'get',
@@ -241,5 +249,62 @@ export async function cloneCommentThreads(sourceProjectId, targetProjectId) {
     json: {
       targetProjectId,
     },
+  })
+}
+
+export async function sendMessageWithId(
+  projectId,
+  threadId,
+  userId,
+  content,
+  id
+) {
+  return await asyncRequest({
+    method: 'post',
+    url: `/project/${projectId}/thread/${threadId}/messages`,
+    json: { user_id: userId, content, id },
+  })
+}
+
+export async function resolveThreadReportingChange(
+  projectId,
+  threadId,
+  userId,
+  changeId
+) {
+  return await asyncRequest({
+    method: 'post',
+    url: `/project/${projectId}/thread/${threadId}/resolve`,
+    qs: { report_change: '1', change_id: changeId },
+    json: { user_id: userId },
+  })
+}
+
+export async function reopenThreadReportingChange(
+  projectId,
+  threadId,
+  changeId
+) {
+  return await asyncRequest({
+    method: 'post',
+    url: `/project/${projectId}/thread/${threadId}/reopen`,
+    qs: { report_change: '1', change_id: changeId },
+    json: true,
+  })
+}
+
+export async function claimAnnouncement(projectId, threadId, messageId) {
+  return await asyncRequest({
+    method: 'post',
+    url: `/project/${projectId}/thread/${threadId}/messages/${messageId}/announce`,
+    json: true,
+  })
+}
+
+export async function deleteThreadReportingChange(projectId, threadId) {
+  return await asyncRequest({
+    method: 'delete',
+    url: `/project/${projectId}/thread/${threadId}?report_change=1`,
+    json: true,
   })
 }

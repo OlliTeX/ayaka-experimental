@@ -31,7 +31,10 @@ export function startFreeTrial(
   }
 }
 
-export function upgradePlan(source: string) {
+export function upgradePlan(
+  source: string,
+  { paywallType }: { paywallType: string }
+) {
   const openedWindow = window.open()
 
   if (typeof window.ga === 'function') {
@@ -41,6 +44,7 @@ export function upgradePlan(source: string) {
   if (openedWindow) {
     const searchParams = new URLSearchParams({
       itm_campaign: source,
+      'paywall-type': paywallType,
     })
 
     openedWindow.location = `/user/subscription/choose-your-plan?${searchParams.toString()}`

@@ -32,7 +32,6 @@ export class HistoryOtDocs {
   private preloadTimer?: number
   private preloading?: Promise<boolean>
 
-   
   constructor(
     private readonly blobStore: ReadonlyBlobStore,
     /**

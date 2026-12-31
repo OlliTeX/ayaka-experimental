@@ -43,4 +43,38 @@ describe('RequestContentTypeDetection', function () {
     expectNonJson('text/html, application/json')
     expectNonJson('image/png')
   })
+
+  describe('expectsHtml=true', function () {
+    function expectHtml(type) {
+      it(type, function (ctx) {
+        ctx.req.headers.accept = type
+        expect(ctx.RequestContentTypeDetection.expectsHtml(ctx.req)).to.equal(
+          true
+        )
+      })
+    }
+
+    expectHtml('text/html')
+    expectHtml('text/html, application/json')
+    expectHtml(
+      'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+    )
+  })
+
+  describe('expectsHtml=false', function () {
+    function expectNonHtml(type) {
+      it(String(type), function (ctx) {
+        ctx.req.headers.accept = type
+        expect(ctx.RequestContentTypeDetection.expectsHtml(ctx.req)).to.equal(
+          false
+        )
+      })
+    }
+
+    expectNonHtml(undefined)
+    expectNonHtml('*/*')
+    expectNonHtml('application/json')
+    expectNonHtml('application/json, text/html, */*')
+    expectNonHtml('image/png')
+  })
 })

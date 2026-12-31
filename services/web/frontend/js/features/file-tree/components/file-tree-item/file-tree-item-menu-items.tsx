@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ElementType } from 'react'
+import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 import { useTranslation } from 'react-i18next'
 import * as eventTracking from '../../../../infrastructure/event-tracking'
 import { useProjectContext } from '@/shared/context/project-context'
@@ -26,6 +27,13 @@ import {
 // same as a compile waits for them. A download of what the server has is worth
 // more than no download at all.
 const PENDING_OP_MAX_WAIT = 10000
+
+const fileTreeContextMenuItems = importOverleafModules(
+  'fileTreeContextMenuItems'
+) as {
+  import: { default: ElementType }
+  path: string
+}[]
 
 function FileTreeItemMenuItems() {
   const { t } = useTranslation()
@@ -269,6 +277,19 @@ function FileTreeItemMenuItems() {
           </li>
         </>
       ) : null}
+      {fileTreeContextMenuItems.map(
+        ({ import: { default: ContextMenuItem }, path }) => (
+          <ContextMenuItem
+            key={path}
+            fileName={selectedFileName ?? null}
+            downloadPath={downloadPath}
+            parentFolderId={parentFolderId ?? ''}
+            isDuplicate={(name: string) =>
+              isDuplicate(parentFolderId ?? '', name)
+            }
+          />
+        )
+      )}
     </>
   )
 }

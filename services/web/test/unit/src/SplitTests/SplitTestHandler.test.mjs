@@ -2,6 +2,7 @@ import { assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import Path from 'node:path'
 import sinon from 'sinon'
 import mongodb from 'mongodb-legacy'
+import makeSplitTest from './helpers/makeSplitTest.mjs'
 import MockRequest from '../helpers/MockRequest.mjs'
 import MockResponse from '../helpers/MockResponse.mjs'
 
@@ -56,9 +57,14 @@ describe('SplitTestHandler', function () {
       setSplitTestInfo: sinon.stub(),
     }
     ctx.SplitTestSessionHandler = {
+      CACHE_TOMBSTONE_SPLIT_TEST_NOT_ACTIVE_FOR_USER: null,
       collectSessionStats: sinon.stub(),
       getCachedVariant: sinon.stub(),
       setVariantInCache: sinon.stub(),
+      promises: {
+        appendAssignment: sinon.stub().resolves(),
+        getAssignments: sinon.stub().resolves({}),
+      },
     }
     ctx.SplitTestUserGetter = {
       promises: {
@@ -77,6 +83,10 @@ describe('SplitTestHandler', function () {
       },
     }
 
+    ctx.UserAnalyticsDataCache = {
+      getAnalyticsId: sinon.stub().resolves(undefined),
+    }
+
     Features = {
       hasFeature: vi.fn().mockReturnValue(true),
     }
@@ -93,16 +103,20 @@ describe('SplitTestHandler', function () {
       default: ctx.UserGetter,
     }))
 
-    vi.doMock('../../../../app/src/Features/SplitTests/SplitTestCache', () => ({
+    vi.doMock('../../../../app/src/Features/SplitTests/SplitTestCache.mts', () => ({
       default: ctx.SplitTestCache,
     }))
 
-    vi.doMock('../../../../app/src/models/SplitTest', () => ({
+    vi.doMock('../../../../app/src/models/SplitTest.mts', () => ({
       SplitTest: ctx.SplitTest,
     }))
 
+    ctx.UserUpdater = {
+      promises: { updateUser: sinon.stub().resolves() },
+    }
+
     vi.doMock('../../../../app/src/Features/User/UserUpdater', () => ({
-      default: {},
+      default: ctx.UserUpdater,
     }))
 
     vi.doMock(
@@ -112,19 +126,19 @@ describe('SplitTestHandler', function () {
       })
     )
 
-    vi.doMock('../../../../app/src/Features/SplitTests/LocalsHelper', () => ({
+    vi.doMock('../../../../app/src/Features/SplitTests/LocalsHelper.mts', () => ({
       default: ctx.LocalsHelper,
     }))
 
     vi.doMock(
-      '../../../../app/src/Features/SplitTests/SplitTestSessionHandler',
+      '../../../../app/src/Features/SplitTests/SplitTestSessionHandler.mts',
       () => ({
         default: ctx.SplitTestSessionHandler,
       })
     )
 
     vi.doMock(
-      '../../../../app/src/Features/SplitTests/SplitTestUserGetter',
+      '../../../../app/src/Features/SplitTests/SplitTestUserGetter.mts',
       () => ({
         default: ctx.SplitTestUserGetter,
       })
@@ -134,6 +148,13 @@ describe('SplitTestHandler', function () {
       '../../../../app/src/Features/Authentication/SessionManager',
       () => ({
         default: ctx.SessionManager,
+      })
+    )
+
+    vi.doMock(
+      '../../../../app/src/Features/Analytics/UserAnalyticsDataCache',
+      () => ({
+        default: ctx.UserAnalyticsDataCache,
       })
     )
 
@@ -175,24 +196,24 @@ describe('SplitTestHandler', function () {
       ctx.SplitTestUserGetter.promises.getUser.resolves(ctx.user)
       ctx.SessionManager.isUserLoggedIn.returns(true)
       ctx.assignments =
-        await ctx.SplitTestHandler.promises.getActiveAssignmentsForUser(
+        await ctx.SplitTestHandler.promises._getActiveAssignmentsForUser(
           ctx.user._id
         )
       ctx.explicitAssignments =
-        await ctx.SplitTestHandler.promises.getActiveAssignmentsForUser(
+        await ctx.SplitTestHandler.promises._getActiveAssignmentsForUser(
           ctx.user._id,
           false,
           true
         )
       ctx.assignedToActiveTest =
-        await ctx.SplitTestHandler.promises.hasUserBeenAssignedToVariant(
+        await ctx.SplitTestHandler.promises._hasUserBeenAssignedToVariant(
           ctx.req,
           ctx.user._id,
           'active-test',
           'variant-1'
         )
       ctx.assignedToActiveTestAnyVersion =
-        await ctx.SplitTestHandler.promises.hasUserBeenAssignedToVariant(
+        await ctx.SplitTestHandler.promises._hasUserBeenAssignedToVariant(
           ctx.req,
           ctx.user._id,
           'active-test',
@@ -259,7 +280,7 @@ describe('SplitTestHandler', function () {
     beforeEach(async function (ctx) {
       const unknownUserId = new ObjectId()
       ctx.assignments =
-        await ctx.SplitTestHandler.promises.getActiveAssignmentsForUser(
+        await ctx.SplitTestHandler.promises._getActiveAssignmentsForUser(
           unknownUserId
         )
     })
@@ -366,17 +387,17 @@ describe('SplitTestHandler', function () {
       ctx.user = { _id: new ObjectId(), analyticsId: 'analytics-id' }
       ctx.SplitTestUserGetter.promises.getUser.resolves(ctx.user)
       ctx.assignments =
-        await ctx.SplitTestHandler.promises.getActiveAssignmentsForUser(
+        await ctx.SplitTestHandler.promises._getActiveAssignmentsForUser(
           ctx.user._id
         )
       ctx.explicitAssignments =
-        await ctx.SplitTestHandler.promises.getActiveAssignmentsForUser(
+        await ctx.SplitTestHandler.promises._getActiveAssignmentsForUser(
           ctx.user._id,
           false,
           true
         )
       ctx.assignedToActiveTest =
-        await ctx.SplitTestHandler.promises.hasUserBeenAssignedToVariant(
+        await ctx.SplitTestHandler.promises._hasUserBeenAssignedToVariant(
           ctx.req,
           ctx.user._id,
           'active-test',
@@ -487,6 +508,36 @@ describe('SplitTestHandler', function () {
 
       assert.equal('default', assignment.variant)
     })
+
+    it('should use the override via getAssignmentForContext when not in SaaS mode', async function (ctx) {
+      ctx.Settings.overleaf = undefined
+      Features.hasFeature.mockImplementation(function (feature) {
+        return feature !== 'saas'
+      })
+
+      const assignment =
+        await ctx.SplitTestHandler.promises.getAssignmentForContext({
+          splitTestName: 'my-test-name',
+        })
+
+      assert.equal('foo-1', assignment.variant)
+      expect(ctx.SplitTestCache.get).to.not.have.been.called
+    })
+
+    it('should use default via getAssignmentForContext when not in SaaS mode and no override is provided', async function (ctx) {
+      ctx.Settings.splitTestOverrides = {}
+      ctx.Settings.overleaf = undefined
+      Features.hasFeature.mockImplementation(function (feature) {
+        return feature !== 'saas'
+      })
+
+      const assignment =
+        await ctx.SplitTestHandler.promises.getAssignmentForContext({
+          splitTestName: 'my-test-name',
+        })
+
+      assert.equal('default', assignment.variant)
+    })
   })
 
   describe('save assignments to res.locals', function () {
@@ -523,6 +574,86 @@ describe('SplitTestHandler', function () {
         'active-test',
         'default'
       )
+    })
+  })
+
+  describe('background assignment writes', function () {
+    beforeEach(function (ctx) {
+      ctx.AnalyticsManager.getIdsFromSession.returns({
+        userId: 'abc123abc123',
+        analyticsId: 'analytics-id',
+      })
+      ctx.SplitTestUserGetter.promises.getUser.resolves({
+        _id: new ObjectId('abc123abc123abc123abc123'),
+        analyticsId: 'analytics-id',
+        splitTests: {},
+      })
+      // hold the write open so the assignment cannot have landed by the time
+      // getAssignment resolves
+      ctx.writeResolved = false
+      ctx.releaseWrite = null
+      ctx.UserUpdater.promises.updateUser = sinon.stub().returns(
+        new Promise(resolve => {
+          ctx.releaseWrite = () => {
+            ctx.writeResolved = true
+            resolve()
+          }
+        })
+      )
+    })
+
+    it('does not wait for the write before returning the assignment', async function (ctx) {
+      await ctx.SplitTestHandler.promises.getAssignment(
+        ctx.req,
+        ctx.res,
+        'active-test'
+      )
+
+      // the assignment came back while the write was still in flight
+      expect(ctx.writeResolved).to.be.false
+
+      ctx.releaseWrite()
+      await ctx.SplitTestHandler.promises._flushPendingAssignments()
+      expect(ctx.UserUpdater.promises.updateUser).to.have.been.called
+    })
+
+    it('flushPendingAssignments waits for the write to land', async function (ctx) {
+      await ctx.SplitTestHandler.promises.getAssignment(
+        ctx.req,
+        ctx.res,
+        'active-test'
+      )
+
+      let flushed = false
+      const flush = ctx.SplitTestHandler.promises
+        ._flushPendingAssignments()
+        .then(() => {
+          flushed = true
+        })
+
+      // the flush is still pending while the write is
+      await Promise.resolve()
+      expect(flushed).to.be.false
+
+      ctx.releaseWrite()
+      await flush
+      expect(flushed).to.be.true
+      expect(ctx.writeResolved).to.be.true
+    })
+
+    it('does not reject when the write fails', async function (ctx) {
+      ctx.UserUpdater.promises.updateUser = sinon
+        .stub()
+        .rejects(new Error('mongo is down'))
+
+      const assignment = await ctx.SplitTestHandler.promises.getAssignment(
+        ctx.req,
+        ctx.res,
+        'active-test'
+      )
+
+      expect(assignment.variant).to.equal('variant-1')
+      await ctx.SplitTestHandler.promises._flushPendingAssignments()
     })
   })
 
@@ -595,7 +726,7 @@ describe('SplitTestHandler', function () {
 
       it('still resolves the recorded assignment', async function (ctx) {
         const assigned =
-          await ctx.SplitTestHandler.promises.hasUserBeenAssignedToVariant(
+          await ctx.SplitTestHandler.promises._hasUserBeenAssignedToVariant(
             ctx.req,
             ctx.user._id,
             'active-test',
@@ -1353,42 +1484,3 @@ describe('SplitTestHandler', function () {
     })
   })
 })
-
-function makeSplitTest(
-  name,
-  {
-    active = true,
-    analyticsEnabled = active,
-    phase = 'release',
-    versionNumber = 1,
-    userLimit = undefined,
-    userCount = undefined,
-  } = {}
-) {
-  const variant = {
-    name: 'variant-1',
-    rolloutPercent: 100,
-    rolloutStripes: [{ start: 0, end: 100 }],
-  }
-
-  if (userLimit !== undefined) {
-    variant.userLimit = userLimit
-  }
-
-  if (userCount !== undefined) {
-    variant.userCount = userCount
-  }
-
-  return {
-    name,
-    versions: [
-      {
-        active,
-        analyticsEnabled,
-        phase,
-        versionNumber,
-        variants: [variant],
-      },
-    ],
-  }
-}

@@ -160,7 +160,11 @@ describe('ProjectZipStreamManager', function () {
       it('should get the names of each project', function (ctx) {
         return Array.from(ctx.project_ids).map(projectId =>
           ctx.ProjectGetter.getProject
-            .calledWith(projectId, { name: true, 'overleaf.history.id': true })
+            .calledWith(projectId, {
+              name: true,
+              'overleaf.history.id': true,
+              'overleaf.history.otMigrationStage': true,
+            })
             .should.equal(true)
         )
       })
@@ -235,7 +239,11 @@ describe('ProjectZipStreamManager', function () {
       it('should get the names of each project', function (ctx) {
         ctx.project_ids.map(projectId =>
           ctx.ProjectGetter.getProject
-            .calledWith(projectId, { name: true, 'overleaf.history.id': true })
+            .calledWith(projectId, {
+              name: true,
+              'overleaf.history.id': true,
+              'overleaf.history.otMigrationStage': true,
+            })
             .should.equal(true)
         )
       })
@@ -257,6 +265,60 @@ describe('ProjectZipStreamManager', function () {
           })
           .should.equal(true)
       })
+    })
+  })
+
+  describe('with a project whose file tree lives in history', function () {
+    beforeEach(async function (ctx) {
+      await new Promise(resolve => {
+        ctx.project_ids = ['in-mongo', 'in-history']
+        ctx.stages = { 'in-mongo': 1, 'in-history': 11 }
+        ctx.zip_streams = {
+          'in-mongo': new EventEmitter(),
+          'in-history': new EventEmitter(),
+        }
+
+        ctx.ProjectZipStreamManager.createZipStreamForProject = (
+          projectId,
+          zipFromHistory,
+          historyId,
+          callback
+        ) => {
+          callback(null, ctx.zip_streams[projectId])
+          setTimeout(() => ctx.zip_streams[projectId].emit('end'))
+        }
+        sinon.spy(ctx.ProjectZipStreamManager, 'createZipStreamForProject')
+
+        ctx.ProjectGetter.getProject = (projectId, fields, callback) => {
+          callback(null, {
+            name: projectId,
+            overleaf: {
+              history: { id: 123, otMigrationStage: ctx.stages[projectId] },
+            },
+          })
+        }
+
+        ctx.ProjectZipStreamManager.createZipStreamForMultipleProjects(
+          ctx.project_ids,
+          false,
+          ctx.callback
+        )
+
+        ctx.archive.finalize = () => resolve()
+      })
+    })
+
+    it('zips that one from history and leaves the other to the flag', function (ctx) {
+      sinon.assert.calledWith(
+        ctx.ProjectZipStreamManager.createZipStreamForProject,
+        'in-history',
+        true
+      )
+      sinon.assert.calledWith(
+        ctx.ProjectZipStreamManager.createZipStreamForProject,
+        'in-mongo',
+        false
+      )
     })
   })
 

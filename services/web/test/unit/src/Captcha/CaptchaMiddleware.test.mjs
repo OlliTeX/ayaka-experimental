@@ -34,6 +34,10 @@ describe('CaptchaMiddleware', function () {
       .stub()
       .rejects(new Error('fetchJson should not be called in this test'))
 
+    ctx.RecaptchaConfigManager = {
+      isActionDisabled: sinon.stub().resolves(false),
+    }
+
     vi.doMock('@overleaf/settings', () => ({ default: ctx.Settings }))
 
     vi.doMock('@overleaf/metrics', () => ({ default: ctx.Metrics }))
@@ -45,6 +49,11 @@ describe('CaptchaMiddleware', function () {
       () => ({ default: ctx.AuthenticationController })
     )
 
+    vi.doMock(
+      '../../../../app/src/Features/Captcha/RecaptchaConfigManager.mjs',
+      () => ({ default: ctx.RecaptchaConfigManager })
+    )
+
     ctx.CaptchaMiddleware = (await import(MODULE_PATH)).default
 
     ctx.res = {
@@ -52,6 +61,53 @@ describe('CaptchaMiddleware', function () {
       json: sinon.stub(),
     }
     ctx.next = sinon.stub()
+  })
+
+  describe('dynamic configuration', function () {
+    it('uses the manager config instead of the static disabled flag', async function (ctx) {
+      ctx.Settings.recaptcha.siteKey = 'configured-site-key'
+      ctx.Settings.recaptcha.disabled.login = true
+      ctx.RecaptchaConfigManager.isActionDisabled.resolves(false)
+      ctx.req = {
+        body: { email: 'user@example.com' },
+        i18n: { translate: sinon.stub().returns('cannot verify') },
+      }
+
+      await ctx.CaptchaMiddleware.validateCaptcha('login')(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+
+      expect(ctx.RecaptchaConfigManager.isActionDisabled).to.have.been.calledWith(
+        'login'
+      )
+      expect(ctx.res.status).to.have.been.calledWith(400)
+      expect(ctx.next).to.not.have.been.called
+      expect(ctx.fetchJson).to.not.have.been.called
+    })
+
+    it('falls back to the static config when the manager lookup fails', async function (ctx) {
+      ctx.Settings.recaptcha.siteKey = 'configured-site-key'
+      ctx.Settings.recaptcha.disabled.login = true
+      ctx.RecaptchaConfigManager.isActionDisabled.rejects(
+        new Error('config lookup failed')
+      )
+      ctx.req = { body: { email: 'user@example.com' } }
+
+      await ctx.CaptchaMiddleware.validateCaptcha('login')(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+
+      expect(ctx.next).to.have.been.calledWithExactly()
+      expect(ctx.fetchJson).to.not.have.been.called
+      expect(ctx.Metrics.inc).to.have.been.calledWith('captcha', 1, {
+        path: 'login',
+        status: 'disabled',
+      })
+    })
   })
 
   describe('stripRecaptchaField (via validateCaptcha)', function () {

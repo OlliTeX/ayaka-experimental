@@ -10,7 +10,8 @@ import { useDetachCompileContext } from '@/shared/context/detach-compile-context
 import { useLayoutContext } from '@/shared/context/layout-context'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { useTranslation } from 'react-i18next'
-import { useCallback, useEffect, useRef } from 'react'
+import { ReactNode, useCallback, useEffect, useRef } from 'react'
+import importOverleafModules from '../../../../macros/import-overleaf-module.macro'
 import {
   formatShortcut,
   useCommandRegistry,
@@ -37,8 +38,39 @@ import {
 import { isCursorOnEmptyLine } from '../utils/is-cursor-on-empty-line'
 import { selectAll } from '@codemirror/commands'
 import { useTrackedChangesActions } from '@/features/review-panel/hooks/use-tracked-changes-actions'
+export type EditorContextMenuItem = {
+  label: string
+  handler: () => void | Promise<void>
+  disabled: boolean
+  show: boolean
+  shortcut: string | undefined
+  separatorAbove?: boolean
+  leadingIcon?: ReactNode
+}
 
-export const useContextMenuItems = () => {
+// Menu items provided by modules define a segmentation key and a raw command;
+// the consumer wraps the command with the analytics/close-menu handler.
+// Items in the 'navigation' group go at the end of the "Jump to…" items; the
+// others go at the end of the menu.
+export type ModuleContextMenuItem = Omit<EditorContextMenuItem, 'handler'> & {
+  key: ContextMenuItemSegmentation
+  command: () => Promise<boolean> | boolean
+  group?: 'navigation'
+}
+
+const contextMenuItemModules = importOverleafModules(
+  'editorContextMenuItems'
+) as {
+  import: {
+    default: () => ModuleContextMenuItem
+  }
+}[]
+
+export const useContextMenuItems = (): {
+  closeMenu: () => void
+  onToggle: (show: boolean) => void
+  menuItems: EditorContextMenuItem[]
+} => {
   const view = useCodeMirrorViewContext()
   const state = useCodeMirrorStateContext()
   const permissions = usePermissionsContext()
@@ -100,8 +132,9 @@ export const useContextMenuItems = () => {
   const isEditorOnly =
     pdfLayout === 'flat' && ideView === 'editor' && !isPdfDetached
 
-  const jumpToLocationInPdfEnabled =
+  const jumpToLocationInPdfEnabled = Boolean(
     pdfUrl && pdfViewer !== 'native' && !visualPreviewEnabled && canSyncToPdf
+  )
 
   const wrapForContextMenu = useCallback(
     (
@@ -132,6 +165,13 @@ export const useContextMenuItems = () => {
 
   const inVisualMode = isVisual(view)
 
+  // In the visual editor, pasting without formatting has its own shortcut. In
+  // the code editor, pasting with formatting has no alternative shortcut, so
+  // fall back to the regular paste shortcut.
+  const pasteSpecialShortcut = inVisualMode
+    ? getShortcut('paste-special')
+    : undefined
+
   const handleCut = wrapForContextMenu('cut', () => cutSelection(view))
   const handleCopy = wrapForContextMenu('copy', () => copySelection(view))
   const handlePaste = wrapForContextMenu('paste', async () => {
@@ -150,7 +190,9 @@ export const useContextMenuItems = () => {
         ? pasteWithoutFormatting(view)
         : pasteWithFormatting(view))
       if (result === false) {
-        showClipboardPasteErrorToast(getShortcut('paste'))
+        showClipboardPasteErrorToast(
+          pasteSpecialShortcut ?? getShortcut('paste')
+        )
       }
       return result
     }
@@ -161,6 +203,21 @@ export const useContextMenuItems = () => {
   const handleDelete = wrapForContextMenu('delete', () =>
     commands.deleteSelection(view)
   )
+
+  const navigationModuleMenuItems: EditorContextMenuItem[] = []
+  const moduleMenuItems: EditorContextMenuItem[] = []
+  for (const {
+    import: { default: useMenuItem },
+  } of contextMenuItemModules) {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const { key, command, group, ...item } = useMenuItem()
+    const menuItem = { ...item, handler: wrapForContextMenu(key, command) }
+    if (group === 'navigation') {
+      navigationModuleMenuItems.push(menuItem)
+    } else {
+      moduleMenuItems.push(menuItem)
+    }
+  }
 
   const handleToggleTrackChanges = wrapForContextMenu(
     wantTrackChanges ? 'back-to-editing' : 'suggest-edits',
@@ -231,6 +288,28 @@ export const useContextMenuItems = () => {
     }
   }, [syncToPdf, view, changeLayout, isEditorOnly, closeMenu])
 
+  // The first item shown in this group separates it from the clipboard items
+  const navigationMenuItems: EditorContextMenuItem[] = [
+    {
+      label: t('jump_to_location_in_pdf'),
+      handler: handleSyncToPdf,
+      disabled: syncToPdfInFlight,
+      show: jumpToLocationInPdfEnabled,
+      shortcut: undefined,
+      leadingIcon: 'picture_as_pdf',
+    },
+    {
+      label: t('jump_to_command_definition'),
+      handler: handleJumpToDefinition,
+      disabled: !commandDefinition,
+      show: Boolean(commandName),
+      shortcut: undefined,
+    },
+    ...navigationModuleMenuItems,
+  ]
+    .filter(item => item.show)
+    .map((item, index) => ({ ...item, separatorAbove: index === 0 }))
+
   return {
     closeMenu,
     onToggle,
@@ -263,7 +342,7 @@ export const useContextMenuItems = () => {
         handler: handlePasteSpecial,
         disabled: false,
         show: canEdit,
-        shortcut: inVisualMode ? getShortcut('paste-special') : undefined,
+        shortcut: pasteSpecialShortcut,
       },
       {
         label: t('select_all'),
@@ -279,28 +358,13 @@ export const useContextMenuItems = () => {
         show: canEdit,
         shortcut: undefined,
       },
-      {
-        label: t('jump_to_location_in_pdf'),
-        handler: handleSyncToPdf,
-        disabled: syncToPdfInFlight,
-        separatorAbove: true,
-        show: jumpToLocationInPdfEnabled,
-        shortcut: undefined,
-      },
-      {
-        label: t('jump_to_command_definition'),
-        handler: handleJumpToDefinition,
-        disabled: !commandDefinition,
-        separatorAbove: !jumpToLocationInPdfEnabled,
-        show: Boolean(commandName),
-        shortcut: undefined,
-      },
+      ...navigationMenuItems,
       {
         label: wantTrackChanges ? t('back_to_editing') : t('suggest_edits'),
         handler: handleToggleTrackChanges,
         disabled: false,
         separatorAbove: true,
-        show: canEdit && features.trackChangesVisible,
+        show: Boolean(canEdit && features.trackChangesVisible),
         shortcut: getShortcut('toggle-track-changes'),
       },
       {
@@ -324,6 +388,7 @@ export const useContextMenuItems = () => {
         show: permissions.write && changesInSelection.length > 0,
         shortcut: undefined,
       },
+      ...moduleMenuItems,
     ].filter(item => item.show),
   }
 }

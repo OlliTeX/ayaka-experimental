@@ -2,7 +2,11 @@ import sinon from 'sinon'
 import { vi, describe, it, beforeEach, expect } from 'vitest'
 import Path from 'node:path'
 import { PassThrough } from 'node:stream'
+import OError from '@overleaf/o-error'
 import * as Errors from '../../../app/js/Errors.js'
+
+const CONVERSION_TIMEOUT_MESSAGE =
+  'The conversion timed out. Please try again. If it keeps failing, the project may be too large to convert.'
 
 const MODULE_PATH = Path.join(
   import.meta.dirname,
@@ -26,7 +30,6 @@ function uploadedFile(path) {
 
 describe('ConversionController', function () {
   beforeEach(async function (ctx) {
-    ctx.conversionDir = '/path/to/conversion/result'
     ctx.zipPath = '/path/to/conversion/result/output.zip'
     ctx.zipStat = { size: 1234 }
     ctx.documentPath = '/compiles/output-uuid/output-uuid.docx'
@@ -44,12 +47,13 @@ describe('ConversionController', function () {
       CACHE_SUBDIR: 'generated-files',
       promises: {
         generateBuildId: sinon.stub().resolves('00000000001-0000000000000001'),
+        queueDirOperation: sinon.stub().callsFake((dir, fn) => fn()),
       },
     }
-    ctx.ConversionOutputCleaner = {
-      scheduleCleanup: sinon.stub(),
+    ctx.parsedRequest = {
+      rootResourcePath: 'main.tex',
+      metricsOpts: { path: '', method: '', compile: 'initial' },
     }
-    ctx.parsedRequest = { rootResourcePath: 'main.tex' }
     ctx.ConversionManager = {
       promises: {
         convertToLaTeXWithLock: sinon.stub().resolves(ctx.zipPath),
@@ -127,11 +131,14 @@ describe('ConversionController', function () {
       default: ctx.OutputCacheManager,
     }))
 
-    vi.doMock('../../../app/js/ConversionOutputCleaner', () => ({
-      default: ctx.ConversionOutputCleaner,
-    }))
-
     vi.doMock('../../../app/js/Errors', () => Errors)
+    ctx.CompileState = {
+      ...(await vi.importActual('../../../app/js/CompileState.js')),
+      recordUse: sinon.stub(),
+      clearUse: sinon.stub(),
+      addBuild: sinon.stub(),
+    }
+    vi.doMock('../../../app/js/CompileState', () => ctx.CompileState)
 
     ctx.res = new PassThrough()
     ctx.res.attachment = sinon.stub()
@@ -254,6 +261,15 @@ describe('ConversionController', function () {
         )
       })
 
+      it('should track the conversion dir for the disk cleanup', function (ctx) {
+        sinon.assert.calledWith(
+          ctx.CompileState.recordUse,
+          sinon.match(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+          )
+        )
+      })
+
       it('should look up the generated zip file size', function (ctx) {
         sinon.assert.calledWith(ctx.fs.stat, ctx.zipPath)
       })
@@ -278,7 +294,19 @@ describe('ConversionController', function () {
       })
 
       it('should clean up the generated zip file', function (ctx) {
-        sinon.assert.calledWith(ctx.fs.rm, ctx.conversionDir)
+        sinon.assert.calledWith(
+          ctx.fs.rm,
+          sinon.match(/^\/compiles\/[0-9a-f-]{36}$/)
+        )
+      })
+
+      it('should forget the use of the conversion once its dir is gone', function (ctx) {
+        sinon.assert.calledWith(
+          ctx.CompileState.clearUse,
+          sinon.match(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+          )
+        )
       })
     })
 
@@ -346,7 +374,10 @@ describe('ConversionController', function () {
             ctx.ConversionController.convertDocumentToLaTeX(req, res)
           ).to.be.rejectedWith('mock stream error')
 
-          sinon.assert.calledWith(ctx.fs.rm, ctx.conversionDir)
+          sinon.assert.calledWith(
+            ctx.fs.rm,
+            sinon.match(/^\/compiles\/[0-9a-f-]{36}$/)
+          )
         })
       })
 
@@ -383,6 +414,15 @@ describe('ConversionController', function () {
         it('should remove the uploaded file', function (ctx) {
           sinon.assert.calledWith(ctx.fs.unlink, ctx.req.file.path)
         })
+
+        it('should forget the use of the conversion once its dir is gone', function (ctx) {
+          sinon.assert.calledWith(
+            ctx.CompileState.clearUse,
+            sinon.match(
+              /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+            )
+          )
+        })
       })
 
       describe('on a non-user-facing ConversionError', function () {
@@ -414,6 +454,57 @@ describe('ConversionController', function () {
 
         it('should remove the uploaded file', function (ctx) {
           sinon.assert.calledWith(ctx.fs.unlink, ctx.req.file.path)
+        })
+      })
+
+      describe('on a timeout wrapped by the conversion manager', function () {
+        beforeEach(async function (ctx) {
+          ctx.jsonStub = sinon.stub()
+          ctx.res.status = sinon.stub().returns({ json: ctx.jsonStub })
+          ctx.req = {
+            file: uploadedFile('/path/to/uploaded/file.docx'),
+            query: { type: 'docx' },
+          }
+          ctx.ConversionManager.promises.convertToLaTeXWithLock.rejects(
+            new OError('pandoc conversion failed').withCause(
+              Object.assign(new Error('container timed out'), {
+                timedout: true,
+              })
+            )
+          )
+
+          await ctx.ConversionController.convertDocumentToLaTeX(
+            ctx.req,
+            ctx.res
+          )
+        })
+
+        it('should return 422 with a timeout message and code', function (ctx) {
+          sinon.assert.calledWith(ctx.res.status, 422)
+          sinon.assert.calledWith(ctx.jsonStub, {
+            error: CONVERSION_TIMEOUT_MESSAGE,
+            code: 'timeout',
+          })
+        })
+      })
+
+      describe('on an error that is not a timeout', function () {
+        it('should propagate the error without responding', async function (ctx) {
+          ctx.res.status = sinon.stub().returns({ json: sinon.stub() })
+          const req = {
+            file: uploadedFile('/path/to/uploaded/file.docx'),
+            query: { type: 'docx' },
+          }
+          ctx.ConversionManager.promises.convertToLaTeXWithLock.rejects(
+            new OError('pandoc conversion failed').withCause(
+              new Error('something else')
+            )
+          )
+
+          await expect(
+            ctx.ConversionController.convertDocumentToLaTeX(req, ctx.res)
+          ).to.be.rejectedWith('pandoc conversion failed')
+          sinon.assert.notCalled(ctx.res.status)
         })
       })
     })
@@ -520,11 +611,40 @@ describe('ConversionController', function () {
         )
       })
 
+      it('should record a use of the project cache for the disk cleanup', function (ctx) {
+        sinon.assert.calledWith(
+          ctx.CompileState.recordUse,
+          'test-project-id-0123456789abcdef01234567'
+        )
+      })
+
+      it('should track the conversion dir for the disk cleanup', function (ctx) {
+        sinon.assert.calledWith(
+          ctx.CompileState.recordUse,
+          sinon.match(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+          )
+        )
+      })
+
       it('should sync resources to a unique conversion directory', function (ctx) {
         sinon.assert.calledWith(
           ctx.ResourceWriter.promises.syncResourcesToDisk,
           sinon.match({ rootResourcePath: 'main.tex' }),
           sinon.match(uuidDirPattern)
+        )
+      })
+
+      it('should sync with the metric labels of a compile, as a conversion', function (ctx) {
+        sinon.assert.calledWith(
+          ctx.ResourceWriter.promises.syncResourcesToDisk,
+          sinon.match({
+            metricsOpts: {
+              path: 'project-to-document',
+              method: 'docx',
+              compile: 'initial',
+            },
+          })
         )
       })
 
@@ -565,9 +685,8 @@ describe('ConversionController', function () {
         sinon.assert.calledWith(ctx.pipeline, ctx.readStream, ctx.res)
       })
 
-      it('should not move the document or schedule cleanup', function (ctx) {
+      it('should not move the document', function (ctx) {
         sinon.assert.notCalled(ctx.fs.copyFile)
-        sinon.assert.notCalled(ctx.ConversionOutputCleaner.scheduleCleanup)
       })
 
       it('should clean up the conversion directory', function (ctx) {
@@ -575,6 +694,30 @@ describe('ConversionController', function () {
           recursive: true,
           force: true,
         })
+      })
+
+      it('should forget the use of the conversion once its dirs are gone', function (ctx) {
+        sinon.assert.calledWith(
+          ctx.CompileState.clearUse,
+          sinon.match(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+          )
+        )
+      })
+    })
+
+    describe('when the cleanup fails', function () {
+      beforeEach(async function (ctx) {
+        ctx.fs.rm.rejects(new Error('disk on fire'))
+        await ctx.ConversionController.convertProjectToDocument(
+          ctx.req,
+          ctx.res,
+          sinon.stub()
+        )
+      })
+
+      it('should keep the use of the conversion for the disk cleanup', function (ctx) {
+        sinon.assert.notCalled(ctx.CompileState.clearUse)
       })
     })
 
@@ -608,12 +751,28 @@ describe('ConversionController', function () {
         )
       })
 
-      it('should schedule cleanup of the conversion output dir', function (ctx) {
+      it('should write the output build in turn with the other operations on the output dir', function (ctx) {
+        const { queueDirOperation } = ctx.OutputCacheManager.promises
         sinon.assert.calledWith(
-          ctx.ConversionOutputCleaner.scheduleCleanup,
+          queueDirOperation,
+          sinon.match(
+            /^\/output\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+          )
+        )
+        sinon.assert.callOrder(
+          queueDirOperation,
+          ctx.CompileState.addBuild,
+          ctx.fs.copyFile
+        )
+      })
+
+      it('should record the output build of the conversion', function (ctx) {
+        sinon.assert.calledWith(
+          ctx.CompileState.addBuild,
           sinon.match(
             /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-          )
+          ),
+          sinon.match(/^[0-9a-f]+-[0-9a-f]+$/)
         )
       })
 
@@ -838,6 +997,35 @@ describe('ConversionController', function () {
           recursive: true,
           force: true,
         })
+      })
+    })
+
+    describe('when the conversion times out', function () {
+      beforeEach(async function (ctx) {
+        ctx.next = sinon.stub()
+        ctx.jsonStub = sinon.stub()
+        ctx.res.status = sinon.stub().returns({ json: ctx.jsonStub })
+        ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock.rejects(
+          Object.assign(new Error('container timed out'), { timedout: true })
+        )
+
+        await ctx.ConversionController.convertProjectToDocument(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+      })
+
+      it('should return 422 with a timeout message and code', function (ctx) {
+        sinon.assert.calledWith(ctx.res.status, 422)
+        sinon.assert.calledWith(ctx.jsonStub, {
+          error: CONVERSION_TIMEOUT_MESSAGE,
+          code: 'timeout',
+        })
+      })
+
+      it('should not call next', function (ctx) {
+        sinon.assert.notCalled(ctx.next)
       })
     })
   })

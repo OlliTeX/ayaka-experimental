@@ -1,4 +1,3 @@
- 
 // Migrated from services/web/frontend/js/ide/editor/Document.js
 
 import RangesTracker from '@overleaf/ranges-tracker'
@@ -37,6 +36,9 @@ import {
   HistoryOTShareDoc,
   ShareLatexOTShareDoc,
 } from '../../../../../types/share-doc'
+import { TextOperation } from '@overleaf/editor-core'
+import { HistoryOtDoc } from '@/features/ide-react/editor/history-ot-doc'
+import { HistoryOtDocs } from '@/features/ide-react/editor/history-ot-docs'
 
 const MAX_PENDING_OP_SIZE = 64
 
@@ -128,7 +130,7 @@ export class DocumentContainer extends EventEmitter {
   // leaveDoc RPC and just clean up locally.
   private canSkipLeaveDoc = false
 
-  doc?: ShareJsDoc
+  doc?: ShareJsDoc | HistoryOtDoc
   cm6?: EditorFacade
   oldInflightOp?: ShareJsOperation
   private offlineBackup?: OfflineDocBackup
@@ -141,11 +143,26 @@ export class DocumentContainer extends EventEmitter {
   docName = ''
 
   constructor(
-    readonly doc_id: string,
+    /**
+     * The id of the doc this container holds. For a doc from the history
+     * snapshot this is its pathname, which a rename changes; see the
+     * `renamed` handler in `bindToDocEvents`.
+     */
+    public doc_id: string,
     readonly socket: Socket,
     private readonly globalEditorWatchdogManager: EditorWatchdogManager,
     private readonly ideEventEmitter: IdeEventEmitter,
-    private readonly detachDoc: (docId: string, doc: DocumentContainer) => void
+    private readonly detachDoc: (docId: string, doc: DocumentContainer) => void,
+    private readonly rekeyDoc: (
+      previousId: string,
+      docId: string,
+      doc: DocumentContainer
+    ) => void,
+    // Where the project keeps its docs, when they live in the history system: set
+    // for a project at the migration stage where the editor works from the snapshot,
+    // and undefined for every other project, whose docs are joined through
+    // real-time and written to document-updater.
+    private readonly historyOtDocs?: HistoryOtDocs
   ) {
     super()
     this.connected = this.socket.socket.connected
@@ -197,8 +214,12 @@ export class DocumentContainer extends EventEmitter {
     }
   }
 
+  // Sharejs comment ops only: a doc in the history system submits comments as
+  // edit operations through `historyOTShareDoc`.
   submitOp(...ops: AnyOperation[]) {
-    this.doc?.submitOp(ops)
+    if (this.doc instanceof ShareJsDoc) {
+      this.doc.submitOp(ops)
+    }
   }
 
   private checkConsistency = (editor: EditorFacade) => {
@@ -293,8 +314,10 @@ export class DocumentContainer extends EventEmitter {
     return !!this.doc?.track_changes
   }
 
+  // Only the per-doc path mints tracked-change ids from a seed; see
+  // `rotateTrackChangesIdSeeds`.
   setTrackChangesIdSeeds(id_seeds: TrackChangesIdSeeds) {
-    if (this.doc) {
+    if (this.doc instanceof ShareJsDoc) {
       this.doc.track_changes_id_seeds = id_seeds
     }
   }
@@ -356,18 +379,60 @@ export class DocumentContainer extends EventEmitter {
   join(callback?: JoinCallback) {
     this.wantToBeJoined = true
     this.cancelLeave()
-    if (this.connected) {
+    if (this.historyOtDocs) {
+      this.openFromSnapshot(callback)
+    } else if (this.connected) {
       this.joinDoc(callback)
     } else if (callback) {
       this.joinCallbacks.push(callback)
     }
   }
 
+  /**
+   * Take the doc from the project's history snapshot in place of joining it,
+   * as the project-level client already receives every change. Waits while
+   * the snapshot is loading, and closes the doc again if it was left in the
+   * meantime.
+   */
+  private openFromSnapshot(callback?: JoinCallback) {
+    const historyOtDocs = this.historyOtDocs!
+    historyOtDocs
+      .openDoc(this.doc_id, this.globalEditorWatchdogManager)
+      .then(doc => {
+        if (!this.wantToBeJoined) {
+          // Left before it finished opening; whatever left it is showing
+          // something else now.
+          debugConsole.log(
+            `[openFromSnapshot] ${this.doc_id} was left, closing`
+          )
+          historyOtDocs.closeDoc(doc)
+          return
+        }
+        this.doc = doc
+        this.joined = true
+        // Empty: tracked changes and comments live in the snapshot's file,
+        // where the review panel reads them.
+        this.ranges = new RangesTracker()
+        this.bindToDocEvents()
+        callback?.()
+      })
+      .catch(error => {
+        callback?.(error)
+      })
+  }
+
   leave(callback?: LeaveCallback) {
     this.flush() // force an immediate flush when leaving document
     this.wantToBeJoined = false
     this.cancelJoin()
-    if (this.doc?.hasBufferedOps()) {
+    if (this.doc instanceof HistoryOtDoc) {
+      // Nothing to leave: there is no per-doc room to be in, and edits that have yet
+      // to reach history belong to the project client, which goes on sending them
+      // whether this doc is open or not.
+      debugConsole.log('[leave] Leaving doc from the project snapshot')
+      this.finishLeaveDoc()
+      callback?.()
+    } else if (this.doc?.hasBufferedOps()) {
       debugConsole.log(
         '[leave] Doc has buffered ops, pushing callback for later'
       )
@@ -428,6 +493,12 @@ export class DocumentContainer extends EventEmitter {
   }
 
   pollSavedStatus() {
+    if (this.doc instanceof HistoryOtDoc) {
+      // A doc in the history system has no ops of its own to look at: they are
+      // written as part of a project change, so the doc answers from what the
+      // project-level client has left to send.
+      return this.doc.pollSavedStatus()
+    }
     // returns false if doc has ops waiting to be acknowledged or
     // sent that haven't changed since the last time we checked.
     // Otherwise returns true.
@@ -481,7 +552,10 @@ export class DocumentContainer extends EventEmitter {
   }
 
   private onUpdateApplied(update: Update) {
-    if (update?.doc === this.doc_id && this.doc != null) {
+    // Only the per-doc path has updates to apply. A doc in the history system is
+    // never joined, so nothing is published for it here — its changes arrive
+    // project-wide and reach the doc through the snapshot.
+    if (update?.doc === this.doc_id && this.doc instanceof ShareJsDoc) {
       // FIXME: change this back to processUpdateFromServer when redis fixed
       this.doc.processUpdateFromServerInOrder(update)
 
@@ -504,6 +578,13 @@ export class DocumentContainer extends EventEmitter {
     debugConsole.log('[onReconnect] reconnected (joined project)')
 
     this.connected = true
+    if (this.doc instanceof HistoryOtDoc) {
+      // Nothing to rejoin, and nothing to resend from here: the project-level client
+      // fills in what it missed while we were away and offers its own outstanding
+      // change again, for every doc at once.
+      this.joined = true
+      return
+    }
     if (this.wantToBeJoined || this.doc?.hasBufferedOps()) {
       debugConsole.log(
         `[onReconnect] Rejoining (wantToBeJoined: ${
@@ -530,14 +611,21 @@ export class DocumentContainer extends EventEmitter {
   }
 
   private joinDoc(callback?: JoinCallback) {
-    if (this.doc) {
+    if (this.doc instanceof HistoryOtDoc) {
+      // Unreachable: `join` sends a project whose docs live in history down
+      // `openFromSnapshot`, and nothing rejoins one from there.
+      callback?.(new OError('cannot join a doc taken from the snapshot'))
+      return
+    }
+    const doc = this.doc
+    if (doc) {
       return this.socket.emit(
         'joinDoc',
         this.doc_id,
-        this.doc.getVersion(),
+        doc.getVersion(),
         {
           encodeRanges: true,
-          age: this.doc.getTimeSinceLastServerActivity(),
+          age: doc.getTimeSinceLastServerActivity(),
           supportsHistoryOT: true,
         },
         (
@@ -555,12 +643,12 @@ export class DocumentContainer extends EventEmitter {
           }
           this.joined = true
           this.canSkipLeaveDoc = options.canSkipLeaveDoc ?? false
-          this.doc?.catchUp(updates)
-          if (this.doc?.getType() !== type) {
+          doc.catchUp(updates)
+          if (doc.getType() !== type) {
             // TODO(24596): page reload after checking for pending ops?
             throw new OError('ot type mismatch', {
               got: type,
-              want: this.doc?.getType(),
+              want: doc.getType(),
             })
           }
           if (type === 'sharejs-text-ot') {
@@ -621,7 +709,7 @@ export class DocumentContainer extends EventEmitter {
       this.decodeRanges(ranges)
     }
     this.ranges = new RangesTracker(ranges?.changes, ranges?.comments)
-    this.bindToShareJsDocEvents()
+    this.bindToDocEvents()
   }
 
   // Recover a doc from its offline backup: rebuild it at the backed-up baseline
@@ -662,8 +750,9 @@ export class DocumentContainer extends EventEmitter {
       this.joinFreshDoc(callback)
     }
 
+    let doc: ShareJsDoc
     try {
-      this.doc = new ShareJsDoc(
+      doc = new ShareJsDoc(
         this.doc_id,
         [],
         record.version,
@@ -672,10 +761,11 @@ export class DocumentContainer extends EventEmitter {
         this.ideEventEmitter,
         'sharejs-text-ot'
       )
+      this.doc = doc
 
-      this.doc.restoreFromOfflineBackup(record)
+      doc.restoreFromOfflineBackup(record)
       this.ranges = new RangesTracker()
-      this.bindToShareJsDocEvents()
+      this.bindToDocEvents()
       this.pinTrackChangesForRecovery(record)
       this.needsRangesRefetchAfterRecovery = record.trackChanges
     } catch (error) {
@@ -713,10 +803,10 @@ export class DocumentContainer extends EventEmitter {
           this.joined = true
           this.canSkipLeaveDoc = options.canSkipLeaveDoc ?? false
           // rethrow errors to catch them here and revert to fresh load
-          this.doc!.catchUp(updates, { rethrow: true })
+          doc.catchUp(updates, { rethrow: true })
           this.decodeRanges(ranges)
           this.catchUpRanges(ranges?.changes, ranges?.comments)
-          this.doc!.sendRecoveredOps()
+          doc.sendRecoveredOps()
         } catch (err) {
           loadWithoutRecovery(err)
           return
@@ -781,8 +871,12 @@ export class DocumentContainer extends EventEmitter {
   }
 
   cleanUp() {
-    // if we arrive here from _onError the pending and inflight ops will have been cleared
-    if (this.hasBufferedOps()) {
+    // A doc taken from the snapshot has nothing of its own to hold on to: the edits
+    // that have yet to reach history are the project client's, and it sends them
+    // whether this doc is open or not.
+    if (!(this.doc instanceof HistoryOtDoc) && this.hasBufferedOps()) {
+      // If we arrive here from onError, the pending and inflight ops will have
+      // been cleared.
       debugConsole.log(
         `[cleanUp] Document (${this.doc_id}) has buffered ops, refusing to remove from openDocs`
       )
@@ -791,6 +885,10 @@ export class DocumentContainer extends EventEmitter {
 
     this.detachDoc(this.doc_id, this)
 
+    if (this.doc instanceof HistoryOtDoc) {
+      this.historyOtDocs?.closeDoc(this.doc)
+    }
+
     this.releaseTrackChangesPin()
     this.offlineBackup?.disconnect()
 
@@ -798,74 +896,86 @@ export class DocumentContainer extends EventEmitter {
     this.unBindFromSocketEvents()
   }
 
-  private bindToShareJsDocEvents() {
-    if (!this.doc) {
+  private bindToDocEvents() {
+    const doc = this.doc
+    if (!doc) {
       return
     }
 
-    this.offlineBackup = new OfflineDocBackup(
-      this.doc,
-      getMeta('ol-project_id'),
-      this.ideEventEmitter
-    )
+    if (doc instanceof ShareJsDoc) {
+      // Only the per-doc path needs a backup of its own. A project whose docs live in
+      // history has one backup for the whole project, kept by the history-OT client.
+      this.offlineBackup = new OfflineDocBackup(
+        doc,
+        getMeta('ol-project_id'),
+        this.ideEventEmitter
+      )
+    }
 
-    this.doc.on('error', (error: Error, meta: ErrorMetadata) =>
+    if (doc instanceof HistoryOtDoc) {
+      // A doc named by its pathname changes id when it is renamed, and everything that
+      // holds this container by its id has to hold it under the new one.
+      doc.on('renamed', (previousId: string, docId: string) => {
+        this.doc_id = docId
+        this.rekeyDoc(previousId, docId, this)
+        this.trigger('renamed', previousId, docId)
+      })
+    }
+
+    doc.on('error', (error: Error, meta: ErrorMetadata) =>
       this.onError(error, meta)
     )
-    this.doc.on('externalUpdate', (update: Update) => {
+    doc.on('externalUpdate', (update: Update) => {
       return this.trigger('externalUpdate', update)
     })
-    this.doc.on('remoteop', (...ops: AnyOperation[]) => {
+    doc.on('remoteop', (...ops: AnyOperation[]) => {
       return this.trigger('remoteop', ...ops)
     })
-    this.doc.on('op:sent', () => {
+    doc.on('op:sent', () => {
       return this.trigger('op:sent')
     })
-    this.doc.on('op:acknowledged', (op: AnyOperation) => {
+    doc.on('op:acknowledged', (op: AnyOperation) => {
       this.ideEventEmitter.emit('ide:opAcknowledged', {
         doc_id: this.doc_id,
         op,
       })
       return this.trigger('op:acknowledged')
     })
-    this.doc.on('op:timeout', () => {
+    doc.on('op:timeout', () => {
       this.trigger('op:timeout')
       return this.onError(new Error('op timed out'))
     })
-    this.doc.on('ranges:dirty', (...args) => {
+    doc.on('ranges:dirty', (...args) => {
       return this.trigger('ranges:dirty', ...args)
     })
 
     let docChangedTimeout: number | null = null
-    this.doc.on(
-      'change',
-      (ops: AnyOperation[], oldSnapshot: any, msg: Message) => {
-        if (this.getType() === 'sharejs-text-ot') {
-          this.applyOpsToRanges(ops, msg)
-        }
-        if (docChangedTimeout) {
-          window.clearTimeout(docChangedTimeout)
-        }
-        docChangedTimeout = window.setTimeout(() => {
-          if (ops.some(isEditOperation)) {
-            window.dispatchEvent(
-              new CustomEvent('doc:changed', { detail: { id: this.doc_id } })
-            )
-            this.ideEventEmitter.emit('doc:changed', {
-              doc_id: this.doc_id,
-            })
-          }
-        }, 50)
+    doc.on('change', (ops: AnyOperation[], oldSnapshot: any, msg: Message) => {
+      if (this.getType() === 'sharejs-text-ot') {
+        this.applyOpsToRanges(ops, msg)
       }
-    )
+      if (docChangedTimeout) {
+        window.clearTimeout(docChangedTimeout)
+      }
+      docChangedTimeout = window.setTimeout(() => {
+        if (this.opsChangedContent(ops)) {
+          window.dispatchEvent(
+            new CustomEvent('doc:changed', { detail: { id: this.doc_id } })
+          )
+          this.ideEventEmitter.emit('doc:changed', {
+            doc_id: this.doc_id,
+          })
+        }
+      }, 50)
+    })
 
-    this.doc.on('flipped_pending_to_inflight', () => {
+    doc.on('flipped_pending_to_inflight', () => {
       this.rotateTrackChangesIdSeeds()
       return this.trigger('flipped_pending_to_inflight')
     })
 
     let docSavedTimeout: number | null
-    this.doc.on('saved', () => {
+    doc.on('saved', () => {
       this.releaseTrackChangesPin()
       if (this.needsRangesRefetchAfterRecovery) {
         this.needsRangesRefetchAfterRecovery = false
@@ -882,7 +992,24 @@ export class DocumentContainer extends EventEmitter {
       }, 50)
     })
 
-    this.rotateTrackChangesIdSeeds()
+    // Tracked-change id seeds are a per-doc concept: in the history system a tracked
+    // change carries the author and the time it was made, and needs no id to be
+    // matched on.
+    if (doc instanceof ShareJsDoc) {
+      this.rotateTrackChangesIdSeeds()
+    }
+  }
+
+  /**
+   * Whether these operations changed the doc's content rather than only
+   * comments or tracked-change state. Sharejs ops are mongo-style inserts and
+   * deletes; in history-OT a `TextOperation` is what changes content.
+   */
+  private opsChangedContent(ops: AnyOperation[]) {
+    if (this.getType() === 'history-ot') {
+      return ops.some(op => op instanceof TextOperation)
+    }
+    return ops.some(isEditOperation)
   }
 
   // Recovered tracked edits mint their change ids client-side, while the server
@@ -995,10 +1122,14 @@ export class DocumentContainer extends EventEmitter {
     }
   }
 
+  // Only reached for a doc joined through real-time: the ranges being caught up with
+  // come from the joinDoc response, and a doc in the history system carries its
+  // tracked changes and comments in the snapshot instead.
   private catchUpRanges(
     changes: Change<EditOperation>[],
     comments: Change<CommentOperation>[]
   ) {
+    const doc = this.doc instanceof ShareJsDoc ? this.doc : undefined
     // We've just been given the current server's ranges, but need to apply any local ops we have.
     // Reset to the server state then apply our local ops again.
     if (changes == null) {
@@ -1010,13 +1141,13 @@ export class DocumentContainer extends EventEmitter {
     this.emit('ranges:clear')
     this.ranges!.changes = changes
     this.ranges!.comments = comments
-    this.ranges!.track_changes = this.doc?.track_changes ?? false
-    for (const op of this.filterOps(this.doc?.getInflightOp() || [])) {
-      this.ranges!.setIdSeed(this.doc?.track_changes_id_seeds?.inflight)
+    this.ranges!.track_changes = doc?.track_changes ?? false
+    for (const op of this.filterOps(doc?.getInflightOp() || [])) {
+      this.ranges!.setIdSeed(doc?.track_changes_id_seeds?.inflight)
       this.ranges!.applyOp(op, { user_id: this.track_changes_as })
     }
-    for (const op of this.filterOps(this.doc?.getPendingOp() || [])) {
-      this.ranges!.setIdSeed(this.doc?.track_changes_id_seeds?.pending)
+    for (const op of this.filterOps(doc?.getPendingOp() || [])) {
+      this.ranges!.setIdSeed(doc?.track_changes_id_seeds?.pending)
       this.ranges!.applyOp(op, { user_id: this.track_changes_as })
     }
     return this.emit('ranges:redraw')

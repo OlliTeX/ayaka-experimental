@@ -32,7 +32,7 @@ describe('BetaProgramController', function () {
     }
 
     vi.doMock(
-      '../../../../app/src/Features/SplitTests/SplitTestSessionHandler',
+      '../../../../app/src/Features/SplitTests/SplitTestSessionHandler.mts',
       () => ({
         default: ctx.SplitTestSessionHandler,
       })

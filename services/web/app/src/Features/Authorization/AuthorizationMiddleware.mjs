@@ -9,6 +9,7 @@ import { expressify } from '@overleaf/promise-utils'
 import AdminAuthorizationHelper from '../Helpers/AdminAuthorizationHelper.mjs'
 import UrlHelper from '../Helpers/UrlHelper.mjs'
 import ChatApiHandler from '../Chat/ChatApiHandler.mjs'
+import CollaboratorsGetter from '../Collaborators/CollaboratorsGetter.mjs'
 import {
   getRawReqInput,
   parseReq,
@@ -90,6 +91,17 @@ async function blockRestrictedUserFromProject(req, res, next) {
     return HttpErrorHandler.forbidden(req, res)
   }
   next()
+}
+
+/**
+ * A restricted user needs the chunk to see a project whose files live in history.
+ */
+async function blockRestrictedUserUnlessFileTreeInHistory(req, res, next) {
+  const projectAccess = await CollaboratorsGetter.promises.getProjectAccess(
+    _getProjectId(req)
+  )
+  if (projectAccess.fileTreeIsInHistory()) return next()
+  await blockRestrictedUserFromProject(req, res, next)
 }
 
 async function ensureUserCanReadProject(req, res, next) {
@@ -223,6 +235,40 @@ async function ensureUserCanWriteOrReviewProjectContent(req, res, next) {
   return HttpErrorHandler.forbidden(req, res)
 }
 
+async function ensureUserCanRenameProject(req, res, next) {
+  const projectId = _getProjectId(req)
+  const userId = _getUserId(req)
+  const token = TokenAccessHandler.getRequestToken(req, projectId)
+  const canRename = await AuthorizationManager.promises.canUserRenameProject(
+    userId,
+    projectId,
+    token
+  )
+  if (canRename) {
+    logger.debug({ userId, projectId }, 'allowing user to rename project')
+    return next()
+  }
+  logger.debug({ userId, projectId }, 'denying user to rename project')
+  HttpErrorHandler.forbidden(req, res)
+}
+
+async function ensureUserCanDeleteProject(req, res, next) {
+  const projectId = _getProjectId(req)
+  const userId = _getUserId(req)
+  const token = TokenAccessHandler.getRequestToken(req, projectId)
+  const canDelete = await AuthorizationManager.promises.canUserDeleteProject(
+    userId,
+    projectId,
+    token
+  )
+  if (canDelete) {
+    logger.debug({ userId, projectId }, 'allowing user to delete project')
+    return next()
+  }
+  logger.debug({ userId, projectId }, 'denying user to delete project')
+  HttpErrorHandler.forbidden(req, res)
+}
+
 async function ensureUserCanAdminProject(req, res, next) {
   const projectId = _getProjectId(req)
   const userId = _getUserId(req)
@@ -237,6 +283,27 @@ async function ensureUserCanAdminProject(req, res, next) {
     return next()
   }
   logger.debug({ userId, projectId }, 'denying user admin access to project')
+  HttpErrorHandler.forbidden(req, res)
+}
+
+async function ensureUserCanManageProjectAccess(req, res, next) {
+  const projectId = _getProjectId(req)
+  const userId = _getUserId(req)
+  const token = TokenAccessHandler.getRequestToken(req, projectId)
+  const canManage =
+    await AuthorizationManager.promises.canUserManageProjectAccess(
+      userId,
+      projectId,
+      token
+    )
+  if (canManage) {
+    logger.debug(
+      { userId, projectId },
+      'allowing user to manage project access'
+    )
+    return next()
+  }
+  logger.debug({ userId, projectId }, 'denying user project access management')
   HttpErrorHandler.forbidden(req, res)
 }
 
@@ -336,6 +403,9 @@ export default {
     ensureUserCanReadMultipleProjects
   ),
   blockRestrictedUserFromProject: expressify(blockRestrictedUserFromProject),
+  blockRestrictedUserUnlessFileTreeInHistory: expressify(
+    blockRestrictedUserUnlessFileTreeInHistory
+  ),
   ensureUserCanReadProject: expressify(ensureUserCanReadProject),
   ensureUserCanWriteProjectSettings: expressify(
     ensureUserCanWriteProjectSettings
@@ -350,6 +420,11 @@ export default {
     ensureUserCanWriteOrReviewProjectContent
   ),
   ensureUserCanAdminProject: expressify(ensureUserCanAdminProject),
+  ensureUserCanManageProjectAccess: expressify(
+    ensureUserCanManageProjectAccess
+  ),
+  ensureUserCanRenameProject: expressify(ensureUserCanRenameProject),
+  ensureUserCanDeleteProject: expressify(ensureUserCanDeleteProject),
   ensureUserIsSiteAdmin: expressify(ensureUserIsSiteAdmin),
   ensureUserIsMessageAuthor: expressify(ensureUserIsMessageAuthor),
   restricted,

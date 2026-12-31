@@ -23,6 +23,7 @@ describe('TpdsController', function () {
     }
     ctx.resolvedProject = {
       _id: new ObjectId(),
+      name: 'a project',
       overleaf: { history: { id: 42, otMigrationStage: 1 } },
     }
     ctx.TpdsUpdateHandler = {
@@ -148,7 +149,7 @@ describe('TpdsController', function () {
           ).to.have.been.calledWith(
             ctx.user_id,
             'unique',
-            {},
+            { segmentation: { source: 'dropbox' } },
             { skipCreatingInTPDS: true }
           )
           resolve()
@@ -218,6 +219,7 @@ describe('TpdsController', function () {
               projectId: ctx.resolvedProject._id.toString(),
               historyId: 42,
               otMigrationStage: 1,
+              name: 'a project',
             })
             ctx.TpdsUpdateHandler.promises.getOrCreateProject.should.have.been.calledWith(
               ctx.user_id,
@@ -242,6 +244,7 @@ describe('TpdsController', function () {
               projectId: ctx.resolvedProject._id.toString(),
               historyId: 42,
               otMigrationStage: 1,
+              name: 'a project',
             })
             ctx.TpdsUpdateHandler.promises.getOrCreateProject.should.have.been.calledWith(
               ctx.user_id,
@@ -259,6 +262,7 @@ describe('TpdsController', function () {
       await new Promise(resolve => {
         ctx.TpdsUpdateHandler.promises.getOrCreateProject.resolves({
           _id: ctx.resolvedProject._id,
+          name: 'a project',
           overleaf: { history: { id: 1337 } },
         })
         ctx.req.body = { projectName: 'projectName' }
@@ -269,6 +273,7 @@ describe('TpdsController', function () {
               projectId: ctx.resolvedProject._id.toString(),
               historyId: 1337,
               otMigrationStage: 0,
+              name: 'a project',
             })
             resolve()
           },

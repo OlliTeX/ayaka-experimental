@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import Path from 'node:path'
-import { describe, it } from 'node:test'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { describe, expect, it } from 'vitest'
 
 const execFileAsync = promisify(execFile)
 
@@ -26,15 +25,13 @@ async function readMigrationTags(name) {
 describe('Adapter', function () {
   describe('_getMigrationTags', function () {
     it('reads the tags a migration declares', async function () {
-      assert.deepEqual(
-        await readMigrationTags('20190720165251_create_migrations'),
-        ['server-ce', 'server-pro', 'saas']
-      )
+      expect(
+        await readMigrationTags('20190720165251_create_migrations')
+      ).toEqual(['server-ce', 'server-pro', 'saas'])
     })
 
     it('reads no tags for a migration that is recorded as executed but no longer on disk', async function () {
-      assert.deepEqual(
-        await readMigrationTags('20190730093801_script_example'),
+      expect(await readMigrationTags('20190730093801_script_example')).toEqual(
         []
       )
     })

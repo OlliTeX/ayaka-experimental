@@ -55,12 +55,12 @@ describe('SplitTestSessionHandler', function () {
       )
     )
 
-    vi.doMock('../../../../app/src/Features/SplitTests/SplitTestCache', () => ({
+    vi.doMock('../../../../app/src/Features/SplitTests/SplitTestCache.mts', () => ({
       default: ctx.SplitTestCache,
     }))
 
     vi.doMock(
-      '../../../../app/src/Features/SplitTests/SplitTestUserGetter',
+      '../../../../app/src/Features/SplitTests/SplitTestUserGetter.mts',
       () => ({
         default: ctx.SplitTestUserGetter,
       })
@@ -321,6 +321,30 @@ describe('SplitTestSessionHandler', function () {
     })
   })
 
+  describe('appendAssignment', function () {
+    it('should not append a duplicate token for an already-recorded assignment', async function (ctx) {
+      const session = {}
+      const assignment = {
+        splitTestId: new ObjectId('661f92a4669764bb03f73e37'),
+        splitTestName: 'anon-test-1',
+        versionNumber: 1,
+        variantName: 'enabled',
+        assignedAt: new Date(1712872800000),
+      }
+
+      await ctx.SplitTestSessionHandler.promises.appendAssignment(
+        session,
+        assignment
+      )
+      await ctx.SplitTestSessionHandler.promises.appendAssignment(
+        session,
+        assignment
+      )
+
+      expect(session.sta.split(';')).to.have.lengthOf(1)
+    })
+  })
+
   describe('clearCachedVariant', function () {
     it('should remove all cached entries for a given split test name', function (ctx) {
       const session = {
@@ -365,6 +389,102 @@ describe('SplitTestSessionHandler', function () {
       ctx.SplitTestSessionHandler.clearCachedVariant(session, 'my-test')
       expect(session.cachedSplitTestAssignments).to.deep.equal({
         'other-test-1': 'variant-1',
+      })
+    })
+
+    it('should remove entries keyed with a prerequisite version suffix', function (ctx) {
+      const session = {
+        cachedSplitTestAssignments: {
+          'monthly-texlive-1:3': 'enabled',
+          'monthly-texlive-2:4': 'enabled',
+          'monthly-1': 'variant-1',
+        },
+      }
+      ctx.SplitTestSessionHandler.clearCachedVariant(session, 'monthly-texlive')
+      expect(session.cachedSplitTestAssignments).to.deep.equal({
+        'monthly-1': 'variant-1',
+      })
+    })
+  })
+
+  describe('getCachedVariant and setVariantInCache', function () {
+    it('is a hit only when the prerequisite version matches what it was cached with', function (ctx) {
+      const session = {}
+      ctx.SplitTestSessionHandler.setVariantInCache({
+        session,
+        splitTestName: 'dependent-test',
+        currentVersion: { versionNumber: 1 },
+        prerequisiteVersionNumber: 3,
+        selectedVariantName: 'variant-1',
+        activeForUser: true,
+      })
+
+      expect(
+        ctx.SplitTestSessionHandler.getCachedVariant(
+          session,
+          'dependent-test',
+          { versionNumber: 1 },
+          3
+        )
+      ).to.equal('variant-1')
+
+      expect(
+        ctx.SplitTestSessionHandler.getCachedVariant(
+          session,
+          'dependent-test',
+          { versionNumber: 1 },
+          4
+        )
+      ).to.be.undefined
+    })
+
+    it('does not confuse a cache entry with no prerequisite for one with a prerequisite version', function (ctx) {
+      const session = {}
+      ctx.SplitTestSessionHandler.setVariantInCache({
+        session,
+        splitTestName: 'plain-test',
+        currentVersion: { versionNumber: 1 },
+        selectedVariantName: 'variant-1',
+        activeForUser: true,
+      })
+
+      expect(
+        ctx.SplitTestSessionHandler.getCachedVariant(
+          session,
+          'plain-test',
+          { versionNumber: 1 },
+          1
+        )
+      ).to.be.undefined
+
+      expect(
+        ctx.SplitTestSessionHandler.getCachedVariant(session, 'plain-test', {
+          versionNumber: 1,
+        })
+      ).to.equal('variant-1')
+    })
+
+    it('overwrites a previous entry for the same test when the prerequisite version changes', function (ctx) {
+      const session = {}
+      ctx.SplitTestSessionHandler.setVariantInCache({
+        session,
+        splitTestName: 'dependent-test',
+        currentVersion: { versionNumber: 1 },
+        prerequisiteVersionNumber: 1,
+        selectedVariantName: 'variant-1',
+        activeForUser: true,
+      })
+      ctx.SplitTestSessionHandler.setVariantInCache({
+        session,
+        splitTestName: 'dependent-test',
+        currentVersion: { versionNumber: 1 },
+        prerequisiteVersionNumber: 2,
+        selectedVariantName: 'default',
+        activeForUser: false,
+      })
+
+      expect(session.cachedSplitTestAssignments).to.deep.equal({
+        'dependent-test-1:2': null,
       })
     })
   })

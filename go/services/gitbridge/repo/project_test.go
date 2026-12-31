@@ -505,6 +505,21 @@ func TestPurgeNonexistentProjects(t *testing.T) {
 	}
 }
 
+func TestPurgeNonexistentProjectsPreservesSQLiteFile(t *testing.T) {
+	root := t.TempDir()
+	dbFile := filepath.Join(root, "bridge.sqlite")
+	if err := os.WriteFile(dbFile, []byte("sqlite"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store := NewFSGitRepoStore(root, nil)
+	if err := store.PurgeNonexistentProjects(nil); err != nil {
+		t.Fatalf("purge with SQLite file: %v", err)
+	}
+	if _, err := os.Stat(dbFile); err != nil {
+		t.Fatalf("SQLite file was removed: %v", err)
+	}
+}
+
 func TestTotalSizeShouldChangeWhenFilesAreCreatedAndDeleted(t *testing.T) {
 	// Java parity: asserts totalSize grows on a 16MB file write and shrinks on
 	// delete. The production/default sizer (Java: File#totalSpace-freeSpace,

@@ -468,6 +468,7 @@ async function primaryEmailCheckPage(req, res) {
     signUpDate: 1,
     email: 1,
     emails: 1,
+    enrollment: 1,
   })
 
   if (!UserPrimaryEmailCheckHandler.requiresPrimaryEmailCheck(user)) {

@@ -4,7 +4,7 @@ import Settings from '@overleaf/settings'
 import { User } from '../../models/User.mjs'
 import { DeletedUser } from '../../models/DeletedUser.mjs'
 import { UserAuditLogEntry } from '../../models/UserAuditLogEntry.mjs'
-import _ProjectDeleter from '../Project/ProjectDeleter.mjs'
+import ProjectDeleter from '../Project/ProjectDeleter.mjs'
 import SubscriptionHandler from '../Subscription/SubscriptionHandler.mjs'
 import SubscriptionUpdater from '../Subscription/SubscriptionUpdater.mjs'
 import SubscriptionLocator from '../Subscription/SubscriptionLocator.mjs'
@@ -81,6 +81,11 @@ async function deleteUser(userId, options) {
     logger.info({ userId }, 'creating deleted user record')
     await _createDeletedUser(user, options)
     logger.info({ userId }, 'deleting user projects')
+    await ProjectDeleter.promises.deleteUsersProjects(user._id, {
+      verify_delete: options.verify_delete,
+      subscriptionId: options.subscriptionId,
+      deletionBatchId: options.deletionBatchId,
+    })
     if (options.skipEmail) {
       logger.info({ userId }, 'skipping sending deletion email to user')
     } else {

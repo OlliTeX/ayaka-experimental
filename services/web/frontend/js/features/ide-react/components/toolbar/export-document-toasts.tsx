@@ -11,6 +11,17 @@ const ExportDocumentErrorToast = ({ data }: { data?: any }) => {
   const errorMessage =
     typeof data?.errorMessage === 'string' ? data.errorMessage : null
 
+  if (data?.errorCode === 'timeout') {
+    return (
+      <>
+        <p>
+          <b>{t('we_couldnt_export_this_document')}</b>
+        </p>
+        <p>{t('export_timed_out')}</p>
+      </>
+    )
+  }
+
   return (
     <>
       <p>
@@ -48,7 +59,7 @@ const generators: GlobalToastGeneratorEntry[] = [
       content: <ExportDocumentErrorToast data={data} />,
       type: 'error',
       // Only auto-hide if we have no extra details
-      autoHide: !data?.errorMessage,
+      autoHide: !data?.errorMessage && !data?.errorCode,
       delay: 5000,
       isDismissible: true,
     }),
@@ -69,13 +80,17 @@ export default generators
 // We only ever care about the latest error toast, so use a static handle.
 const EXPORT_DOCUMENT_ERROR_HANDLE = 'export-document-error'
 
-export const showExportDocumentError = (errorMessage?: string) => {
+export const showExportDocumentError = (
+  errorMessage?: string,
+  errorCode?: string
+) => {
   window.dispatchEvent(
     new CustomEvent('ide:show-toast', {
       detail: {
         key: 'export-document:error',
         handle: EXPORT_DOCUMENT_ERROR_HANDLE,
         errorMessage,
+        errorCode,
       },
     })
   )

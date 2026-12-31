@@ -19,6 +19,18 @@ const sendMessageBody = z.strictObject({
   content: messageContent,
 })
 
+const sendThreadMessageBody = sendMessageBody.extend({
+  id: zz.objectId().optional(),
+})
+
+const reportChangeQuery = z.strictObject({
+  report_change: z.literal('1').optional(),
+})
+
+const lifecycleChangeQuery = reportChangeQuery.extend({
+  change_id: z.string().max(200).optional(),
+})
+
 // web sends `userId` (camelCase) when editing, unlike `user_id` when sending.
 const editMessageBody = z.strictObject({
   content: messageContent,
@@ -51,7 +63,7 @@ export const editGlobalMessage = z.object({
 
 export const sendMessage = z.object({
   params: threadParams,
-  body: sendMessageBody,
+  body: sendThreadMessageBody,
 })
 
 export const getThreadMessage = z.object({ params: threadMessageParams })
@@ -68,13 +80,22 @@ export const deleteUserMessage = z.object({ params: userMessageParams })
 export const resolveThread = z.object({
   params: threadParams,
   body: z.strictObject({ user_id: zz.objectId() }),
+  query: lifecycleChangeQuery,
 })
 
-export const reopenThread = z.object({ params: threadParams })
+export const reopenThread = z.object({
+  params: threadParams,
+  query: lifecycleChangeQuery,
+})
+
+export const claimAnnouncement = z.object({ params: threadMessageParams })
 
 export const getThread = z.object({ params: threadParams })
 
-export const deleteThread = z.object({ params: threadParams })
+export const deleteThread = z.object({
+  params: threadParams,
+  query: reportChangeQuery,
+})
 
 export const getThreads = z.object({ params: projectParams })
 

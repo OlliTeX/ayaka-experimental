@@ -6,8 +6,9 @@ import OLFormControl from '@/shared/components/ol/ol-form-control'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import OLFormGroup from '@/shared/components/ol/ol-form-group'
 import Notification from '@/shared/components/notification'
+import { DistributiveOmit } from '@ol-types/utils'
 
-type FileNameInputProps = Omit<
+type FileNameInputProps = DistributiveOmit<
   React.ComponentProps<typeof OLFormControl>,
   'onFocus'
 > & { targetFolder: File | null; label: string }

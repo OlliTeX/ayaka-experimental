@@ -8,7 +8,7 @@ module.exports = {
   internal: {
     chat: {
       host: process.env.LISTEN_ADDRESS || '127.0.0.1',
-      port: 3010,
+      port: parseInt(process.env.PORT || '3010', 10),
     },
   },
 
@@ -30,4 +30,9 @@ module.exports = {
       monitorCommands: true,
     },
   },
+
+  gracefulShutdownDelayInMs:
+    parseInt(process.env.GRACEFUL_SHUTDOWN_DELAY_SECONDS ?? '10', 10) * 1000,
+  gracefulShutdownTimeoutInMs:
+    parseInt(process.env.GRACEFUL_SHUTDOWN_TIMEOUT_SECONDS ?? '45', 10) * 1000,
 }

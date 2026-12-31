@@ -7,7 +7,6 @@ import Metrics from '@overleaf/metrics'
 import * as HistoryResourceWriter from './HistoryResourceWriter.js'
 import Errors from './Errors.js'
 import ConversionManager from './ConversionManager.js'
-import ConversionOutputCleaner from './ConversionOutputCleaner.js'
 import OutputCacheManager from './OutputCacheManager.js'
 import ResourceWriter from './ResourceWriter.js'
 import RequestParser from './RequestParser.js'
@@ -16,11 +15,29 @@ import Settings from '@overleaf/settings'
 import Path from 'node:path'
 import { parseReq, z, zz } from '@overleaf/validation-tools'
 import { compileRequestBodySchema } from './schemas.js'
+import * as CompileState from './CompileState.js'
 
 const CONVERSION_CONFIGS = {
   docx: { extension: 'docx' },
   markdown: { extension: 'zip' },
   html: { extension: 'zip' },
+}
+
+const CONVERSION_TIMEOUT_MESSAGE =
+  'The conversion timed out. Please try again. If it keeps failing, the project may be too large to convert.'
+
+// DockerRunner flags a container killed for running too long with `timedout`.
+// ConversionManager wraps some errors, so the flag may be on the cause.
+function isConversionTimeout(err) {
+  return Boolean(err?.timedout || err?.cause?.timedout)
+}
+
+function respondWithConversionTimeout(res, err, type) {
+  logger.warn({ err, type }, 'conversion timed out')
+  Metrics.inc('conversion_timeout', 1, { method: type })
+  return res
+    .status(422)
+    .json({ error: CONVERSION_TIMEOUT_MESSAGE, code: 'timeout' })
 }
 
 // Shared by every multer route: validate the schema and, if that fails,
@@ -36,38 +53,73 @@ async function parseUploadedFileReq(req, schema, opts) {
   }
 }
 
+/**
+ * @return {string} the id of a new conversion. The disk cleanup tracks its dirs,
+ *   in case the removal at its end fails.
+ */
+function newConversionId() {
+  const conversionId = crypto.randomUUID()
+  CompileState.recordUse(conversionId)
+  return conversionId
+}
+
+/**
+ * Remove the dirs of a conversion, and forget its use once they are gone. Else
+ * the disk cleanup removes what is left.
+ *
+ * @param {string} conversionId
+ * @param {string[]} dirs
+ */
+async function removeConversionDirs(conversionId, dirs) {
+  let removed = true
+  for (const dir of dirs) {
+    try {
+      await fs.rm(dir, { recursive: true, force: true })
+    } catch (err) {
+      logger.warn({ err, dir }, 'cleanup failed')
+      removed = false
+    }
+  }
+  if (removed) {
+    CompileState.clearUse(conversionId, CompileState.getLastUse(conversionId))
+  }
+}
+
 async function runDocumentToLaTeXConversion(res, path, conversionType) {
   logger.debug({ path, conversionType }, 'received file for conversion')
-  const conversionId = crypto.randomUUID()
-  let zipPath
+  const conversionId = newConversionId()
   try {
-    zipPath = await ConversionManager.promises.convertToLaTeXWithLock(
-      conversionId,
-      path,
-      conversionType
-    )
-  } catch (err) {
-    if (err instanceof Errors.ConversionError) {
-      if (err.isUserFacing) {
-        return res.status(422).json({
-          error: err.stderr,
-          exitCode: err.exitCode,
-        })
-      } else {
-        logger.warn(
-          { err, conversionType, stderr: err.stderr },
-          'Conversion failed with non-user-facing error'
-        )
-        return res.status(422).json({})
+    let zipPath
+    try {
+      zipPath = await ConversionManager.promises.convertToLaTeXWithLock(
+        conversionId,
+        path,
+        conversionType
+      )
+    } catch (err) {
+      if (isConversionTimeout(err)) {
+        return respondWithConversionTimeout(res, err, conversionType)
       }
-    } else {
-      throw err
+      if (err instanceof Errors.ConversionError) {
+        if (err.isUserFacing) {
+          return res.status(422).json({
+            error: err.stderr,
+            exitCode: err.exitCode,
+          })
+        } else {
+          logger.warn(
+            { err, conversionType, stderr: err.stderr },
+            'Conversion failed with non-user-facing error'
+          )
+          return res.status(422).json({})
+        }
+      } else {
+        throw err
+      }
+    } finally {
+      await fs.unlink(path).catch(() => {})
     }
-  } finally {
-    await fs.unlink(path).catch(() => {})
-  }
 
-  try {
     const zipStat = await fs.stat(zipPath)
 
     res.setHeader('Content-Length', zipStat.size)
@@ -77,9 +129,9 @@ async function runDocumentToLaTeXConversion(res, path, conversionType) {
     const readStream = fsSync.createReadStream(zipPath)
     await pipeline(readStream, res)
   } finally {
-    await fs
-      .rm(Path.dirname(zipPath), { recursive: true, force: true })
-      .catch(() => {})
+    await removeConversionDirs(conversionId, [
+      Path.join(Settings.path.compilesDir, conversionId),
+    ])
   }
 }
 
@@ -150,19 +202,19 @@ async function convertPDFToJPEG(req, res) {
   const { path } = file
   const { mode } = query
   logger.debug({ path, mode }, 'received pdf for conversion to jpeg')
-  const conversionId = crypto.randomUUID()
-  let jpegPath
+  const conversionId = newConversionId()
   try {
-    jpegPath = await ConversionManager.promises.convertPDFToJPEGWithLock(
-      conversionId,
-      path,
-      mode
-    )
-  } finally {
-    await fs.unlink(path).catch(() => {})
-  }
+    let jpegPath
+    try {
+      jpegPath = await ConversionManager.promises.convertPDFToJPEGWithLock(
+        conversionId,
+        path,
+        mode
+      )
+    } finally {
+      await fs.unlink(path).catch(() => {})
+    }
 
-  try {
     const jpegStat = await fs.stat(jpegPath)
 
     res.setHeader('Content-Length', jpegStat.size)
@@ -172,9 +224,9 @@ async function convertPDFToJPEG(req, res) {
     const readStream = fsSync.createReadStream(jpegPath)
     await pipeline(readStream, res)
   } finally {
-    await fs
-      .rm(Path.dirname(jpegPath), { recursive: true, force: true })
-      .catch(() => {})
+    await removeConversionDirs(conversionId, [
+      Path.join(Settings.path.compilesDir, conversionId),
+    ])
   }
 }
 
@@ -235,12 +287,16 @@ async function convertProjectToDocument(req, res) {
   const request = await RequestParser.promises.parse(body)
   request.project_id = projectId
   request.user_id = userId
-  request.metricsOpts = {}
+  request.metricsOpts = {
+    ...request.metricsOpts,
+    path: 'project-to-document',
+    method: type,
+  }
   // Document conversions reuse the history writer but must never run png2pdf:
   // the converted PDF bytes would be fed to pandoc instead of the original png.
   request.png2pdf = false
 
-  const conversionId = crypto.randomUUID()
+  const conversionId = newConversionId()
   const conversionDir = Path.join(Settings.path.compilesDir, conversionId)
   const conversionCacheDir = Path.join(Settings.path.clsiCacheDir, conversionId)
   const projectCacheDir = Path.join(Settings.path.clsiCacheDir, projectId)
@@ -260,6 +316,8 @@ async function convertProjectToDocument(req, res) {
     method: type,
   })
 
+  // The conversion downloads into the project cache: track it for the cleanup.
+  CompileState.recordUse(CompileState.getCompileName(projectId, userId))
   try {
     if (await fs.mkdir(projectCacheDir, { recursive: true })) {
       // Newly created. Cleanup behind us.
@@ -300,19 +358,21 @@ async function convertProjectToDocument(req, res) {
     if (responseFormat === 'json') {
       // TODO: drop the streaming branch once web is migrated to the two-step flow
       const buildId = await OutputCacheManager.promises.generateBuildId()
+      const outputDir = Path.join(Settings.path.outputDir, conversionId)
       const buildDir = Path.join(
-        Settings.path.outputDir,
-        conversionId,
+        outputDir,
         OutputCacheManager.CACHE_SUBDIR,
         buildId
       )
-      try {
-        await fs.mkdir(buildDir, { recursive: true })
-        await fs.copyFile(documentPath, Path.join(buildDir, outputName))
-        res.json({ conversionId, buildId, file: outputName })
-      } finally {
-        ConversionOutputCleaner.scheduleCleanup(conversionId)
-      }
+      await OutputCacheManager.promises.queueDirOperation(
+        outputDir,
+        async () => {
+          CompileState.addBuild(conversionId, buildId)
+          await fs.mkdir(buildDir, { recursive: true })
+          await fs.copyFile(documentPath, Path.join(buildDir, outputName))
+        }
+      )
+      res.json({ conversionId, buildId, file: outputName })
     } else {
       const documentStat = await fs.stat(documentPath)
       res.setHeader('Content-Length', documentStat.size)
@@ -322,6 +382,9 @@ async function convertProjectToDocument(req, res) {
       await pipeline(readStream, res)
     }
   } catch (err) {
+    if (isConversionTimeout(err)) {
+      return respondWithConversionTimeout(res, err, type)
+    }
     if (err instanceof Errors.ConversionError) {
       if (err.isUserFacing) {
         return res.status(422).json({
@@ -339,13 +402,7 @@ async function convertProjectToDocument(req, res) {
       throw err
     }
   } finally {
-    for (const dir of cleanupDirs) {
-      try {
-        await fs.rm(dir, { recursive: true, force: true })
-      } catch (err) {
-        logger.warn({ err, dir }, 'cleanup failed')
-      }
-    }
+    await removeConversionDirs(conversionId, cleanupDirs)
   }
 }
 

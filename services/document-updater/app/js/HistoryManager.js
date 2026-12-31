@@ -1,5 +1,4 @@
 const logger = require('@overleaf/logger')
-const { promiseMapWithLimit } = require('@overleaf/promise-utils')
 const Settings = require('@overleaf/settings')
 const ProjectHistoryRedisManager = require('./ProjectHistoryRedisManager')
 const metrics = require('./Metrics')
@@ -7,7 +6,7 @@ const { fetchNothing } = require('@overleaf/fetch-utils')
 const OError = require('@overleaf/o-error')
 
 const FLUSH_PROJECT_EVERY_N_OPS = 500
-const MAX_PARALLEL_REQUESTS = 4
+const MAX_CONSECUTIVE_FAILURES = 5
 
 // flush changes in the background
 function flushProjectChangesAsync(projectId) {
@@ -96,8 +95,9 @@ async function resyncProjectHistory(
   if (opts.resyncProjectStructureOnly) return
   const DocumentManager = require('./DocumentManager')
 
-  await promiseMapWithLimit(MAX_PARALLEL_REQUESTS, docs, async doc => {
-    const { doc: docId, path } = doc
+  const errors = []
+  let consecutiveFailures = 0
+  for (const { doc: docId, path } of docs) {
     try {
       await DocumentManager.promises.resyncDocContentsWithLock(
         projectId,
@@ -105,13 +105,23 @@ async function resyncProjectHistory(
         path,
         opts
       )
+      consecutiveFailures = 0
     } catch (err) {
-      throw OError.tag(err, 'resyncDocContents', {
-        projectId,
-        docId,
-      })
+      errors.push(OError.tag(err, 'resyncDocContents', { projectId, docId }))
+      consecutiveFailures++
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        break
+      }
     }
-  })
+  }
+
+  if (errors.length > 0) {
+    throw OError.tag(errors[0], 'resyncProjectHistory', {
+      projectId,
+      failed: errors.length,
+      total: docs.length,
+    })
+  }
 }
 
 module.exports = {

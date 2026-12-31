@@ -2,8 +2,18 @@ import { db, ObjectId } from '../../mongodb.js'
 
 export class MissingMessageError extends Error {}
 
-export async function createMessage(roomId, userId, content, timestamp) {
+/** Another message, in another room or by another user, has the id given. */
+export class MessageIdTakenError extends Error {}
+
+/** The message under the id given was deleted, so it is not made again. */
+export class MessageDeletedError extends Error {}
+
+const DUPLICATE_KEY = 11000
+
+export async function createMessage(roomId, userId, content, timestamp, id) {
   let newMessageOpts = {
+    // Under a client's id, web announces it once it claims that; see `claimAnnouncement`.
+    ...(id && { _id: id, unannounced: true }),
     content,
     room_id: roomId,
     user_id: userId,
@@ -13,6 +23,104 @@ export async function createMessage(roomId, userId, content, timestamp) {
   const confirmation = await db.messages.insertOne(newMessageOpts)
   newMessageOpts._id = confirmation.insertedId
   return newMessageOpts
+}
+
+/**
+ * Create the message under the id its client gave it, or find it there: a client
+ * that did not hear back sends it again.
+ *
+ * @return {Promise<{message: Object, created: boolean}>}
+ */
+export async function createMessageOnce(
+  roomId,
+  userId,
+  content,
+  timestamp,
+  id
+) {
+  if (await isMessageDeleted(id)) {
+    throw new MessageDeletedError('message deleted')
+  }
+  const result = await _createOrFindMessage(
+    roomId,
+    userId,
+    content,
+    timestamp,
+    id
+  )
+  // Deleted after the check above: its deletion may have missed what was made here.
+  if (await isMessageDeleted(id)) {
+    await db.messages.deleteOne({ _id: new ObjectId(id), room_id: roomId })
+    throw new MessageDeletedError('message deleted')
+  }
+  return result
+}
+
+async function _createOrFindMessage(roomId, userId, content, timestamp, id) {
+  try {
+    return {
+      message: await createMessage(roomId, userId, content, timestamp, id),
+      created: true,
+    }
+  } catch (error) {
+    if (error.code !== DUPLICATE_KEY) throw error
+  }
+  const existing = await db.messages.findOne({ _id: new ObjectId(id) })
+  if (
+    !existing ||
+    !existing.room_id.equals(roomId) ||
+    !existing.user_id.equals(new ObjectId(userId))
+  ) {
+    throw new MessageIdTakenError('message id taken')
+  }
+  return { message: existing, created: false }
+}
+
+/**
+ * Remember that a thread message is being deleted, before it is, so that a client
+ * sending it again under its id does not make it again. Only a message the
+ * deletion matches is remembered.
+ */
+export async function rememberDeleted(projectId, roomId, messageId, userId) {
+  const query = {
+    _id: new ObjectId(messageId),
+    room_id: new ObjectId(roomId),
+    ...(userId && { user_id: new ObjectId(userId) }),
+  }
+  if (!(await db.messages.findOne(query, { projection: { _id: 1 } }))) return
+  await db.deletedMessages.updateOne(
+    { _id: query._id },
+    {
+      $setOnInsert: {
+        project_id: new ObjectId(projectId),
+        deleted_at: new Date(),
+      },
+    },
+    { upsert: true }
+  )
+}
+
+export async function isMessageDeleted(messageId) {
+  return Boolean(
+    await db.deletedMessages.findOne({ _id: new ObjectId(messageId) })
+  )
+}
+
+export async function forgetDeletedMessagesInProject(projectId) {
+  await db.deletedMessages.deleteMany({ project_id: new ObjectId(projectId) })
+}
+
+/**
+ * Whether this caller is the one to announce a message sent under a client's id:
+ * true once, however often it is sent, so that a send interrupted before
+ * announcing it is announced by the next.
+ */
+export async function claimAnnouncement(roomId, messageId) {
+  const result = await db.messages.updateOne(
+    { _id: new ObjectId(messageId), room_id: roomId, unannounced: true },
+    { $unset: { unannounced: true } }
+  )
+  return result.modifiedCount > 0
 }
 
 export async function getMessages(roomId, limit, before) {

@@ -7,6 +7,7 @@ import settings from '@overleaf/settings'
 import express from 'express'
 import { handleValidationError } from '@overleaf/validation-tools'
 import { mongoClient } from './app/js/mongodb.js'
+import { listenForShutdownSignal } from './app/js/GracefulShutdown.js'
 import * as MessageHttpController from './app/js/Features/Messages/MessageHttpController.js'
 import { expressify } from './app/js/util/promises.js'
 
@@ -57,6 +58,10 @@ app.post(
   '/project/:projectId/thread/:threadId/messages/:messageId/edit',
   expressify(MessageHttpController.editMessage)
 )
+app.post(
+  '/project/:projectId/thread/:threadId/messages/:messageId/announce',
+  expressify(MessageHttpController.claimAnnouncement)
+)
 app.delete(
   '/project/:projectId/thread/:threadId/user/:userId/messages/:messageId',
   expressify(MessageHttpController.deleteUserMessage)
@@ -104,6 +109,8 @@ app.post(
 // express also serves HEAD /status via this GET route
 app.get('/status', expressify(MessageHttpController.getStatus))
 
+app.get('/health_check', MessageHttpController.healthCheck)
+
 // Return a 404 for unknown routes
 app.use((req, res) => {
   res.status(404).json({ message: `Not found` })
@@ -125,13 +132,10 @@ if (import.meta.main) {
   mongoClient
     .connect()
     .then(() => {
-      app.listen(port, host, function (err) {
-        if (err) {
-          logger.fatal({ err }, `Cannot bind to ${host}:${port}. Exiting.`)
-          process.exit(1)
-        }
+      const server = app.listen(port, host, function () {
         logger.debug(`Chat starting up, listening on ${host}:${port}`)
       })
+      listenForShutdownSignal(server)
     })
     .catch(err => {
       logger.fatal({ err }, 'Cannot connect to mongo. Exiting.')

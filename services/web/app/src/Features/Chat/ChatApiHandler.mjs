@@ -3,6 +3,7 @@
 import { fetchJson, fetchNothing } from '@overleaf/fetch-utils'
 
 import settings from '@overleaf/settings'
+import OError from '@overleaf/o-error'
 import { callbackify } from 'node:util'
 
 /**
@@ -96,6 +97,104 @@ async function sendComment(projectId, threadId, userId, content) {
     }
   )
   return comment
+}
+
+/**
+ * A message under an id its client minted, which it may send again. Rejects where
+ * chat refuses it: 410 for a thread or message deleted since, 409 for an id another
+ * message has.
+ *
+ * @param {string} projectId
+ * @param {string} threadId
+ * @param {string} userId
+ * @param {string} content
+ * @param {string} id
+ * @return {Promise<any>} the message as chat stored it first
+ */
+async function sendCommentOnce(projectId, threadId, userId, content, id) {
+  return await fetchJson(
+    chatApiUrl(`/project/${projectId}/thread/${threadId}/messages`),
+    {
+      method: 'POST',
+      json: { user_id: userId, content, id },
+    }
+  )
+}
+
+/**
+ * Whether the caller is the one to announce a message sent under a client's id.
+ *
+ * @param {string} projectId
+ * @param {string} threadId
+ * @param {string} messageId
+ * @return {Promise<boolean>}
+ */
+async function claimCommentAnnouncement(projectId, threadId, messageId) {
+  const { claimed } = await fetchJson(
+    chatApiUrl(
+      `/project/${projectId}/thread/${threadId}/messages/${messageId}/announce`
+    ),
+    { method: 'POST' }
+  )
+  return claimed
+}
+
+/**
+ * @param {string} path
+ * @param {string} [changeId] the change it came in, which chat applies once
+ */
+function lifecycleUrl(path, changeId) {
+  const url = chatApiUrl(path)
+  url.searchParams.set('report_change', '1')
+  if (changeId) url.searchParams.set('change_id', changeId)
+  return url
+}
+
+/**
+ * @param {string} projectId
+ * @param {string} threadId
+ * @param {string} userId
+ * @param {string} [changeId]
+ * @return {Promise<boolean>} whether the thread was not resolved already
+ */
+async function resolveThreadReportingChange(
+  projectId,
+  threadId,
+  userId,
+  changeId
+) {
+  const { changed } = await fetchJson(
+    lifecycleUrl(`/project/${projectId}/thread/${threadId}/resolve`, changeId),
+    { method: 'POST', json: { user_id: userId } }
+  )
+  return changed
+}
+
+/**
+ * @param {string} projectId
+ * @param {string} threadId
+ * @param {string} [changeId]
+ * @return {Promise<boolean>} whether the thread was resolved
+ */
+async function reopenThreadReportingChange(projectId, threadId, changeId) {
+  const { changed } = await fetchJson(
+    lifecycleUrl(`/project/${projectId}/thread/${threadId}/reopen`, changeId),
+    { method: 'POST' }
+  )
+  return changed
+}
+
+/**
+ * @param {string} projectId
+ * @param {string} threadId
+ * @return {Promise<boolean>} whether the thread was there to delete
+ */
+async function deleteThreadReportingChange(projectId, threadId) {
+  const { changed } = await fetchJson(
+    lifecycleUrl(`/project/${projectId}/thread/${threadId}`),
+    { method: 'DELETE' }
+  )
+  return changed
 }
 
 /**
@@ -265,10 +364,15 @@ async function cloneCommentThreads(sourceProjectId, targetProjectId) {
 }
 
 /**
- * @param {any} path
+ * @param {string} path
  */
 function chatApiUrl(path) {
-  return new URL(path, settings.apis.chat.internal_url)
+  const url = new URL(settings.apis.chat.internal_url)
+  url.pathname = path
+  if (url.pathname !== path) {
+    throw new OError('unsafe chat api path', { path })
+  }
+  return url
 }
 
 export default {
@@ -300,9 +404,14 @@ export default {
     getGlobalMessages,
     getGlobalMessage,
     sendComment,
+    sendCommentOnce,
+    claimCommentAnnouncement,
     resolveThread,
+    resolveThreadReportingChange,
     reopenThread,
+    reopenThreadReportingChange,
     deleteThread,
+    deleteThreadReportingChange,
     editMessage,
     editGlobalMessage,
     deleteMessage,

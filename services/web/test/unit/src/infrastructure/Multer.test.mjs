@@ -33,6 +33,7 @@ describe('Multer', function () {
     mockSettings = {
       multerOptions: {
         limits: {
+          fieldArrayIndexLimit: 10,
           fileSize: 100 * MB,
         },
       },
@@ -81,6 +82,9 @@ describe('Multer', function () {
 
       expect(mockMulter).toHaveBeenCalledOnce()
       const config = mockMulter.mock.calls[0][0]
+      expect(config.limits.fieldArrayIndexLimit).toBe(
+        mockSettings.multerOptions.limits.fieldArrayIndexLimit
+      )
       expect(config.limits.fileSize).toBe(
         mockSettings.multerOptions.limits.fileSize
       )

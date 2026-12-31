@@ -108,10 +108,11 @@ describe('ConversionManager', function () {
 
     ctx.lock = {
       release: sinon.stub(),
+      startRun: sinon.stub(),
     }
 
     ctx.LockManager = {
-      acquire: sinon.stub().returns(ctx.lock),
+      acquire: sinon.stub().resolves(ctx.lock),
     }
 
     ctx.Settings = {
@@ -121,6 +122,7 @@ describe('ConversionManager', function () {
     }
 
     ctx.fs = {
+      chmod: sinon.stub().resolves(),
       mkdir: sinon.stub().resolves(),
       copyFile: sinon.stub().resolves(),
       rm: sinon.stub().resolves(),
@@ -203,6 +205,10 @@ describe('ConversionManager', function () {
 
         it('should acquire a lock on the conversion directory', function (ctx) {
           sinon.assert.calledWith(ctx.LockManager.acquire, ctx.conversionDir)
+        })
+
+        it('should run at once, outside the limit of the compiles', function (ctx) {
+          sinon.assert.called(ctx.lock.startRun)
         })
 
         it('should create the conversion directory', function (ctx) {
@@ -292,6 +298,23 @@ describe('ConversionManager', function () {
 
         it('should release the lock', function (ctx) {
           sinon.assert.called(ctx.lock.release)
+        })
+      })
+
+      describe('when the command runner times out', function () {
+        it('should wrap the timeout error and keep the flag on its cause', async function (ctx) {
+          const timeoutError = Object.assign(new Error('container timed out'), {
+            timedout: true,
+          })
+          ctx.CommandRunner.promises.run.rejects(timeoutError)
+
+          const err = await ctx.ConversionManager.promises
+            .convertToLaTeXWithLock(ctx.conversionId, ctx.inputPath, 'docx')
+            .catch(err => err)
+
+          expect(err.message).to.equal('pandoc conversion failed')
+          expect(err.cause).to.equal(timeoutError)
+          expect(err.cause.timedout).to.equal(true)
         })
       })
 
@@ -385,6 +408,28 @@ describe('ConversionManager', function () {
           sinon.assert.notCalled(ctx.fs.mkdir)
           expect(ctx.CommandRunner.promises.run.callCount).toBe(1)
           expect(ctx.result).toBe(Path.join(ctx.compileDir, 'output-uuid.docx'))
+        })
+      })
+
+      describe('when the command runner times out', function () {
+        it('should reject with the original timeout error and release the lock', async function (ctx) {
+          const timeoutError = Object.assign(new Error('container timed out'), {
+            timedout: true,
+          })
+          ctx.CommandRunner.promises.run.rejects(timeoutError)
+
+          const err = await ctx.ConversionManager.promises
+            .convertLaTeXToDocumentInDirWithLock(
+              ctx.conversionId,
+              ctx.compileDir,
+              ctx.rootDocPath,
+              'docx'
+            )
+            .catch(err => err)
+
+          expect(err).to.equal(timeoutError)
+          expect(err.timedout).to.equal(true)
+          sinon.assert.called(ctx.lock.release)
         })
       })
 

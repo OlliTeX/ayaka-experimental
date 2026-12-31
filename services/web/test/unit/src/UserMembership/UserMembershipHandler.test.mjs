@@ -438,7 +438,30 @@ describe('UserMembershipHandler', function () {
           auditInfo
         )
 
-        expect(ctx.Modules.promises.hooks.fire).not.toHaveBeenCalled()
+        expect(ctx.Modules.promises.hooks.fire).not.toHaveBeenCalledWith(
+          'addGroupAuditLogEntry',
+          expect.anything()
+        )
+      })
+
+      it('lets the workspace drop a removed manager who has no other role in the group', async function (ctx) {
+        const auditInfo = {
+          initiatorId: new ObjectId(),
+          ipAddress: '192.168.1.1',
+        }
+        await ctx.UserMembershipHandler.promises.removeUser(
+          ctx.subscription,
+          EntityConfigs.groupManagers,
+          ctx.newUser._id,
+          auditInfo
+        )
+
+        expect(ctx.Modules.promises.hooks.fire).toHaveBeenCalledWith(
+          'handleWorkspaceMemberRemoved',
+          ctx.subscription._id,
+          ctx.newUser._id,
+          { auditInfo }
+        )
       })
     })
   })

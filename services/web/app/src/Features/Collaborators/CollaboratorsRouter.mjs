@@ -2,10 +2,11 @@ import CollaboratorsController from './CollaboratorsController.mjs'
 import AuthenticationController from '../Authentication/AuthenticationController.mjs'
 import AuthorizationMiddleware from '../Authorization/AuthorizationMiddleware.mjs'
 import CollaboratorsInviteController from './CollaboratorsInviteController.mjs'
+import SharingLinkController from './SharingLinkController.mjs'
 import { RateLimiter } from '../../infrastructure/RateLimiter.mjs'
 import RateLimiterMiddleware from '../Security/RateLimiterMiddleware.mjs'
 import AnalyticsRegistrationSourceMiddleware from '../Analytics/AnalyticsRegistrationSourceMiddleware.mjs'
-import SplitTestMiddleware from '../SplitTests/SplitTestMiddleware.mjs'
+import Features from '../../infrastructure/Features.mjs'
 
 const rateLimiters = {
   inviteToProjectByProjectId: new RateLimiter(
@@ -13,6 +14,14 @@ const rateLimiters = {
     { points: 100, duration: 60 * 10 }
   ),
   inviteToProjectByIp: new RateLimiter('invite-to-project-by-ip', {
+    points: 100,
+    duration: 60 * 10,
+  }),
+  checkInviteeByProjectId: new RateLimiter('check-invitee-by-project-id', {
+    points: 100,
+    duration: 60 * 10,
+  }),
+  checkInviteeByIp: new RateLimiter('check-invitee-by-ip', {
     points: 100,
     duration: 60 * 10,
   }),
@@ -40,6 +49,10 @@ const rateLimiters = {
     points: 10,
     duration: 60 * 10,
   }),
+  actOnAccessRequests: new RateLimiter('act-on-access-requests', {
+    points: 100,
+    duration: 60 * 10,
+  }),
 }
 
 export default {
@@ -53,14 +66,14 @@ export default {
     webRouter.put(
       '/project/:Project_id/users/:user_id',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
       CollaboratorsController.setCollaboratorInfo
     )
 
     webRouter.delete(
       '/project/:Project_id/users/:user_id',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
       CollaboratorsController.removeUserFromProject
     )
 
@@ -85,21 +98,47 @@ export default {
     webRouter.get(
       '/project/:Project_id/access-requests',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
       CollaboratorsController.getAccessRequests
+    )
+
+    webRouter.post(
+      '/project/:Project_id/access-requests/grant',
+      AuthenticationController.requireLogin(),
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
+      RateLimiterMiddleware.rateLimit(rateLimiters.actOnAccessRequests, {
+        params: ['Project_id'],
+      }),
+      CollaboratorsController.grantAccessRequests
+    )
+
+    webRouter.post(
+      '/project/:Project_id/access-requests/decline',
+      AuthenticationController.requireLogin(),
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
+      RateLimiterMiddleware.rateLimit(rateLimiters.actOnAccessRequests, {
+        params: ['Project_id'],
+      }),
+      CollaboratorsController.declineAccessRequests
     )
 
     webRouter.delete(
       '/project/:Project_id/access-requests/:user_id',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
+      RateLimiterMiddleware.rateLimit(rateLimiters.actOnAccessRequests, {
+        params: ['Project_id'],
+      }),
       CollaboratorsController.declineAccessRequest
     )
 
     webRouter.post(
       '/project/:Project_id/access-requests/:user_id/grant',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
+      RateLimiterMiddleware.rateLimit(rateLimiters.actOnAccessRequests, {
+        params: ['Project_id'],
+      }),
       CollaboratorsController.grantAccessRequest
     )
 
@@ -120,41 +159,41 @@ export default {
         ipOnly: true,
       }),
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
       CollaboratorsInviteController.inviteToProject
+    )
+
+    webRouter.post(
+      '/project/:Project_id/invite/check',
+      RateLimiterMiddleware.rateLimit(rateLimiters.checkInviteeByProjectId, {
+        params: ['Project_id'],
+      }),
+      RateLimiterMiddleware.rateLimit(rateLimiters.checkInviteeByIp, {
+        ipOnly: true,
+      }),
+      AuthenticationController.requireLogin(),
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
+      CollaboratorsInviteController.checkInvitee
     )
 
     webRouter.get(
       '/project/:Project_id/invites',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
       CollaboratorsInviteController.getAllInvites
-    )
-
-    webRouter.get(
-      '/project/:Project_id/sharing-link',
-      AuthenticationController.requireLogin(),
-      SplitTestMiddleware.ensureSplitTestEnabledForUser(
-        'sharing-updates-new-link'
-      ),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
-      CollaboratorsInviteController.getSharingLink
     )
 
     webRouter.post(
       '/project/:Project_id/sharing-link',
       AuthenticationController.requireLogin(),
-      SplitTestMiddleware.ensureSplitTestEnabledForUser(
-        'sharing-updates-new-link'
-      ),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
-      CollaboratorsInviteController.updateSharingLink
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
+      SharingLinkController.updateSharingLink
     )
 
     webRouter.delete(
       '/project/:Project_id/invite/:invite_id',
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
       CollaboratorsInviteController.revokeInvite
     )
 
@@ -164,7 +203,7 @@ export default {
         params: ['Project_id'],
       }),
       AuthenticationController.requireLogin(),
-      AuthorizationMiddleware.ensureUserCanAdminProject,
+      AuthorizationMiddleware.ensureUserCanManageProjectAccess,
       CollaboratorsInviteController.generateNewInvite
     )
 
@@ -191,48 +230,48 @@ export default {
       AnalyticsRegistrationSourceMiddleware.clearSource()
     )
 
-    webRouter.get(
-      '/project/:Project_id/share',
-      AnalyticsRegistrationSourceMiddleware.setSource(
-        'collaboration',
-        'project-invite'
-      ),
-      SplitTestMiddleware.ensureSplitTestEnabledForUser(
-        'sharing-updates-new-link'
-      ),
-      RateLimiterMiddleware.rateLimit(rateLimiters.viewProjectInvite),
-      CollaboratorsInviteController.viewSharingLink,
-      AnalyticsRegistrationSourceMiddleware.clearSource()
-    )
+    if (Features.hasFeature('link-sharing')) {
+      webRouter.get(
+        '/project/:Project_id/sharing-link',
+        AuthenticationController.requireLogin(),
+        AuthorizationMiddleware.ensureUserCanManageProjectAccess,
+        SharingLinkController.getSharingLink
+      )
 
-    webRouter.post(
-      '/project/:Project_id/share',
-      AnalyticsRegistrationSourceMiddleware.setSource(
-        'collaboration',
-        'project-invite'
-      ),
-      AuthenticationController.requireLogin(),
-      SplitTestMiddleware.ensureSplitTestEnabledForUser(
-        'sharing-updates-new-link'
-      ),
-      RateLimiterMiddleware.rateLimit(rateLimiters.acceptProjectInvite),
-      CollaboratorsInviteController.acceptInvite,
-      AnalyticsRegistrationSourceMiddleware.clearSource()
-    )
+      webRouter.get(
+        '/project/:Project_id/share',
+        AnalyticsRegistrationSourceMiddleware.setSource(
+          'collaboration',
+          'project-invite'
+        ),
+        RateLimiterMiddleware.rateLimit(rateLimiters.viewProjectInvite),
+        SharingLinkController.viewSharingLink,
+        AnalyticsRegistrationSourceMiddleware.clearSource()
+      )
 
-    webRouter.post(
-      '/project/:Project_id/share/validate',
-      AnalyticsRegistrationSourceMiddleware.setSource(
-        'collaboration',
-        'project-invite'
-      ),
-      SplitTestMiddleware.ensureSplitTestEnabledForUser(
-        'sharing-updates-new-link'
-      ),
-      RateLimiterMiddleware.rateLimit(rateLimiters.validateSharingLink),
-      CollaboratorsInviteController.validateSharingLink,
-      AnalyticsRegistrationSourceMiddleware.clearSource()
-    )
+      webRouter.post(
+        '/project/:Project_id/share',
+        AnalyticsRegistrationSourceMiddleware.setSource(
+          'collaboration',
+          'project-invite'
+        ),
+        AuthenticationController.requireLogin(),
+        RateLimiterMiddleware.rateLimit(rateLimiters.acceptProjectInvite),
+        SharingLinkController.acceptSharingLink,
+        AnalyticsRegistrationSourceMiddleware.clearSource()
+      )
+
+      webRouter.post(
+        '/project/:Project_id/share/validate',
+        AnalyticsRegistrationSourceMiddleware.setSource(
+          'collaboration',
+          'project-invite'
+        ),
+        RateLimiterMiddleware.rateLimit(rateLimiters.validateSharingLink),
+        SharingLinkController.validateSharingLink,
+        AnalyticsRegistrationSourceMiddleware.clearSource()
+      )
+    }
 
     webRouter.get(
       '/project/:Project_id/tokens',

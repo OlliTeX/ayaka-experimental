@@ -63,6 +63,13 @@ services:
       - dev.env
     environment:
       - DOWNLOAD_HOST=http://clsi-nginx:8080
+      # Match server-ce/runit/clsi-typst-overleaf/run: web connects to 3014.
+      - CLSI_PORT=3014
+      - CLSI_LOAD_PORT=3058
+      - CLSI_LOCAL_PORT=3059
+      - TYPST_IMAGE=ollitex/typst:uni-build-12A-2026
+      # Develop bind mounts are node-owned (UID/GID 1000), not www-data.
+      - TYPST_IMAGE_USER=1000:1000
     user: root
     volumes:
       - ${PWD}/compiles:/overleaf/services/clsi-typst/compiles

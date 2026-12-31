@@ -319,8 +319,9 @@ async function getUserList(rawQuery) {
 async function getUsersPage(rawQuery) {
   const [initialResult, activeUsersCount] = await Promise.all([
     getUserList(rawQuery),
-    // active = used the instance in the last 12 months, as on the license tab
-    User.countDocuments({ lastActive: { $gt: yearAgo() } }),
+    // Use the list's active predicate so suspended users and accounts with no
+    // recent login/activity are not counted as active.
+    User.countDocuments(filters('').status.active),
   ])
   return {
     initialResult,

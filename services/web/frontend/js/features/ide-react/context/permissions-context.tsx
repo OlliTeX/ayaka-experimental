@@ -9,6 +9,8 @@ import {
 import { DeepReadonly } from '../../../../../types/utils'
 import useViewerPermissions from '@/shared/hooks/use-viewer-permissions'
 import { useProjectContext } from '@/shared/context/project-context'
+import { fileTreeIsInHistory } from '@/features/ide-react/editor/ot-migration-stages'
+import { SnapshotContext } from '@/features/ide-react/context/snapshot-context'
 
 export const PermissionsContext = createContext<Permissions | undefined>(
   undefined
@@ -89,17 +91,30 @@ const defaultPermissions: Permissions = {
   labelVersion: false,
 }
 
+/** What to publish until the derivation below replaces it on the first effect: read-only until other editors' unsent work is in. */
+function initialPermissions(): Permissions {
+  if (!fileTreeIsInHistory()) return defaultPermissions
+  return { ...defaultPermissions, write: false, trackedWrite: false }
+}
+
 export const PermissionsProvider: React.FC<React.PropsWithChildren> = ({
   children,
 }) => {
+  // Conservative where the file tree is in history, as the value below is derived in an effect.
   const [permissions, setPermissions] =
-    useState<Permissions>(defaultPermissions)
+    useState<Permissions>(initialPermissions)
   const { connectionState } = useConnectionContext()
   const { permissionsLevel } = useIdeReactContext()
   const hasViewerPermissions = useViewerPermissions()
   const anonymous = getMeta('ol-anonymous')
   const { features } = useProjectContext()
 
+  // Absent outside the editor, where there is no such work.
+  const abandonedWorkSent =
+    useContext(SnapshotContext)?.abandonedWorkSent ?? true
+
+  // One derivation rather than a series of patches: a permission revoked afterwards is
+  // undone the next time this runs.
   useEffect(() => {
     let activePermissionsMap
     if (hasViewerPermissions) {
@@ -111,20 +126,26 @@ export const PermissionsProvider: React.FC<React.PropsWithChildren> = ({
     } else {
       activePermissionsMap = permissionsMap
     }
-    setPermissions(activePermissionsMap[permissionsLevel])
+    let next: Permissions = activePermissionsMap[permissionsLevel]
+
+    if (connectionState.forceDisconnected) {
+      next = { ...next, write: false }
+    }
+
+    if (!abandonedWorkSent) {
+      next = { ...next, write: false, trackedWrite: false }
+    }
+
+    setPermissions(next)
   }, [
     anonymous,
     permissionsLevel,
     setPermissions,
     hasViewerPermissions,
     features.trackChanges,
+    connectionState.forceDisconnected,
+    abandonedWorkSent,
   ])
-
-  useEffect(() => {
-    if (connectionState.forceDisconnected) {
-      setPermissions(prevState => ({ ...prevState, write: false }))
-    }
-  }, [connectionState.forceDisconnected, setPermissions])
 
   return (
     <PermissionsContext.Provider value={permissions}>

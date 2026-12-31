@@ -15,7 +15,6 @@ describe('autocomplete', { scrollBehavior: false }, function () {
     window.metaAttributesCache.set('ol-preventCompileOnLoad', true)
     window.metaAttributesCache.set('ol-showSymbolPalette', true)
     cy.interceptEvents()
-    cy.interceptMetadata()
   })
 
   it('opens autocomplete on matched text', function () {

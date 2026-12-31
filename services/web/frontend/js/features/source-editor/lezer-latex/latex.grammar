@@ -53,6 +53,7 @@
     TitleCtrlSeq,
     DocumentClassCtrlSeq,
     UsePackageCtrlSeq,
+    RequirePackageCtrlSeq,
     HrefCtrlSeq,
     UrlCtrlSeq,
     VerbCtrlSeq,
@@ -268,6 +269,10 @@ KnownCommand<ArgumentType> {
     } |
     UsePackage {
         UsePackageCtrlSeq optionalWhitespace? OptionalArgument?
+        PackageArgument
+    } |
+    RequirePackage {
+        RequirePackageCtrlSeq optionalWhitespace? OptionalArgument?
         PackageArgument
     } |
     TextColorCommand {

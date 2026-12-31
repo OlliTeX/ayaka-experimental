@@ -1789,6 +1789,36 @@ describe('SyncManager', function () {
         expect(expandedUpdates).to.deep.equal([])
       })
 
+      it('treats equivalent resolved states as identical in history-ot comments', async function () {
+        const historyOTComments = this.comments.map((comment, index) => ({
+          ...comment,
+          ranges: [{ pos: index === 0 ? 4 : 10, length: 5 }],
+          resolved:
+            index === 1 ? { userId: USER_ID, ts: TIMESTAMP } : false,
+        }))
+        const update = docContentSyncUpdate(
+          this.persistedDoc,
+          this.persistedDocContent,
+          {
+            comments: this.comments,
+          },
+          this.resolvedCommentIds
+        )
+        update.resyncDocContent.historyOTRanges = {
+          comments: historyOTComments,
+        }
+
+        const expandedUpdates =
+          await this.SyncManager.promises.expandSyncUpdates(
+            this.projectId,
+            this.historyId,
+            this.mostRecentChunk,
+            [update],
+            this.extendLock
+          )
+        expect(expandedUpdates).to.deep.equal([])
+      })
+
       it('adds missing comments', async function () {
         this.comments.push(makeComment('comment3', 20, 'jumps'))
         const updates = [

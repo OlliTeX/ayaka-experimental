@@ -6,6 +6,7 @@ import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
 import { useConnectionContext } from '@/features/ide-react/context/connection-context'
 import getMeta from '@/utils/meta'
 import { buildProjectRangesFromSnapshot } from '@/features/review-panel/utils/snapshot-ranges'
+import { debugConsole } from '@/utils/debugging'
 
 export default function useProjectRanges() {
   const { projectId } = useProjectContext()
@@ -16,12 +17,23 @@ export default function useProjectRanges() {
   const otMigrationStage = getMeta('ol-otMigrationStage')
   const { projectSnapshot } = useProjectContext()
 
+  const refreshSnapshot = useCallback(() => {
+    projectSnapshot
+      .refresh()
+      .then(() => {
+        setProjectRanges(buildProjectRangesFromSnapshot(projectSnapshot))
+        setError(undefined)
+      })
+      .catch(error => {
+        debugConsole.error(error)
+        setError(error)
+      })
+      .finally(() => setLoading(false))
+  }, [projectSnapshot])
+
   useEffect(() => {
     if (otMigrationStage === 1) {
-      projectSnapshot.refresh().then(() => {
-        setProjectRanges(buildProjectRangesFromSnapshot(projectSnapshot))
-        setLoading(false)
-      })
+      refreshSnapshot()
     } else {
       setLoading(true)
       getJSON<{ id: string; ranges: Ranges }[]>(`/project/${projectId}/ranges`)
@@ -42,7 +54,7 @@ export default function useProjectRanges() {
         .catch(error => setError(error))
         .finally(() => setLoading(false))
     }
-  }, [projectId, otMigrationStage, projectSnapshot])
+  }, [projectId, otMigrationStage, refreshSnapshot])
 
   useSocketListener(
     socket,
@@ -76,12 +88,9 @@ export default function useProjectRanges() {
     'new-comment',
     useCallback(() => {
       if (otMigrationStage === 1) {
-        projectSnapshot.refresh().then(() => {
-          setProjectRanges(buildProjectRangesFromSnapshot(projectSnapshot))
-          setLoading(false)
-        })
+        refreshSnapshot()
       }
-    }, [otMigrationStage, projectSnapshot])
+    }, [otMigrationStage, refreshSnapshot])
   )
 
   return { projectRanges, error, loading }

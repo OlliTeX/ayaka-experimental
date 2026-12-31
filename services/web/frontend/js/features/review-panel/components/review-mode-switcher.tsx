@@ -19,8 +19,20 @@ import { useCodeMirrorViewContext } from '@/features/source-editor/components/co
 import { useEditorContext } from '@/shared/context/editor-context'
 import { useTrackingChangesMode } from '@/shared/hooks/use-tracking-changes-mode'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import useRequestAccess from '@/features/ide-react/hooks/use-request-access'
+import RequestAccessModal from '@/features/ide-react/components/toolbar/request-access-modal'
+import RequestAccessToggle from '@/features/source-editor/components/request-access-toggle'
 
-function ReviewModeDropdownItems() {
+type RequestAccessItem = {
+  hasRequested: boolean
+  onClick: () => void
+}
+
+function ReviewModeDropdownItems({
+  requestAccess,
+}: {
+  requestAccess?: RequestAccessItem
+}) {
   const { t } = useTranslation()
   const user = useUserContext()
   const { saveTrackChangesForCurrentUser, saveTrackChanges } =
@@ -35,31 +47,44 @@ function ReviewModeDropdownItems() {
 
   return (
     <>
-      <DropdownMenuItem
-        disabled={!write}
-        onClick={() => {
-          if (mode === 'edit') {
+      {requestAccess ? (
+        <DropdownMenuItem
+          disabled={requestAccess.hasRequested}
+          onClick={requestAccess.onClick}
+          description={t('edit_content_directly')}
+          leadingIcon="edit"
+        >
+          {requestAccess.hasRequested
+            ? t('edit_access_requested')
+            : t('request_edit_access')}
+        </DropdownMenuItem>
+      ) : (
+        <DropdownMenuItem
+          disabled={!write}
+          onClick={() => {
+            if (mode === 'edit') {
+              view.focus()
+              return
+            }
+            sendMB('editing-mode-change', {
+              role: permissionsLevel,
+              previousMode: mode,
+              newMode: 'edit',
+            })
+            if (user?.id) {
+              saveTrackChangesForCurrentUser(false)
+            } else {
+              saveTrackChanges({ on_for_guests: false })
+            }
             view.focus()
-            return
-          }
-          sendMB('editing-mode-change', {
-            role: permissionsLevel,
-            previousMode: mode,
-            newMode: 'edit',
-          })
-          if (user?.id) {
-            saveTrackChangesForCurrentUser(false)
-          } else {
-            saveTrackChanges({ on_for_guests: false })
-          }
-          view.focus()
-        }}
-        description={t('edit_content_directly')}
-        leadingIcon="edit"
-        active={write && mode === 'edit'}
-      >
-        {t('editing')}
-      </DropdownMenuItem>
+          }}
+          description={t('edit_content_directly')}
+          leadingIcon="edit"
+          active={write && mode === 'edit'}
+        >
+          {t('editing')}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem
         disabled={permissionsLevel === 'readOnly'}
         onClick={() => {
@@ -111,42 +136,88 @@ function ReviewModeDropdownItems() {
 
 function ReviewModeSwitcher() {
   const isToolbarMigration = useFeatureFlag('writefull-toolbar-migration')
+  const { permissionsLevel } = useIdeReactContext()
+  const { trackedWrite } = usePermissionsContext()
+  const { features } = useProjectContext()
+  const {
+    canRequest,
+    hasRequested,
+    showModal,
+    openModal,
+    closeModal,
+    handleRequested,
+  } = useRequestAccess()
+  const showRequestAccess = canRequest && permissionsLevel === 'review'
+  const requestAccess = showRequestAccess
+    ? { hasRequested, onClick: openModal }
+    : undefined
+  const showRequestAccessToggle =
+    canRequest &&
+    (permissionsLevel === 'readOnly' ||
+      (permissionsLevel === 'review' && !trackedWrite))
 
-  if (isToolbarMigration) {
-    return (
-      <OLDropdown className="review-mode-switcher" align="end">
-        <OLDropdownToggle
-          as={ModeSwitcherToggleButton}
-          id="review-mode-switcher"
-        />
-        <OLDropdownMenu
-          flip={false}
-          popperConfig={{ strategy: 'fixed' }}
-          // renderOnMount ensures the menu is in the DOM on mount so Popper.js
-          // can calculate its position correctly when using strategy: 'fixed'
-          // inside the toolbar's stacking context
-          renderOnMount
-        >
-          <ReviewModeDropdownItems />
-        </OLDropdownMenu>
-      </OLDropdown>
+  // AccessModeControl from the 6.4.1 toolbar is shared by both fork layouts:
+  // use the direct request toggle where upstream does, and retain the
+  // dropdown fallback for reviewers who already have tracked-write access.
+  if (showRequestAccessToggle) {
+    const toggle = (
+      <RequestAccessToggle
+        variant={permissionsLevel === 'readOnly' ? 'view-only' : 'comment-only'}
+      />
+    )
+    return isToolbarMigration ? (
+      toggle
+    ) : (
+      <div className="review-mode-switcher-container">{toggle}</div>
     )
   }
 
-  // Portal variant (default): sticky container keeps the button floating
-  // over the editor at top-right of the scroll area.
+  if (isToolbarMigration && !features.trackChangesVisible) {
+    return null
+  }
+
   return (
-    <div className="review-mode-switcher-container">
-      <OLDropdown className="review-mode-switcher" align="end">
-        <OLDropdownToggle
-          as={ModeSwitcherToggleButton}
-          id="review-mode-switcher"
+    <>
+      {isToolbarMigration ? (
+        <OLDropdown className="review-mode-switcher" align="end">
+          <OLDropdownToggle
+            as={ModeSwitcherToggleButton}
+            id="review-mode-switcher"
+          />
+          <OLDropdownMenu
+            flip={false}
+            popperConfig={{ strategy: 'fixed' }}
+            // renderOnMount ensures the menu is in the DOM on mount so Popper.js
+            // can calculate its position correctly when using strategy: 'fixed'
+            // inside the toolbar's stacking context
+            renderOnMount
+          >
+            <ReviewModeDropdownItems requestAccess={requestAccess} />
+          </OLDropdownMenu>
+        </OLDropdown>
+      ) : (
+        // Portal variant (default): sticky container keeps the button floating
+        // over the editor at top-right of the scroll area.
+        <div className="review-mode-switcher-container">
+          <OLDropdown className="review-mode-switcher" align="end">
+            <OLDropdownToggle
+              as={ModeSwitcherToggleButton}
+              id="review-mode-switcher"
+            />
+            <OLDropdownMenu flip={false}>
+              <ReviewModeDropdownItems requestAccess={requestAccess} />
+            </OLDropdownMenu>
+          </OLDropdown>
+        </div>
+      )}
+      {showRequestAccess && (
+        <RequestAccessModal
+          show={showModal}
+          onSuccess={handleRequested}
+          onCancel={closeModal}
         />
-        <OLDropdownMenu flip={false}>
-          <ReviewModeDropdownItems />
-        </OLDropdownMenu>
-      </OLDropdown>
-    </div>
+      )}
+    </>
   )
 }
 

@@ -20,7 +20,17 @@ if [ -f "${nginx_template_file}" ]; then
   export NGINX_KEEPALIVE_TIMEOUT="${NGINX_KEEPALIVE_TIMEOUT:-65}"
   export NGINX_WORKER_CONNECTIONS="${NGINX_WORKER_CONNECTIONS:-768}"
   export NGINX_WORKER_PROCESSES="${NGINX_WORKER_PROCESSES:-4}"
-  export MAX_UPLOAD_SIZE_NGINX="${MAX_UPLOAD_SIZE:-50}m"
+  # Keep the application file limit and the proxy request-body limit independent.
+  # Multipart overhead must be tunable without changing Multer's file limit.
+  # Accept either a numeric MB value or an nginx size such as "51m".
+  if [ -z "${MAX_UPLOAD_SIZE_NGINX:-}" ]; then
+    MAX_UPLOAD_SIZE_NGINX="${MAX_UPLOAD_SIZE:-50}"
+  fi
+  case "${MAX_UPLOAD_SIZE_NGINX}" in
+    *[!0-9.]*) ;;
+    *) MAX_UPLOAD_SIZE_NGINX="${MAX_UPLOAD_SIZE_NGINX}m" ;;
+  esac
+  export MAX_UPLOAD_SIZE_NGINX
 
   echo "Nginx: generating config file from template"
 

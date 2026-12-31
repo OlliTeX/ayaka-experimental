@@ -31,6 +31,7 @@ describe('AuthorizationMiddleware', function () {
         canUserWriteOrReviewProjectContent: sinon.stub(),
         canUserDeleteOrResolveThread: sinon.stub(),
         canUserAdminProject: sinon.stub(),
+        canUserManageProjectAccess: sinon.stub(),
         canUserRenameProject: sinon.stub(),
         isUserSiteAdmin: sinon.stub(),
         isRestrictedUserForProject: sinon.stub(),
@@ -45,6 +46,12 @@ describe('AuthorizationMiddleware', function () {
     ctx.DocumentUpdaterHandler = {
       promises: {
         getComment: sinon.stub().resolves(),
+      },
+    }
+    ctx.projectAccess = { fileTreeIsInHistory: sinon.stub().returns(false) }
+    ctx.CollaboratorsGetter = {
+      promises: {
+        getProjectAccess: sinon.stub().resolves(ctx.projectAccess),
       },
     }
 
@@ -97,6 +104,13 @@ describe('AuthorizationMiddleware', function () {
       '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler',
       () => ({
         default: ctx.DocumentUpdaterHandler,
+      })
+    )
+
+    vi.doMock(
+      '../../../../app/src/Features/Collaborators/CollaboratorsGetter',
+      () => ({
+        default: ctx.CollaboratorsGetter,
       })
     )
 
@@ -210,6 +224,13 @@ describe('AuthorizationMiddleware', function () {
     testMiddleware('ensureUserCanAdminProject', 'canUserAdminProject')
   })
 
+  describe('ensureUserCanManageProjectAccess', function () {
+    testMiddleware(
+      'ensureUserCanManageProjectAccess',
+      'canUserManageProjectAccess'
+    )
+  })
+
   describe('ensureUserIsSiteAdmin', function () {
     describe('with logged in user', function () {
       describe('when user has permission', function () {
@@ -258,6 +279,31 @@ describe('AuthorizationMiddleware', function () {
     describe('for a regular user', function () {
       setupPermission('isRestrictedUserForProject', false)
       invokeMiddleware('blockRestrictedUserFromProject')
+      expectNext()
+    })
+  })
+
+  describe('blockRestrictedUserUnlessFileTreeInHistory', function () {
+    describe('for a restricted user', function () {
+      setupPermission('isRestrictedUserForProject', true)
+
+      describe('of a project whose file tree is in history', function () {
+        beforeEach(function (ctx) {
+          ctx.projectAccess.fileTreeIsInHistory.returns(true)
+        })
+        invokeMiddleware('blockRestrictedUserUnlessFileTreeInHistory')
+        expectNext()
+      })
+
+      describe('of a project whose file tree is not in history', function () {
+        invokeMiddleware('blockRestrictedUserUnlessFileTreeInHistory')
+        expectForbidden()
+      })
+    })
+
+    describe('for a regular user', function () {
+      setupPermission('isRestrictedUserForProject', false)
+      invokeMiddleware('blockRestrictedUserUnlessFileTreeInHistory')
       expectNext()
     })
   })

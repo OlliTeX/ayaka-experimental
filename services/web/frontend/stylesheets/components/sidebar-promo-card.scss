@@ -1,0 +1,50 @@
+@import '../foundations/all';
+@import '../abstracts/variables';
+@import '../abstracts/mixins';
+
+:root {
+  --sidebar-promo-card-background:
+    linear-gradient(135deg, transparent 30%, #{rgba($green-40, 0.16)} 100%),
+    var(--bg-dark-primary);
+}
+
+@include theme('light') {
+  --sidebar-promo-card-background: linear-gradient(
+    135deg,
+    var(--bg-light-primary) 30%,
+    var(--bg-accent-03) 100%
+  );
+}
+
+.sidebar-promo-card {
+  margin-bottom: var(--spacing-05);
+  padding: var(--spacing-06);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  background: var(--sidebar-promo-card-background);
+  color: var(--content-secondary-themed);
+
+  .sidebar-promo-card-title {
+    @include body-sm;
+
+    margin-bottom: var(--spacing-02);
+    font-weight: 600;
+    color: var(--content-primary-themed);
+  }
+
+  .sidebar-promo-card-text {
+    @include body-xs;
+
+    margin-bottom: var(--spacing-04);
+  }
+
+  @media (height <= 650px) {
+    .sidebar-promo-card-title {
+      margin-bottom: var(--spacing-04);
+    }
+
+    .sidebar-promo-card-text {
+      display: none;
+    }
+  }
+}

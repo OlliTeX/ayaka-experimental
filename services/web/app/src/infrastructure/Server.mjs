@@ -30,6 +30,8 @@ import AuthenticationController from '../Features/Authentication/AuthenticationC
 import SessionManager from '../Features/Authentication/SessionManager.mjs'
 import AdminAuthorizationHelper from '../Features/Helpers/AdminAuthorizationHelper.mjs'
 import Modules from './Modules.mjs'
+import HealthCheckController from '../Features/HealthCheck/HealthCheckController.mjs'
+import { plainTextResponse } from './Response.mjs'
 import expressLocals from './ExpressLocals.mjs'
 import noCache from 'nocache'
 import os from 'node:os'
@@ -151,7 +153,42 @@ if (Settings.enabledServices.includes('web')) {
   Modules.loadViewIncludes(app)
 }
 
-app.use(metrics.http.monitor(logger))
+// Route labels (see getRoutePath in @overleaf/metrics) of the user journeys
+// tracked as SLIs (overleaf/internal#17325). These also get a histogram so
+// service-wide percentiles can be computed with histogram_quantile(). Keep this
+// list short: each route adds a time series per bucket, method and status code.
+const SLI_HISTOGRAM_PATHS = [
+  'login',
+  'project',
+  'project_owned',
+  'project_shared',
+  'project_archived',
+  'project_trashed',
+  'project_untagged',
+  'project_tags_tag',
+  'project_workspaces_workspaceId',
+  'project_new',
+  'Project_Project_id',
+  'project_Project_id_compile',
+  'oauth_mcp_authorize',
+  'oauth_mcp_token',
+]
+
+// Spans fast routes (login, project dashboard: tens of ms) and compile, which
+// was observed taking up to ~128s in a 30 day production baseline.
+const SLI_HISTOGRAM_BUCKETS_MS = [
+  5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000, 120000,
+  300000,
+]
+
+app.use(
+  metrics.http.monitor(logger, undefined, {
+    histogram: {
+      paths: SLI_HISTOGRAM_PATHS,
+      buckets: SLI_HISTOGRAM_BUCKETS_MS,
+    },
+  })
+)
 
 await Modules.applyMiddleware(app, 'appMiddleware')
 app.use(bodyParser.urlencoded({ extended: true, limit: '2mb' }))
@@ -355,6 +392,36 @@ if (Settings.csp && Settings.csp.enabled) {
 logger.debug('creating HTTP server'.yellow)
 const server = http.createServer(app)
 
+// Kubernetes probes and the metrics scraper must work whichever services are
+// enabled, so these endpoints are declared once, ahead of every router.
+metrics.injectMetricsRoute(app)
+
+const enabledServicesLabel = Settings.enabledServices.join(',')
+
+const statusReportsShutdown = HealthCheckController.shouldReportShutdown(
+  Settings.enabledServices
+)
+
+app.get('/status', (req, res) => {
+  if (statusReportsShutdown && Settings.shuttingDown) {
+    res.sendStatus(503) // Service unavailable
+  } else if (!Settings.siteIsOpen) {
+    plainTextResponse(res, `web site is closed (${enabledServicesLabel})`)
+  } else if (!Settings.editorIsOpen) {
+    plainTextResponse(res, `web editor is closed (${enabledServicesLabel})`)
+  } else {
+    plainTextResponse(res, `web is alive (${enabledServicesLabel})`)
+  }
+})
+
+app.get(
+  '/health_check',
+  HealthCheckController.checkActiveHandles,
+  (req, res) => {
+    plainTextResponse(res, `web is alive (${enabledServicesLabel})`)
+  }
+)
+
 // provide settings for separate web and api processes
 if (Settings.enabledServices.includes('api')) {
   logger.debug({}, 'providing api router')
@@ -369,12 +436,8 @@ if (Settings.enabledServices.includes('web')) {
   app.use(handleValidationError)
   app.use(ErrorController.handleApiError)
   app.use(webRouter)
-  app.use(handleValidationError)
   app.use(ErrorController.handleError)
 }
-
-metrics.injectMetricsRoute(webRouter)
-metrics.injectMetricsRoute(privateApiRouter)
 
 const beforeRouterInitialize = performance.now()
 await Router.initialize(webRouter, privateApiRouter, publicApiRouter)

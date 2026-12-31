@@ -1,8 +1,17 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest'
 import sinon from 'sinon'
 import {
   connectionPromise,
   cleanupTestDatabase,
+  closeConnectionForTests,
 } from '../../../../app/src/infrastructure/mongodb.mjs'
 import ContactManager from '../../../../app/src/Features/Contacts/ContactManager.mjs'
 
@@ -10,6 +19,7 @@ describe('ContactManager', function () {
   beforeAll(async function () {
     await connectionPromise
   })
+  afterAll(closeConnectionForTests)
   beforeEach(cleanupTestDatabase)
 
   const userId = 'aaaaaaaaaaaaaaaaaaaaaaaa'
@@ -36,7 +46,12 @@ describe('ContactManager', function () {
 
   describe('getContactIds', function () {
     beforeEach(async function (ctx) {
-      ctx.clock = sinon.useFakeTimers(new Date('2026-01-01'))
+      // Only Date is faked: faking setTimeout/setImmediate stalls the Mongo
+      // driver's connection pool, which these tests talk to for real.
+      ctx.clock = sinon.useFakeTimers({
+        now: new Date('2026-01-01'),
+        toFake: ['Date'],
+      })
 
       // otherId3: touched once at T → count 1, ts = T
       await ContactManager.promises.addContact(userId, otherId3)
@@ -62,6 +77,36 @@ describe('ContactManager', function () {
     it('should respect the limit', async function () {
       const ids = await ContactManager.promises.getContactIds(userId, 2)
       expect(ids).to.deep.equal([otherId2, otherId1])
+    })
+  })
+
+  describe('setContactHidden', function () {
+    const getIds = () => ContactManager.promises.getContactIds(userId, 50)
+
+    beforeEach(async function () {
+      await ContactManager.promises.addContact(userId, contactId)
+      await ContactManager.promises.addContact(userId, otherId1)
+      await ContactManager.promises.setContactHidden(userId, contactId, true)
+    })
+
+    it('should omit hidden contacts', async function () {
+      expect(await getIds()).to.deep.equal([otherId1])
+    })
+
+    it('should restore hidden contacts', async function () {
+      await ContactManager.promises.setContactHidden(userId, contactId, false)
+      expect(await getIds()).to.have.members([contactId, otherId1])
+    })
+
+    it('should unhide contacts that are added again', async function () {
+      await ContactManager.promises.addContact(userId, contactId)
+      expect(await getIds()).to.have.members([contactId, otherId1])
+    })
+
+    it('should not add unknown contacts', async function () {
+      await ContactManager.promises.setContactHidden(userId, otherId2, true)
+      await ContactManager.promises.setContactHidden(userId, otherId2, false)
+      expect(await getIds()).to.deep.equal([otherId1])
     })
   })
 

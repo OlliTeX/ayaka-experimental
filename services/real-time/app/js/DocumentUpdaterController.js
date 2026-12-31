@@ -99,7 +99,15 @@ export default DocumentUpdaterController = {
             },
             'distributing update to collaborator'
           )
-          client.emit('otUpdateApplied', update)
+          if (client.ol_context?.is_restricted_user) {
+            const sanitizedUpdate =
+              DocumentUpdaterController._sanitizeUpdateForRestrictedClient(
+                update
+              )
+            client.emit('otUpdateApplied', sanitizedUpdate)
+          } else {
+            client.emit('otUpdateApplied', update)
+          }
         }
       }
     }
@@ -130,5 +138,55 @@ export default DocumentUpdaterController = {
       client.emit('otUpdateError', error, message)
       client.disconnect()
     }
+  },
+
+  _isCommentOperation(component) {
+    if (typeof component !== 'object' || component === null) {
+      return false
+    }
+    return (
+      'c' in component ||
+      'deleteComment' in component ||
+      'commentId' in component
+    )
+  },
+
+  _isTextOperation(component) {
+    if (typeof component !== 'object' || component === null) {
+      return false
+    }
+    return 'i' in component || 'd' in component || 'textOperation' in component
+  },
+
+  _sanitizeUpdateForRestrictedClient(update) {
+    if (!Array.isArray(update.op)) {
+      return update
+    }
+    const hasComment = update.op.some(
+      DocumentUpdaterController._isCommentOperation
+    )
+    if (!hasComment) {
+      return update
+    }
+
+    const hasTextEdit = update.op.some(
+      DocumentUpdaterController._isTextOperation
+    )
+    if (!hasTextEdit) {
+      return { v: update.v, doc: update.doc }
+    }
+
+    const sanitizedOp = update.op
+      .map(component => {
+        if (typeof component !== 'object' || component === null) {
+          return component
+        }
+        if (DocumentUpdaterController._isCommentOperation(component)) {
+          return null
+        }
+        return component
+      })
+      .filter(Boolean)
+    return { ...update, op: sanitizedOp }
   },
 }

@@ -161,6 +161,10 @@ footer.site-footer {
     }
   }
 
+  .thin-footer-separator {
+    color: var(--neutral-40);
+  }
+
   .copyright-notice {
     font-size: var(--font-size-02);
     line-height: calc($thin-footer-height / 2);

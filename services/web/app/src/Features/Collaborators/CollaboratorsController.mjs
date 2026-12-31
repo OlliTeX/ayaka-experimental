@@ -15,7 +15,9 @@ import AdminAuthorizationHelper from '../Helpers/AdminAuthorizationHelper.mjs'
 import TokenAccessHandler from '../TokenAccess/TokenAccessHandler.mjs'
 import ProjectAuditLogHandler from '../Project/ProjectAuditLogHandler.mjs'
 import LimitationsManager from '../Subscription/LimitationsManager.mjs'
-import PrivilegeLevels from '../Authorization/PrivilegeLevels.mjs'
+import PrivilegeLevels, {
+  isPrivilegeUpgrade,
+} from '../Authorization/PrivilegeLevels.mjs'
 import AuthorizationManager from '../Authorization/AuthorizationManager.mjs'
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
 import EmailHandler from '../Email/EmailHandler.mjs'
@@ -23,6 +25,7 @@ import ProjectGetter from '../Project/ProjectGetter.mjs'
 import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
 import Features from '../../infrastructure/Features.mjs'
 import UserGetter from '../User/UserGetter.mjs'
+import Modules from '../../infrastructure/Modules.mjs'
 
 const { hasAdminAccess } = AdminAuthorizationHelper
 const ObjectId = mongodb.ObjectId
@@ -38,6 +41,8 @@ export default {
   requestAccess: expressify(requestAccess),
   declineAccessRequest: expressify(declineAccessRequest),
   grantAccessRequest: expressify(grantAccessRequest),
+  grantAccessRequests: expressify(grantAccessRequests),
+  declineAccessRequests: expressify(declineAccessRequests),
 }
 
 const removeUserFromProjectSchema = z.object({
@@ -54,7 +59,38 @@ async function removeUserFromProject(req, res, next) {
   const projectId = params.Project_id
   const userId = params.user_id
   const sessionUserId = SessionManager.getLoggedInUserId(req.session)
-  await _removeUserIdFromProject(projectId, userId)
+
+  const projectAccess =
+    await CollaboratorsGetter.promises.getProjectAccess(projectId)
+  if (projectAccess.isOwner(userId)) {
+    return HttpErrorHandler.badRequest(
+      req,
+      res,
+      'the owner cannot be removed from the project'
+    )
+  }
+  if (projectAccess.isWorkspaceOnlyMember(userId)) {
+    return HttpErrorHandler.badRequest(
+      req,
+      res,
+      'access granted by a shared workspace cannot be removed per project'
+    )
+  }
+
+  if (projectAccess.hasWorkspaceAccess(userId)) {
+    await CollaboratorsHandler.promises.removeUserFromProject(
+      projectId,
+      userId,
+      { keepWorkspaceAccess: true }
+    )
+    EditorRealTimeController.emitToRoom(
+      projectId,
+      'project:collaboratorAccessLevel:changed',
+      { userId }
+    )
+  } else {
+    await _removeUserIdFromProject(projectId, userId)
+  }
   EditorRealTimeController.emitToRoom(projectId, 'project:membership:changed', {
     members: true,
   })
@@ -130,8 +166,8 @@ const getAccessRequestsSchema = z.object({
   }),
 })
 
-// The pending access requests carry requester identities, so this is admin
-// gated by the router (ensureUserCanAdminProject). A requester's own
+// The pending access requests carry requester identities, so this is gated
+// by the router (ensureUserCanManageProjectAccess). A requester's own
 // `myAccessRequest` is delivered via the editor bootstrap instead.
 async function getAccessRequests(req, res) {
   const { params } = parseReq(req, getAccessRequestsSchema, {
@@ -140,7 +176,9 @@ async function getAccessRequests(req, res) {
   const projectId = params.Project_id
   const projectAccess =
     await CollaboratorsGetter.promises.getProjectAccess(projectId)
-  const editAccessRequests = await projectAccess.loadAccessRequestsView()
+  const editAccessRequests = await projectAccess.loadAccessRequestsView(
+    SessionManager.getLoggedInUserId(req.session)
+  )
   res.json({ editAccessRequests })
 }
 
@@ -155,6 +193,7 @@ const setCollaboratorInfoSchema = z.object({
       PrivilegeLevels.READ_AND_WRITE,
       PrivilegeLevels.REVIEW,
     ]),
+    managingEditor: z.boolean().optional(),
   }),
 })
 
@@ -171,6 +210,7 @@ const setCollaboratorInfoFallbackSchema = z.object({
       PrivilegeLevels.READ_AND_WRITE,
       PrivilegeLevels.REVIEW,
     ]),
+    managingEditor: z.boolean().optional(),
   }),
 })
 
@@ -180,8 +220,55 @@ async function setCollaboratorInfo(req, res, next) {
       fallbackSchema: setCollaboratorInfoFallbackSchema,
     })
     const projectId = params.Project_id
-    const userId = params.user_id
-    const { privilegeLevel } = body
+    const userId = ObjectId.createFromHexString(params.user_id).toString()
+    const { privilegeLevel, managingEditor } = body
+    const sessionUserId = SessionManager.getLoggedInUserId(req.session)
+
+    const projectAccess =
+      await CollaboratorsGetter.promises.getProjectAccess(projectId)
+    if (
+      await _raisesOwnAccess(projectAccess, projectId, sessionUserId, userId, {
+        privilegeLevel,
+        managingEditor,
+      })
+    ) {
+      return HttpErrorHandler.forbidden(
+        req,
+        res,
+        'cannot raise your own access'
+      )
+    }
+    if (projectAccess.isBelowWorkspacePrivilegeLevel(userId, privilegeLevel)) {
+      return HttpErrorHandler.badRequest(
+        req,
+        res,
+        'privilege level is below the level granted by the shared workspace'
+      )
+    }
+
+    if (managingEditor) {
+      if (privilegeLevel !== PrivilegeLevels.READ_AND_WRITE) {
+        return HttpErrorHandler.badRequest(
+          req,
+          res,
+          'a managing editor must have editor access'
+        )
+      }
+      if (!projectAccess.getWorkspace()) {
+        return HttpErrorHandler.badRequest(
+          req,
+          res,
+          'only projects in a shared workspace have managing editors'
+        )
+      }
+      if (!projectAccess.hasWorkspaceAccess(userId)) {
+        return HttpErrorHandler.badRequest(
+          req,
+          res,
+          'only members of the workspace group can be managing editors'
+        )
+      }
+    }
 
     const allowed =
       await LimitationsManager.promises.canChangeCollaboratorPrivilegeLevel(
@@ -193,27 +280,52 @@ async function setCollaboratorInfo(req, res, next) {
       return HttpErrorHandler.forbidden(
         req,
         res,
-        'edit collaborator limit reached'
+        'edit collaborator limit reached',
+        { errorReason: 'edit_collaborator_limit_reached' }
       )
     }
 
     const auditInfo = {
       ipAddress: req.ip,
-      initiatorId: SessionManager.getLoggedInUserId(req.session),
+      initiatorId: sessionUserId,
     }
+    const onlyManagingEditorChanged =
+      privilegeLevel === PrivilegeLevels.READ_AND_WRITE &&
+      projectAccess.isUserDirectReadWriteMember(userId)
 
     await CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel(
       projectId,
       userId,
       privilegeLevel,
-      {},
+      privilegeLevel === PrivilegeLevels.READ_AND_WRITE
+        ? { managingEditor: Boolean(managingEditor) }
+        : {},
       auditInfo
     )
-    EditorRealTimeController.emitToRoom(
-      projectId,
-      'project:collaboratorAccessLevel:changed',
-      { userId }
-    )
+
+    // canChangeCollaboratorPrivilegeLevel ignores link-sharing editors, so the
+    // change above is allowed even when they fill the limit; enforcement
+    // downgrades the overflow.
+    await Modules.promises.hooks.fire('enforceCollaboratorLimit', projectId)
+
+    if (onlyManagingEditorChanged) {
+      EditorRealTimeController.emitToRoom(
+        projectId,
+        'project:membership:changed',
+        { members: true, accessRequests: true }
+      )
+    } else {
+      EditorRealTimeController.emitToRoom(
+        projectId,
+        'project:collaboratorAccessLevel:changed',
+        { userId }
+      )
+      EditorRealTimeController.emitToRoom(
+        projectId,
+        'project:membership:changed',
+        { accessRequests: true }
+      )
+    }
     res.sendStatus(204)
   } catch (err) {
     if (err instanceof Errors.NotFoundError) {
@@ -251,6 +363,19 @@ async function transferOwnership(req, res, next) {
   })
   const projectId = params.Project_id
   const toUserId = body.user_id
+
+  if (!hasAdminAccess(sessionUser)) {
+    const projectAccess =
+      await CollaboratorsGetter.promises.getProjectAccess(projectId)
+    if (projectAccess.getWorkspaceRef()) {
+      return HttpErrorHandler.badRequest(
+        req,
+        res,
+        'ownership of a project in a shared workspace cannot be transferred'
+      )
+    }
+  }
+
   try {
     await OwnershipTransferHandler.promises.transferOwnership(
       projectId,
@@ -334,31 +459,51 @@ async function requestAccess(req, res) {
   if (!requestableLevels?.includes(privilegeLevel)) {
     return HttpErrorHandler.forbidden(req, res)
   }
-  const { isNew } = await CollaboratorsHandler.promises.requestAccess(
-    projectId,
-    userId,
-    privilegeLevel
-  )
+  // TODO(history-ot reviewers): remove with the reviewer block in
+  // AuthorizationManager, as reviewers may change nothing where the file tree
+  // is in history.
+  if (privilegeLevel === PrivilegeLevels.REVIEW) {
+    const projectAccess =
+      await CollaboratorsGetter.promises.getProjectAccess(projectId)
+    if (projectAccess.fileTreeIsInHistory()) {
+      return HttpErrorHandler.forbidden(req, res)
+    }
+  }
+  const { isNew, workspaceId } =
+    await CollaboratorsHandler.promises.requestAccess(
+      projectId,
+      userId,
+      privilegeLevel
+    )
   EditorRealTimeController.emitToRoom(projectId, 'project:membership:changed', {
     accessRequests: true,
   })
   if (isNew) {
-    _notifyOwnerOfAccessRequest(projectId, userId, privilegeLevel).catch(
-      err => {
-        logger.error(
-          { err, projectId, userId, privilegeLevel },
-          'failed to notify owner of access request'
-        )
-      }
-    )
+    _notifyOfAccessRequest(projectId, userId, privilegeLevel).catch(err => {
+      logger.error(
+        { err, projectId, userId, privilegeLevel },
+        'failed to notify of access request'
+      )
+    })
     AnalyticsManager.recordEventForUserInBackground(
       userId,
       'project-access-requested',
-      { projectId, currentPrivilegeLevel, privilegeLevel }
+      {
+        projectId,
+        currentPrivilegeLevel,
+        privilegeLevel,
+        ...(workspaceId && { workspaceId }),
+      }
     )
   }
   res.sendStatus(204)
 }
+
+// Where the owner acted on the request, for the `project-access-request-actioned`
+// event. Older clients don't send it, and only the share modal could act then.
+const accessRequestSourceSchema = z
+  .enum(['share-modal', 'project-list'])
+  .optional()
 
 const declineAccessRequestSchema = z.object({
   params: z.strictObject({
@@ -367,6 +512,7 @@ const declineAccessRequestSchema = z.object({
   }),
   body: z.strictObject({
     notify: z.boolean().optional(),
+    source: accessRequestSourceSchema,
   }),
 })
 
@@ -379,6 +525,7 @@ const declineAccessRequestFallbackSchema = z.object({
   }),
   body: z.object({
     notify: z.boolean().optional(),
+    source: accessRequestSourceSchema,
   }),
 })
 
@@ -386,36 +533,10 @@ async function declineAccessRequest(req, res) {
   const { params, body } = parseReq(req, declineAccessRequestSchema, {
     fallbackSchema: declineAccessRequestFallbackSchema,
   })
-  const projectId = params.Project_id
-  const userId = params.user_id
-  const notify = body.notify === true
-  const sessionUserId = SessionManager.getLoggedInUserId(req.session)
-  const { removed, privilegeLevel } =
-    await CollaboratorsHandler.promises.declineAccessRequest(projectId, userId)
-  EditorRealTimeController.emitToRoom(projectId, 'project:membership:changed', {
-    accessRequests: true,
+  await _declineAccessRequests(req, res, params.Project_id, [params.user_id], {
+    notify: body.notify === true,
+    source: body.source,
   })
-  if (removed) {
-    AnalyticsManager.recordEventForUserInBackground(
-      sessionUserId,
-      'project-access-request-actioned',
-      { projectId, privilegeLevel, decision: 'deny' }
-    )
-    if (notify) {
-      _notifyRequesterOfOutcome(
-        projectId,
-        userId,
-        'declined',
-        privilegeLevel
-      ).catch(err => {
-        logger.error(
-          { err, projectId, userId },
-          'failed to notify requester of declined access request'
-        )
-      })
-    }
-  }
-  res.sendStatus(204)
 }
 
 const grantAccessRequestSchema = z.object({
@@ -424,11 +545,15 @@ const grantAccessRequestSchema = z.object({
     user_id: zz.objectId(),
   }),
   body: z.strictObject({
+    // View only takes no collaborator slot, so it can answer a request at
+    // the limit
     privilegeLevel: z.enum([
       PrivilegeLevels.READ_AND_WRITE,
       PrivilegeLevels.REVIEW,
+      PrivilegeLevels.READ_ONLY,
     ]),
     notify: z.boolean().optional(),
+    source: accessRequestSourceSchema,
   }),
 })
 
@@ -443,8 +568,10 @@ const grantAccessRequestFallbackSchema = z.object({
     privilegeLevel: z.enum([
       PrivilegeLevels.READ_AND_WRITE,
       PrivilegeLevels.REVIEW,
+      PrivilegeLevels.READ_ONLY,
     ]),
     notify: z.boolean().optional(),
+    source: accessRequestSourceSchema,
   }),
 })
 
@@ -452,99 +579,382 @@ async function grantAccessRequest(req, res) {
   const { params, body } = parseReq(req, grantAccessRequestSchema, {
     fallbackSchema: grantAccessRequestFallbackSchema,
   })
-  const projectId = params.Project_id
-  const requesterId = params.user_id
-  const { privilegeLevel, notify } = body
+  await _grantAccessRequests(
+    req,
+    res,
+    params.Project_id,
+    [
+      {
+        userId: _canonicalUserId(params.user_id),
+        privilegeLevel: body.privilegeLevel,
+      },
+    ],
+    { notify: body.notify === true, source: body.source }
+  )
+}
+
+// Validation accepts an uppercase ObjectId, which Mongo reads as the same
+// user. createFromHexString parses the bytes, so toString() is always
+// lowercase even with ObjectId.cacheHexString set.
+function _canonicalUserId(userId) {
+  return ObjectId.createFromHexString(userId).toString()
+}
+
+/**
+ * Nobody (except site admins) raises their own access through access
+ * management: they request a higher role like anyone else.
+ *
+ * @param {InstanceType<typeof CollaboratorsGetter.ProjectAccess>} projectAccess
+ * @param {string} projectId
+ * @param {string | import('mongodb-legacy').ObjectId | null | undefined} sessionUserId
+ * @param {string} userId
+ * @param {{ privilegeLevel: import('../Authorization/types').PrivilegeLevel, managingEditor?: boolean }} change
+ * @return {Promise<boolean>}
+ */
+async function _raisesOwnAccess(
+  projectAccess,
+  projectId,
+  sessionUserId,
+  userId,
+  { privilegeLevel, managingEditor }
+) {
+  if (userId !== sessionUserId?.toString()) {
+    return false
+  }
+  const raises =
+    (managingEditor && !projectAccess.isManagingEditor(userId)) ||
+    isPrivilegeUpgrade(
+      projectAccess.privilegeLevelForUser(userId),
+      privilegeLevel
+    )
+  if (!raises) {
+    return false
+  }
+  return !(await AuthorizationManager.promises.canUserAdminProject(
+    userId,
+    projectId
+  ))
+}
+
+// Bounds the work (and the emails) one request can trigger
+const MAX_BULK_ACCESS_REQUESTS = 50
+
+const bulkGrantAccessRequestsSchema = z.object({
+  params: z.strictObject({
+    Project_id: zz.objectId(),
+  }),
+  body: z.strictObject({
+    requests: z
+      .array(
+        z.strictObject({
+          userId: zz.objectId().transform(_canonicalUserId),
+          privilegeLevel: z.enum([
+            PrivilegeLevels.READ_AND_WRITE,
+            PrivilegeLevels.REVIEW,
+            PrivilegeLevels.READ_ONLY,
+          ]),
+        })
+      )
+      .min(1)
+      .max(MAX_BULK_ACCESS_REQUESTS)
+      .refine(
+        requests =>
+          new Set(requests.map(request => request.userId)).size ===
+          requests.length,
+        'each user can only be granted once per batch'
+      ),
+    notify: z.boolean().optional(),
+    source: accessRequestSourceSchema,
+  }),
+})
+
+async function grantAccessRequests(req, res) {
+  const { params, body } = parseReq(req, bulkGrantAccessRequestsSchema)
+  await _grantAccessRequests(req, res, params.Project_id, body.requests, {
+    notify: body.notify === true,
+    source: body.source,
+  })
+}
+
+const bulkDeclineAccessRequestsSchema = z.object({
+  params: z.strictObject({
+    Project_id: zz.objectId(),
+  }),
+  body: z.strictObject({
+    userIds: z.array(zz.objectId()).min(1).max(MAX_BULK_ACCESS_REQUESTS),
+    notify: z.boolean().optional(),
+    source: accessRequestSourceSchema,
+  }),
+})
+
+// All or nothing: every request is granted, or none is. 409 lists the
+// requests that can't be granted, 403 says how many slots are left when the
+// batch doesn't fit.
+async function _grantAccessRequests(
+  req,
+  res,
+  projectId,
+  requests,
+  { notify, source }
+) {
+  const userIds = requests.map(({ userId }) => userId)
   const sessionUserId = SessionManager.getLoggedInUserId(req.session)
 
-  // Capture the requester's current access and any pending request up front:
-  // the request tells us whether to notify (setCollaboratorPrivilegeLevel
-  // clears it as a side effect), and the current level lets us keep a repeat
-  // grant idempotent.
+  // Group admins and managers can approve requests without a role on the
+  // project, but must not use that to grant themselves one.
+  if (userIds.includes(sessionUserId?.toString())) {
+    return HttpErrorHandler.forbidden(
+      req,
+      res,
+      'cannot approve your own access request'
+    )
+  }
+
   const projectAccess =
     await CollaboratorsGetter.promises.getProjectAccess(projectId)
-  const currentPrivilegeLevel = projectAccess.privilegeLevelForUser(requesterId)
-  const hadRequest = Boolean(projectAccess.getAccessRequestForUser(requesterId))
-
-  // Granting editor/reviewer access consumes an edit-collaborator slot, so
-  // refuse if it would push the project over its collaborator limit — same
-  // guard the regular "change privilege level" flow uses. Skip it when the
-  // requester already holds the target level, so retrying a grant that
-  // already succeeded stays idempotent even at the limit.
-  if (currentPrivilegeLevel !== privilegeLevel) {
-    const allowed =
-      await LimitationsManager.promises.canChangeCollaboratorPrivilegeLevel(
-        projectId,
-        requesterId,
-        privilegeLevel
+  const grants = []
+  const handledUserIds = []
+  const coveredUserIds = []
+  for (const { userId, privilegeLevel } of requests) {
+    const accessRequest = projectAccess.getAccessRequestForUser(userId)
+    if (!accessRequest) {
+      handledUserIds.push(userId)
+    } else if (
+      projectAccess.isCoveredByWorkspacePrivilegeLevel(
+        userId,
+        accessRequest.privilegeLevel
       )
-    if (!allowed) {
+    ) {
+      coveredUserIds.push(userId)
+    } else {
+      grants.push({
+        userId,
+        privilegeLevel,
+        currentPrivilegeLevel: projectAccess.namedPrivilegeLevelForUser(userId),
+      })
+    }
+  }
+
+  // Raising the workspace default removes the requests it satisfies; this
+  // catches any that cleanup missed, e.g. because it failed
+  if (coveredUserIds.length > 0) {
+    await CollaboratorsHandler.promises.removeAccessRequests(
+      projectId,
+      coveredUserIds
+    )
+    EditorRealTimeController.emitToRoom(
+      projectId,
+      'project:membership:changed',
+      { accessRequests: true }
+    )
+  }
+  if (handledUserIds.length > 0 || coveredUserIds.length > 0) {
+    return _accessRequestsAlreadyHandled(req, res, [
+      ...handledUserIds,
+      ...coveredUserIds,
+    ])
+  }
+
+  if (
+    grants.some(grant =>
+      projectAccess.isBelowWorkspacePrivilegeLevel(
+        grant.userId,
+        grant.privilegeLevel
+      )
+    )
+  ) {
+    return HttpErrorHandler.badRequest(
+      req,
+      res,
+      'privilege level is below the level granted by the shared workspace'
+    )
+  }
+
+  // Viewers don't take a slot, and reviewers becoming editors already hold one
+  const slotsNeeded = grants.filter(
+    grant =>
+      grant.privilegeLevel !== PrivilegeLevels.READ_ONLY &&
+      grant.currentPrivilegeLevel !== PrivilegeLevels.READ_AND_WRITE &&
+      grant.currentPrivilegeLevel !== PrivilegeLevels.REVIEW
+  ).length
+  if (slotsNeeded > 0) {
+    const slotsLeft =
+      await LimitationsManager.promises.getEditCollaboratorSlotsLeft(projectId)
+    if (slotsNeeded > slotsLeft) {
       return HttpErrorHandler.forbidden(
         req,
         res,
-        'edit collaborator limit reached'
+        'edit collaborator limit reached',
+        {
+          errorReason: 'edit_collaborator_limit_reached',
+          slotsLeft: Math.max(0, slotsLeft),
+        }
       )
     }
   }
 
-  // A NotFoundError (requester is no longer a member) is translated to a 404
-  // by the error-handling middleware.
-  await CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel(
+  const granted = await CollaboratorsHandler.promises.grantAccessRequests(
     projectId,
-    requesterId,
-    privilegeLevel,
-    {},
-    {
-      ipAddress: req.ip,
-      initiatorId: sessionUserId,
-    }
+    grants,
+    { initiatorId: sessionUserId, ipAddress: req.ip }
   )
-
-  // The requester is now a named collaborator, so clear any pending email
-  // invite they may still have (e.g. they were invited by email but joined
-  // via a sharing link before requesting edit access). Mirrors the
-  // token-access join flow; a failure here shouldn't fail the grant.
-  try {
-    const requesterEmails =
-      await UserGetter.promises.getUserConfirmedEmails(requesterId)
-    await CollaboratorsInviteHandler.promises.revokeInviteForUser(
-      projectId,
-      requesterEmails
-    )
-  } catch (err) {
-    logger.error(
-      { err, projectId, requesterId },
-      'failed to revoke pending invite after granting access request'
+  if (!granted) {
+    // A request was handled elsewhere between the checks and the write
+    const latestAccess =
+      await CollaboratorsGetter.promises.getProjectAccess(projectId)
+    return _accessRequestsAlreadyHandled(
+      req,
+      res,
+      userIds.filter(userId => !latestAccess.getAccessRequestForUser(userId))
     )
   }
 
-  EditorRealTimeController.emitToRoom(
-    projectId,
-    'project:collaboratorAccessLevel:changed',
-    { userId: requesterId }
-  )
+  await _afterAccessRequestsGranted(projectId, grants, {
+    sessionUserId,
+    notify,
+    source,
+  })
+  res.sendStatus(204)
+}
+
+function _accessRequestsAlreadyHandled(req, res, userIds) {
+  return HttpErrorHandler.conflict(req, res, 'access request already handled', {
+    errorReason: 'access_request_already_handled',
+    userIds,
+  })
+}
+
+// Runs once the grant is committed, so a failure here is logged rather than
+// turned into an error response for a grant that did happen
+async function _afterAccessRequestsGranted(
+  projectId,
+  grants,
+  { sessionUserId, notify, source }
+) {
+  try {
+    // Granted users take named-collaborator slots, so re-check the
+    // link-sharing overflow
+    await Modules.promises.hooks.fire('enforceCollaboratorLimit', projectId)
+  } catch (err) {
+    logger.error(
+      { err, projectId },
+      'failed to enforce collaborator limit after granting access requests'
+    )
+  }
+
+  for (const { userId, privilegeLevel } of grants) {
+    // As for a single grant: the requester is now a named collaborator, so
+    // any pending email invite they still have is cleared
+    try {
+      const requesterEmails =
+        await UserGetter.promises.getUserConfirmedEmails(userId)
+      await CollaboratorsInviteHandler.promises.revokeInviteForUser(
+        projectId,
+        requesterEmails
+      )
+    } catch (err) {
+      logger.error(
+        { err, projectId, userId },
+        'failed to revoke pending invite after granting access request'
+      )
+    }
+    EditorRealTimeController.emitToRoom(
+      projectId,
+      'project:collaboratorAccessLevel:changed',
+      { userId }
+    )
+    AnalyticsManager.recordEventForUserInBackground(
+      sessionUserId,
+      'project-access-request-actioned',
+      {
+        projectId,
+        privilegeLevel,
+        decision: 'accept',
+        source: source ?? 'share-modal',
+      }
+    )
+    if (notify) {
+      _notifyRequesterOfOutcome(
+        projectId,
+        userId,
+        'granted',
+        privilegeLevel
+      ).catch(err => {
+        logger.error(
+          { err, projectId, userId, privilegeLevel },
+          'failed to notify requester of granted access request'
+        )
+      })
+    }
+  }
+
   EditorRealTimeController.emitToRoom(projectId, 'project:membership:changed', {
     members: true,
     invites: true,
     accessRequests: true,
   })
+}
 
-  if (hadRequest) {
+async function declineAccessRequests(req, res) {
+  const { params, body } = parseReq(req, bulkDeclineAccessRequestsSchema)
+  await _declineAccessRequests(
+    req,
+    res,
+    params.Project_id,
+    [...new Set(body.userIds)],
+    { notify: body.notify === true, source: body.source }
+  )
+}
+
+// All or nothing: every request is declined, or none is and 409 lists the
+// ones that are no longer pending
+async function _declineAccessRequests(
+  req,
+  res,
+  projectId,
+  userIds,
+  { notify, source }
+) {
+  const sessionUserId = SessionManager.getLoggedInUserId(req.session)
+
+  const removed = await CollaboratorsHandler.promises.removeAccessRequests(
+    projectId,
+    userIds
+  )
+  if (!removed) {
+    const projectAccess =
+      await CollaboratorsGetter.promises.getProjectAccess(projectId)
+    return _accessRequestsAlreadyHandled(
+      req,
+      res,
+      userIds.filter(userId => !projectAccess.getAccessRequestForUser(userId))
+    )
+  }
+
+  EditorRealTimeController.emitToRoom(projectId, 'project:membership:changed', {
+    accessRequests: true,
+  })
+  for (const { userId, privilegeLevel } of removed) {
     AnalyticsManager.recordEventForUserInBackground(
       sessionUserId,
       'project-access-request-actioned',
-      { projectId, privilegeLevel, decision: 'accept' }
+      {
+        projectId,
+        privilegeLevel,
+        decision: 'deny',
+        source: source ?? 'share-modal',
+      }
     )
     if (notify) {
       _notifyRequesterOfOutcome(
         projectId,
-        requesterId,
-        'granted',
+        userId,
+        'declined',
         privilegeLevel
       ).catch(err => {
         logger.error(
-          { err, projectId, requesterId, privilegeLevel },
-          'failed to notify requester of granted access request'
+          { err, projectId, userId },
+          'failed to notify requester of declined access request'
         )
       })
     }
@@ -579,19 +989,17 @@ async function _notifyRequesterOfOutcome(
   })
 }
 
-async function _notifyOwnerOfAccessRequest(
-  projectId,
-  requesterId,
-  privilegeLevel
-) {
+async function _notifyOfAccessRequest(projectId, requesterId, privilegeLevel) {
   const project = await ProjectGetter.promises.getProject(projectId, {
     _id: 1,
     name: 1,
-    owner_ref: 1,
   })
-  if (!project?.owner_ref) return
+  if (!project) return
+  const projectAccess =
+    await CollaboratorsGetter.promises.getProjectAccess(projectId)
+  const recipientIds = projectAccess.accessRequestRecipientIds()
   const users = await UserGetter.promises.getUsers(
-    [project.owner_ref, requesterId],
+    [...recipientIds, requesterId],
     {
       email: 1,
       first_name: 1,
@@ -599,16 +1007,21 @@ async function _notifyOwnerOfAccessRequest(
     }
   )
   const usersById = new Map(users.map(user => [user._id.toString(), user]))
-  const owner = usersById.get(project.owner_ref.toString())
   const requester = usersById.get(requesterId.toString())
-  if (!owner?.email || !requester) return
-  await EmailHandler.promises.sendEmail('accessRequest', {
-    to: owner.email,
-    project,
-    owner,
-    requester,
-    privilegeLevel,
-  })
+  if (!requester) return
+  await Promise.all(
+    recipientIds
+      .map(id => usersById.get(id))
+      .filter(recipient => recipient?.email)
+      .map(recipient =>
+        EmailHandler.promises.sendEmail('accessRequest', {
+          to: recipient.email,
+          project,
+          requester,
+          privilegeLevel,
+        })
+      )
+  )
 }
 
 async function _removeUserIdFromProject(projectId, userId) {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 
 const modulePath =
@@ -6,6 +6,7 @@ const modulePath =
 
 describe('ActiveProjectsController', function () {
   beforeEach(async function (ctx) {
+    vi.resetModules()
     ctx.clients = [
       {
         project_id: 'p1',
@@ -86,13 +87,9 @@ describe('ActiveProjectsController', function () {
 
     it('should propagate real-time errors', async function (ctx) {
       ctx.fetchJson.rejects(new Error('real-time down'))
-      let err = null
-      try {
-        await ctx.controller.listActiveProjects({}, ctx.res, ctx.next)
-      } catch (e) {
-        err = e
-      }
-      should.exist(err)
+      await ctx.controller.listActiveProjects({}, ctx.res, ctx.next)
+      expect(ctx.next.calledOnce).to.be.true
+      expect(ctx.next.firstCall.args[0]).toBeInstanceOf(Error)
     })
   })
 

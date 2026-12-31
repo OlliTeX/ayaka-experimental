@@ -83,10 +83,16 @@ describe('CollaboratorsInviteController', function () {
       },
     }
 
+    ctx.projectAccess = {
+      sharingLinkPrivilegeForUser: sinon.stub().resolves('readOnly'),
+    }
     ctx.CollaboratorsGetter = {
       promises: {
-        isUserInvitedMemberOfProject: sinon.stub(),
+        getProjectAccess: sinon.stub().resolves(ctx.projectAccess),
+        isUserNamedMemberOfProject: sinon.stub(),
         getMemberIdPrivilegeLevel: sinon.stub().resolves(false),
+        getLinkSharingDowngradedMemberIds: sinon.stub().resolves([]),
+        getProjectOwnerId: sinon.stub().resolves('owner-id'),
       },
     }
 
@@ -96,8 +102,8 @@ describe('CollaboratorsInviteController', function () {
         generateNewInvite: sinon.stub().resolves(ctx.invite),
         revokeInvite: sinon.stub().resolves(ctx.invite),
         acceptInvite: sinon.stub(),
+        acceptSharingLink: sinon.stub().resolves(),
         upgradeUserPrivileges: sinon.stub().resolves(),
-        createSharingLinkInvite: sinon.stub().resolves(ctx.invite),
         revokeInviteForUser: sinon.stub().resolves(),
       },
     }
@@ -106,7 +112,7 @@ describe('CollaboratorsInviteController', function () {
       promises: {
         getAllInvites: sinon.stub(),
         getInviteByToken: sinon.stub().resolves(ctx.invite),
-        getSharingLinkInvite: sinon.stub().resolves(ctx.invite),
+        getInviteByEmails: sinon.stub().resolves(null),
       },
     }
 
@@ -139,31 +145,28 @@ describe('CollaboratorsInviteController', function () {
       addEntryInBackground: sinon.stub(),
     }
 
-    ctx.AuthenticationController = {
-      setRedirectInSession: sinon.stub(),
+    ctx.CollaboratorsHandler = {
+      promises: {
+        removeAllLinkSharingAccess: sinon
+          .stub()
+          .resolves({ linkSharingMemberIds: [], tokenMemberIds: [] }),
+        removeLinkSharingMembersOutsideSubscription: sinon.stub().resolves([]),
+      },
     }
 
-    ctx.SubscriptionGroupHandler = {
-      promises: {
-        isUserPartOfGroup: sinon.stub().resolves(true),
-      },
+    ctx.AuthenticationController = {
+      setRedirectInSession: sinon.stub(),
     }
 
     ctx.SubscriptionLocator = {
       promises: {
         getUserActiveProfessionalGroupSubscriptions: sinon.stub().resolves([]),
+        hasActiveProfessionalGroupSubscription: sinon.stub().resolves(true),
       },
     }
 
     ctx.TokenAccessHandler = {
       grantSessionTokenAccess: sinon.stub(),
-    }
-
-    ctx.SplitTestHandler = {
-      promises: {
-        getAssignment: sinon.stub().resolves({ variant: 'default' }),
-        getAssignmentForUser: sinon.stub().resolves({ variant: 'default' }),
-      },
     }
 
     vi.doMock('../../../../app/src/Features/Project/ProjectGetter.mjs', () => ({
@@ -174,6 +177,13 @@ describe('CollaboratorsInviteController', function () {
       '../../../../app/src/Features/Project/ProjectAuditLogHandler.mjs',
       () => ({
         default: ctx.ProjectAuditLogHandler,
+      })
+    )
+
+    vi.doMock(
+      '../../../../app/src/Features/Collaborators/CollaboratorsHandler.mjs',
+      () => ({
+        default: ctx.CollaboratorsHandler,
       })
     )
 
@@ -254,20 +264,6 @@ describe('CollaboratorsInviteController', function () {
     )
 
     vi.doMock(
-      '../../../../app/src/Features/SplitTests/SplitTestHandler.mjs',
-      () => ({
-        default: ctx.SplitTestHandler,
-      })
-    )
-
-    vi.doMock(
-      '../../../../app/src/Features/Subscription/SubscriptionGroupHandler.mjs',
-      () => ({
-        default: ctx.SubscriptionGroupHandler,
-      })
-    )
-
-    vi.doMock(
       '../../../../app/src/Features/Subscription/SubscriptionLocator.mjs',
       () => ({
         default: ctx.SubscriptionLocator,
@@ -280,6 +276,13 @@ describe('CollaboratorsInviteController', function () {
         default: ctx.TokenAccessHandler,
       })
     )
+
+    ctx.Modules = {
+      promises: { hooks: { fire: sinon.stub().resolves([]) } },
+    }
+    vi.doMock('../../../../app/src/infrastructure/Modules.mjs', () => ({
+      default: ctx.Modules,
+    }))
 
     ctx.CollaboratorsInviteController = (await import(MODULE_PATH)).default
 
@@ -466,10 +469,11 @@ describe('CollaboratorsInviteController', function () {
           })
         })
 
-        it('should produce json response without an invite', function (ctx) {
+        it('should produce json response without an invite, and a limit error', function (ctx) {
           expect(ctx.res.json).toHaveBeenCalledTimes(1)
           expect(ctx.res.json.mock.calls[0][0]).to.deep.equal({
             invite: null,
+            error: 'edit_collaborator_limit_reached',
           })
         })
 
@@ -769,6 +773,33 @@ describe('CollaboratorsInviteController', function () {
       })
     })
 
+    describe('when the user invites themselves with a differently cased address', function () {
+      beforeEach(function (ctx) {
+        ctx.req.body.email = ` ${ctx.currentUser.email.toUpperCase()}`
+        ctx.CollaboratorsInviteController._checkShouldInviteEmail = sinon
+          .stub()
+          .resolves(true)
+        ctx.CollaboratorsInviteController._checkRateLimit = sinon
+          .stub()
+          .resolves(true)
+        ctx.CollaboratorsInviteController.inviteToProject(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+      })
+
+      it('should reject action, return json response with error code', function (ctx) {
+        expect(ctx.res.json.mock.calls[0][0]).to.deep.equal({
+          invite: null,
+          error: 'cannot_invite_self',
+        })
+        ctx.CollaboratorsInviteHandler.promises.inviteToProject.callCount.should.equal(
+          0
+        )
+      })
+    })
+
     describe('when _checkRateLimit returns false', function () {
       beforeEach(async function (ctx) {
         ctx.CollaboratorsInviteController._checkShouldInviteEmail = sinon
@@ -820,7 +851,7 @@ describe('CollaboratorsInviteController', function () {
         email: 'john@example.com',
       }
 
-      ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.resolves(
+      ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.resolves(
         false
       )
       ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(
@@ -831,11 +862,8 @@ describe('CollaboratorsInviteController', function () {
     })
 
     describe('when the token is valid', function () {
-      describe('when the sharing-updates variant is "enabled"', function () {
+      describe('common behaviour', function () {
         beforeEach(async function (ctx) {
-          ctx.SplitTestHandler.promises.getAssignment.resolves({
-            variant: 'enabled',
-          })
           await new Promise(resolve => {
             ctx.res.callback = () => resolve()
             ctx.CollaboratorsInviteController.viewInvite(
@@ -857,53 +885,12 @@ describe('CollaboratorsInviteController', function () {
         it('should not call next', function (ctx) {
           ctx.next.callCount.should.equal(0)
         })
-      })
 
-      describe('when the sharing-updates variant is "default"', function () {
-        beforeEach(async function (ctx) {
-          ctx.SplitTestHandler.promises.getAssignment.resolves({
-            variant: 'default',
-          })
-          await new Promise(resolve => {
-            ctx.res.callback = () => resolve()
-            ctx.CollaboratorsInviteController.viewInvite(
-              ctx.req,
-              ctx.res,
-              ctx.next
-            )
-          })
-        })
-
-        it('should render the legacy view template', function (ctx) {
-          expect(ctx.res.render).toHaveBeenCalledTimes(1)
-          expect(ctx.res.render).toHaveBeenCalledWith(
-            'project/invite/show-legacy',
-            expect.anything()
-          )
-        })
-
-        it('should not call next', function (ctx) {
-          ctx.next.callCount.should.equal(0)
-        })
-      })
-
-      describe('common behaviour', function () {
-        beforeEach(async function (ctx) {
-          await new Promise(resolve => {
-            ctx.res.callback = () => resolve()
-            ctx.CollaboratorsInviteController.viewInvite(
-              ctx.req,
-              ctx.res,
-              ctx.next
-            )
-          })
-        })
-
-        it('should call CollaboratorsGetter.isUserInvitedMemberOfProject', function (ctx) {
-          ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.callCount.should.equal(
+        it('should call CollaboratorsGetter.isUserNamedMemberOfProject', function (ctx) {
+          ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.callCount.should.equal(
             1
           )
-          ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+          ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
             .calledWith(ctx.currentUser._id, ctx.projectId)
             .should.equal(true)
         })
@@ -947,7 +934,7 @@ describe('CollaboratorsInviteController', function () {
         })
       })
       it('should not check member status', function (ctx) {
-        expect(ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject).to
+        expect(ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject).to
           .not.have.been.called
       })
 
@@ -966,7 +953,7 @@ describe('CollaboratorsInviteController', function () {
 
     describe('when user is already a member of the project', function () {
       beforeEach(async function (ctx) {
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.resolves(
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.resolves(
           true
         )
         await ctx.CollaboratorsInviteController.viewInvite(
@@ -987,11 +974,11 @@ describe('CollaboratorsInviteController', function () {
         ctx.next.callCount.should.equal(0)
       })
 
-      it('should call CollaboratorsGetter.isUserInvitedMemberOfProject', function (ctx) {
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.callCount.should.equal(
+      it('should call CollaboratorsGetter.isUserNamedMemberOfProject', function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.callCount.should.equal(
           1
         )
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
           .calledWith(ctx.currentUser._id, ctx.projectId)
           .should.equal(true)
       })
@@ -1011,10 +998,10 @@ describe('CollaboratorsInviteController', function () {
       })
     })
 
-    describe('when isUserInvitedMemberOfProject produces an error', function () {
+    describe('when isUserNamedMemberOfProject produces an error', function () {
       beforeEach(async function (ctx) {
         await new Promise(resolve => {
-          ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.rejects(
+          ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.rejects(
             new Error('woops')
           )
           ctx.next.callsFake(() => resolve())
@@ -1031,11 +1018,11 @@ describe('CollaboratorsInviteController', function () {
         expect(ctx.next.firstCall.args[0]).to.be.instanceof(Error)
       })
 
-      it('should call CollaboratorsGetter.isUserInvitedMemberOfProject', function (ctx) {
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.callCount.should.equal(
+      it('should call CollaboratorsGetter.isUserNamedMemberOfProject', function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.callCount.should.equal(
           1
         )
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
           .calledWith(ctx.currentUser._id, ctx.projectId)
           .should.equal(true)
       })
@@ -1075,11 +1062,11 @@ describe('CollaboratorsInviteController', function () {
         ctx.next.calledWith(sinon.match.instanceOf(Error)).should.equal(true)
       })
 
-      it('should call CollaboratorsGetter.isUserInvitedMemberOfProject', function (ctx) {
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.callCount.should.equal(
+      it('should call CollaboratorsGetter.isUserNamedMemberOfProject', function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.callCount.should.equal(
           1
         )
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
           .calledWith(ctx.currentUser._id, ctx.projectId)
           .should.equal(true)
       })
@@ -1088,7 +1075,7 @@ describe('CollaboratorsInviteController', function () {
         ctx.CollaboratorsInviteGetter.promises.getInviteByToken.callCount.should.equal(
           1
         )
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
           .calledWith(ctx.currentUser._id, ctx.projectId)
           .should.equal(true)
       })
@@ -1103,11 +1090,8 @@ describe('CollaboratorsInviteController', function () {
     })
 
     describe('when the getInviteByToken does not produce an invite', function () {
-      describe('when the sharing-updates variant is "enabled"', function () {
+      describe('common behaviour', function () {
         beforeEach(async function (ctx) {
-          ctx.SplitTestHandler.promises.getAssignment.resolves({
-            variant: 'enabled',
-          })
           await new Promise(resolve => {
             ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(
               null
@@ -1132,59 +1116,12 @@ describe('CollaboratorsInviteController', function () {
         it('should not call next', function (ctx) {
           ctx.next.callCount.should.equal(0)
         })
-      })
 
-      describe('when the sharing-updates variant is "default"', function () {
-        beforeEach(async function (ctx) {
-          ctx.SplitTestHandler.promises.getAssignment.resolves({
-            variant: 'default',
-          })
-          await new Promise(resolve => {
-            ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(
-              null
-            )
-            ctx.res.callback = () => resolve()
-            ctx.CollaboratorsInviteController.viewInvite(
-              ctx.req,
-              ctx.res,
-              ctx.next
-            )
-          })
-        })
-
-        it('should render the not-valid-legacy view template', function (ctx) {
-          expect(ctx.res.render).toHaveBeenCalledTimes(1)
-          expect(ctx.res.render).toHaveBeenCalledWith(
-            'project/invite/not-valid-legacy',
-            expect.anything()
-          )
-        })
-
-        it('should not call next', function (ctx) {
-          ctx.next.callCount.should.equal(0)
-        })
-      })
-
-      describe('common behaviour', function () {
-        beforeEach(async function (ctx) {
-          await new Promise(resolve => {
-            ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(
-              null
-            )
-            ctx.res.callback = () => resolve()
-            ctx.CollaboratorsInviteController.viewInvite(
-              ctx.req,
-              ctx.res,
-              ctx.next
-            )
-          })
-        })
-
-        it('should call CollaboratorsGetter.isUserInvitedMemberOfProject', function (ctx) {
-          ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.callCount.should.equal(
+        it('should call CollaboratorsGetter.isUserNamedMemberOfProject', function (ctx) {
+          ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.callCount.should.equal(
             1
           )
-          ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+          ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
             .calledWith(ctx.currentUser._id, ctx.projectId)
             .should.equal(true)
         })
@@ -1193,7 +1130,7 @@ describe('CollaboratorsInviteController', function () {
           ctx.CollaboratorsInviteGetter.promises.getInviteByToken.callCount.should.equal(
             1
           )
-          ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+          ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
             .calledWith(ctx.currentUser._id, ctx.projectId)
             .should.equal(true)
         })
@@ -1226,11 +1163,11 @@ describe('CollaboratorsInviteController', function () {
         expect(ctx.next.firstCall.args[0]).to.be.instanceof(Error)
       })
 
-      it('should call CollaboratorsGetter.isUserInvitedMemberOfProject', function (ctx) {
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.callCount.should.equal(
+      it('should call CollaboratorsGetter.isUserNamedMemberOfProject', function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.callCount.should.equal(
           1
         )
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
           .calledWith(ctx.currentUser._id, ctx.projectId)
           .should.equal(true)
       })
@@ -1254,11 +1191,8 @@ describe('CollaboratorsInviteController', function () {
     })
 
     describe('when User.getUser does not find a user', function () {
-      describe('when the sharing-updates variant is "enabled"', function () {
+      describe('common behaviour', function () {
         beforeEach(async function (ctx) {
-          ctx.SplitTestHandler.promises.getAssignment.resolves({
-            variant: 'enabled',
-          })
           await new Promise(resolve => {
             ctx.UserGetter.promises.getUser.resolves(null)
             ctx.res.callback = () => resolve()
@@ -1281,55 +1215,12 @@ describe('CollaboratorsInviteController', function () {
         it('should not call next', function (ctx) {
           ctx.next.callCount.should.equal(0)
         })
-      })
 
-      describe('when the sharing-updates variant is "default"', function () {
-        beforeEach(async function (ctx) {
-          ctx.SplitTestHandler.promises.getAssignment.resolves({
-            variant: 'default',
-          })
-          await new Promise(resolve => {
-            ctx.UserGetter.promises.getUser.resolves(null)
-            ctx.res.callback = () => resolve()
-            ctx.CollaboratorsInviteController.viewInvite(
-              ctx.req,
-              ctx.res,
-              ctx.next
-            )
-          })
-        })
-
-        it('should render the not-valid-legacy view template', function (ctx) {
-          expect(ctx.res.render).toHaveBeenCalledTimes(1)
-          expect(ctx.res.render).toHaveBeenCalledWith(
-            'project/invite/not-valid-legacy',
-            expect.anything()
-          )
-        })
-
-        it('should not call next', function (ctx) {
-          ctx.next.callCount.should.equal(0)
-        })
-      })
-
-      describe('common behaviour', function () {
-        beforeEach(async function (ctx) {
-          await new Promise(resolve => {
-            ctx.UserGetter.promises.getUser.resolves(null)
-            ctx.res.callback = () => resolve()
-            ctx.CollaboratorsInviteController.viewInvite(
-              ctx.req,
-              ctx.res,
-              ctx.next
-            )
-          })
-        })
-
-        it('should call CollaboratorsGetter.isUserInvitedMemberOfProject', function (ctx) {
-          ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.callCount.should.equal(
+        it('should call CollaboratorsGetter.isUserNamedMemberOfProject', function (ctx) {
+          ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.callCount.should.equal(
             1
           )
-          ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+          ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
             .calledWith(ctx.currentUser._id, ctx.projectId)
             .should.equal(true)
         })
@@ -1371,11 +1262,11 @@ describe('CollaboratorsInviteController', function () {
         expect(ctx.next.firstCall.args[0]).to.be.instanceof(Error)
       })
 
-      it('should call CollaboratorsGetter.isUserInvitedMemberOfProject', function (ctx) {
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.callCount.should.equal(
+      it('should call CollaboratorsGetter.isUserNamedMemberOfProject', function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.callCount.should.equal(
           1
         )
-        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
           .calledWith(ctx.currentUser._id, ctx.projectId)
           .should.equal(true)
       })
@@ -1399,11 +1290,8 @@ describe('CollaboratorsInviteController', function () {
     })
 
     describe('when Project.getUser does not find a user', function () {
-      describe('when the sharing-updates variant is "enabled"', function () {
+      describe('common behaviour', function () {
         beforeEach(async function (ctx) {
-          ctx.SplitTestHandler.promises.getAssignment.resolves({
-            variant: 'enabled',
-          })
           await new Promise(resolve => {
             ctx.ProjectGetter.promises.getProject.resolves(null)
             ctx.res.callback = () => resolve()
@@ -1426,55 +1314,12 @@ describe('CollaboratorsInviteController', function () {
         it('should not call next', function (ctx) {
           ctx.next.callCount.should.equal(0)
         })
-      })
 
-      describe('when the sharing-updates variant is "default"', function () {
-        beforeEach(async function (ctx) {
-          ctx.SplitTestHandler.promises.getAssignment.resolves({
-            variant: 'default',
-          })
-          await new Promise(resolve => {
-            ctx.ProjectGetter.promises.getProject.resolves(null)
-            ctx.res.callback = () => resolve()
-            ctx.CollaboratorsInviteController.viewInvite(
-              ctx.req,
-              ctx.res,
-              ctx.next
-            )
-          })
-        })
-
-        it('should render the not-valid-legacy view template', function (ctx) {
-          expect(ctx.res.render).toHaveBeenCalledTimes(1)
-          expect(ctx.res.render).toHaveBeenCalledWith(
-            'project/invite/not-valid-legacy',
-            expect.anything()
-          )
-        })
-
-        it('should not call next', function (ctx) {
-          ctx.next.callCount.should.equal(0)
-        })
-      })
-
-      describe('common behaviour', function () {
-        beforeEach(async function (ctx) {
-          await new Promise(resolve => {
-            ctx.ProjectGetter.promises.getProject.resolves(null)
-            ctx.res.callback = () => resolve()
-            ctx.CollaboratorsInviteController.viewInvite(
-              ctx.req,
-              ctx.res,
-              ctx.next
-            )
-          })
-        })
-
-        it('should call CollaboratorsGetter.isUserInvitedMemberOfProject', function (ctx) {
-          ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.callCount.should.equal(
+        it('should call CollaboratorsGetter.isUserNamedMemberOfProject', function (ctx) {
+          ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.callCount.should.equal(
             1
           )
-          ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject
+          ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject
             .calledWith(ctx.currentUser._id, ctx.projectId)
             .should.equal(true)
         })
@@ -1714,7 +1559,7 @@ describe('CollaboratorsInviteController', function () {
         token: ctx.token,
       }
       ctx.req.body = {}
-      ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.resolves(
+      ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.resolves(
         false
       )
     })
@@ -1754,6 +1599,13 @@ describe('CollaboratorsInviteController', function () {
         )
       })
 
+      it('should re-check the collaborator limit (edit invite consumes a slot)', function (ctx) {
+        ctx.Modules.promises.hooks.fire.should.have.been.calledWith(
+          'enforceCollaboratorLimit',
+          ctx.projectId
+        )
+      })
+
       it('should add a project audit log entry', function (ctx) {
         ctx.ProjectAuditLogHandler.promises.addEntry.should.have.been.calledWith(
           ctx.projectId,
@@ -1767,11 +1619,12 @@ describe('CollaboratorsInviteController', function () {
           }
         )
       })
+    })
 
-      it('records sharing-link source when token comes from request body', async function (ctx) {
+    describe('when accepting a view-only invite', function () {
+      beforeEach(async function (ctx) {
+        ctx.invite.privileges = 'readOnly'
         await new Promise(resolve => {
-          ctx.req.params.token = undefined
-          ctx.req.body = { token: ctx.token }
           ctx.res.callback = () => resolve()
           ctx.CollaboratorsInviteController.acceptInvite(
             ctx.req,
@@ -1779,11 +1632,12 @@ describe('CollaboratorsInviteController', function () {
             ctx.next
           )
         })
+      })
 
-        ctx.AnalyticsManger.recordEventForSession.should.have.been.calledWith(
-          ctx.req.session,
-          'project-joined',
-          sinon.match({ source: 'sharing-link' })
+      it('should not re-check the collaborator limit (view-only takes no slot)', function (ctx) {
+        ctx.Modules.promises.hooks.fire.should.not.have.been.calledWith(
+          'enforceCollaboratorLimit',
+          ctx.projectId
         )
       })
     })
@@ -1857,299 +1711,6 @@ describe('CollaboratorsInviteController', function () {
       it('should not accept the invite', function (ctx) {
         ctx.CollaboratorsInviteHandler.promises.acceptInvite.should.not.have
           .been.called
-      })
-    })
-  })
-
-  describe('getSharingLink', function () {
-    beforeEach(function (ctx) {
-      ctx.req.params = { Project_id: ctx.projectId }
-      ctx.invite.encryptedToken = 'encrypted-token'
-      ctx.CollaboratorsInviteGetter.promises.getSharingLinkInvite.resolves(
-        ctx.invite
-      )
-      ctx.CollaboratorsInviteHelper.decryptToken.resolves(ctx.token)
-    })
-
-    it('returns sharing link payload when reusable invite exists', async function (ctx) {
-      await new Promise(resolve => {
-        ctx.res.callback = () => resolve()
-        ctx.CollaboratorsInviteController.getSharingLink(ctx.req, ctx.res)
-      })
-
-      expect(ctx.res.json).toHaveBeenCalledWith({
-        _id: ctx.invite._id,
-        token: ctx.token,
-        privileges: ctx.invite.privileges,
-        subscriptionId: ctx.invite.subscriptionId,
-      })
-    })
-
-    it('returns 404 when sharing link does not exist', async function (ctx) {
-      await new Promise(resolve => {
-        ctx.CollaboratorsInviteGetter.promises.getSharingLinkInvite.resolves(
-          null
-        )
-        ctx.res.callback = () => resolve()
-        ctx.CollaboratorsInviteController.getSharingLink(ctx.req, ctx.res)
-      })
-
-      expect(ctx.res.sendStatus).toHaveBeenCalledWith(404)
-    })
-  })
-
-  describe('updateSharingLink', function () {
-    beforeEach(function (ctx) {
-      ctx.req.params = { Project_id: ctx.projectId }
-      ctx.req.body = {
-        privileges: 'readOnly',
-      }
-      ctx.invite.encryptedToken = 'encrypted-token'
-      ctx.invite.save = sinon.stub().resolves(ctx.invite)
-      ctx.CollaboratorsInviteHelper.decryptToken.resolves(ctx.token)
-    })
-
-    it('creates sharing link invite when none exists', async function (ctx) {
-      await new Promise(resolve => {
-        ctx.CollaboratorsInviteGetter.promises.getSharingLinkInvite.resolves(
-          null
-        )
-        ctx.CollaboratorsInviteHandler.promises.createSharingLinkInvite.resolves(
-          ctx.invite
-        )
-        ctx.res.callback = () => resolve()
-        ctx.CollaboratorsInviteController.updateSharingLink(ctx.req, ctx.res)
-      })
-
-      ctx.CollaboratorsInviteHandler.promises.createSharingLinkInvite.should.have.been.calledWith(
-        ctx.projectId,
-        'readOnly',
-        undefined
-      )
-    })
-
-    it('updates existing sharing link invite', async function (ctx) {
-      await new Promise(resolve => {
-        ctx.CollaboratorsInviteGetter.promises.getSharingLinkInvite.resolves(
-          ctx.invite
-        )
-        ctx.res.callback = () => resolve()
-        ctx.CollaboratorsInviteController.updateSharingLink(ctx.req, ctx.res)
-      })
-
-      expect(ctx.invite.save).to.have.been.calledOnce
-      expect(ctx.res.json).toHaveBeenCalledTimes(1)
-    })
-
-    describe('with a subscriptionId', function () {
-      beforeEach(function (ctx) {
-        ctx.subscriptionId = new ObjectId()
-        ctx.req.body.subscriptionId = ctx.subscriptionId.toString()
-      })
-
-      it('creates the invite when the user is in a matching professional group subscription', async function (ctx) {
-        await new Promise(resolve => {
-          ctx.SubscriptionLocator.promises.getUserActiveProfessionalGroupSubscriptions.resolves(
-            [{ _id: ctx.subscriptionId }]
-          )
-          ctx.CollaboratorsInviteGetter.promises.getSharingLinkInvite.resolves(
-            null
-          )
-          ctx.CollaboratorsInviteHandler.promises.createSharingLinkInvite.resolves(
-            ctx.invite
-          )
-          ctx.res.callback = () => resolve()
-          ctx.CollaboratorsInviteController.updateSharingLink(ctx.req, ctx.res)
-        })
-
-        ctx.CollaboratorsInviteHandler.promises.createSharingLinkInvite.should.have.been.calledWith(
-          ctx.projectId,
-          'readOnly',
-          ctx.subscriptionId.toString()
-        )
-      })
-
-      it('responds with a 403 JSON error when the subscription is not a professional group the user belongs to', async function (ctx) {
-        await new Promise(resolve => {
-          ctx.SubscriptionLocator.promises.getUserActiveProfessionalGroupSubscriptions.resolves(
-            []
-          )
-          ctx.res.callback = () => resolve()
-          ctx.CollaboratorsInviteController.updateSharingLink(ctx.req, ctx.res)
-        })
-
-        expect(ctx.res.statusCode).to.equal(403)
-        expect(ctx.res.json).toHaveBeenCalledWith({
-          errorReason: 'subscription_not_eligible',
-        })
-        ctx.CollaboratorsInviteHandler.promises.createSharingLinkInvite.called.should.equal(
-          false
-        )
-      })
-    })
-  })
-
-  describe('viewSharingLink', function () {
-    beforeEach(function (ctx) {
-      ctx.req.params = { Project_id: ctx.projectId }
-      ctx.ProjectGetter.promises.getProject.resolves({ name: 'Project' })
-    })
-
-    it('renders the invite page for a logged-in user', async function (ctx) {
-      await new Promise(resolve => {
-        ctx.res.callback = () => resolve()
-        ctx.CollaboratorsInviteController.viewSharingLink(ctx.req, ctx.res)
-      })
-      expect(ctx.res.renderedTemplate).to.equal('project/invite/show')
-    })
-
-    describe('for a logged-out (anonymous) user', function () {
-      beforeEach(function (ctx) {
-        ctx.SessionManager.getSessionUser.returns(null)
-      })
-
-      it('renders the invite page when there is a public sharing link', async function (ctx) {
-        ctx.CollaboratorsInviteGetter.promises.getSharingLinkInvite.resolves({
-          privileges: 'readOnly',
-          subscriptionId: undefined,
-        })
-        await new Promise(resolve => {
-          ctx.res.callback = () => resolve()
-          ctx.CollaboratorsInviteController.viewSharingLink(ctx.req, ctx.res)
-        })
-        expect(ctx.res.renderedTemplate).to.equal('project/invite/show')
-      })
-
-      it('redirects to register for a group-restricted sharing link', async function (ctx) {
-        ctx.CollaboratorsInviteGetter.promises.getSharingLinkInvite.resolves({
-          privileges: 'readOnly',
-          subscriptionId: new ObjectId().toString(),
-        })
-        await new Promise(resolve => {
-          ctx.res.callback = () => resolve()
-          ctx.CollaboratorsInviteController.viewSharingLink(ctx.req, ctx.res)
-        })
-        expect(ctx.res.redirectedTo).to.equal('/register')
-      })
-
-      it('redirects to register when there is no sharing link', async function (ctx) {
-        ctx.CollaboratorsInviteGetter.promises.getSharingLinkInvite.resolves(
-          null
-        )
-        await new Promise(resolve => {
-          ctx.res.callback = () => resolve()
-          ctx.CollaboratorsInviteController.viewSharingLink(ctx.req, ctx.res)
-        })
-        expect(ctx.res.redirectedTo).to.equal('/register')
-      })
-    })
-  })
-
-  describe('validateSharingLink', function () {
-    beforeEach(function (ctx) {
-      ctx.req.params = { Project_id: ctx.projectId }
-      ctx.req.body = { token: ctx.token }
-    })
-
-    it('returns valid false when invite not found', async function (ctx) {
-      await new Promise(resolve => {
-        ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(null)
-        ctx.res.callback = () => resolve()
-        ctx.CollaboratorsInviteController.validateSharingLink(ctx.req, ctx.res)
-      })
-      expect(ctx.res.json).toHaveBeenCalledWith({ valid: false })
-    })
-
-    it('returns valid true for logged in user without subscription restriction', async function (ctx) {
-      await new Promise(resolve => {
-        ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(
-          ctx.invite
-        )
-        ctx.res.callback = () => resolve()
-        ctx.CollaboratorsInviteController.validateSharingLink(ctx.req, ctx.res)
-      })
-      expect(ctx.res.json).toHaveBeenCalledWith({
-        valid: true,
-      })
-    })
-
-    it('returns valid false when subscription group check fails', async function (ctx) {
-      await new Promise(resolve => {
-        ctx.invite.subscriptionId = new ObjectId().toString()
-        ctx.SubscriptionGroupHandler.promises.isUserPartOfGroup.resolves(false)
-        ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(
-          ctx.invite
-        )
-        ctx.res.callback = () => resolve()
-        ctx.CollaboratorsInviteController.validateSharingLink(ctx.req, ctx.res)
-      })
-      expect(ctx.res.json).toHaveBeenCalledWith({ valid: false })
-    })
-
-    describe('for a logged-out (anonymous) user', function () {
-      beforeEach(function (ctx) {
-        ctx.SessionManager.getSessionUser.returns(null)
-      })
-
-      it('grants read-only access and redirects for a public sharing link', async function (ctx) {
-        ctx.invite.reusable = true
-        ctx.invite.privileges = 'readAndWrite'
-        ctx.invite.subscriptionId = undefined
-        await new Promise(resolve => {
-          ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(
-            ctx.invite
-          )
-          ctx.res.callback = () => resolve()
-          ctx.CollaboratorsInviteController.validateSharingLink(
-            ctx.req,
-            ctx.res
-          )
-        })
-        expect(
-          ctx.TokenAccessHandler.grantSessionTokenAccess
-        ).to.have.been.calledWith(ctx.req, ctx.projectId, ctx.token)
-        expect(ctx.res.json).toHaveBeenCalledWith({
-          valid: true,
-          redirect: true,
-        })
-      })
-
-      it('returns valid false for a group-restricted sharing link', async function (ctx) {
-        ctx.invite.reusable = true
-        ctx.invite.privileges = 'readOnly'
-        ctx.invite.subscriptionId = new ObjectId().toString()
-        await new Promise(resolve => {
-          ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(
-            ctx.invite
-          )
-          ctx.res.callback = () => resolve()
-          ctx.CollaboratorsInviteController.validateSharingLink(
-            ctx.req,
-            ctx.res
-          )
-        })
-        expect(ctx.TokenAccessHandler.grantSessionTokenAccess).to.not.have.been
-          .called
-        expect(ctx.res.json).toHaveBeenCalledWith({ valid: false })
-      })
-
-      it('returns valid false for a one-time (non-reusable) invite', async function (ctx) {
-        ctx.invite.reusable = false
-        ctx.invite.privileges = 'readOnly'
-        ctx.invite.subscriptionId = undefined
-        await new Promise(resolve => {
-          ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(
-            ctx.invite
-          )
-          ctx.res.callback = () => resolve()
-          ctx.CollaboratorsInviteController.validateSharingLink(
-            ctx.req,
-            ctx.res
-          )
-        })
-        expect(ctx.TokenAccessHandler.grantSessionTokenAccess).to.not.have.been
-          .called
-        expect(ctx.res.json).toHaveBeenCalledWith({ valid: false })
       })
     })
   })
@@ -2275,6 +1836,248 @@ describe('CollaboratorsInviteController', function () {
         ctx.currentUserId,
         Math.floor(40000 / 10)
       )
+    })
+  })
+
+  describe('when the group sharing policy limits email invites to groups', function () {
+    beforeEach(function (ctx) {
+      ctx.Modules.promises.hooks.fire.withArgs('getSharingPolicy').resolves([
+        {
+          byEmail: 'anyone_in_x',
+          byLinkSharing: 'anyone',
+          emailSubscriptionIds: ['group-id'],
+          linkSubscriptionIds: [],
+        },
+      ])
+      ctx.inviteeGroups =
+        ctx.SubscriptionLocator.promises.getUserActiveProfessionalGroupSubscriptions
+    })
+
+    describe('inviteToProject', function () {
+      beforeEach(function (ctx) {
+        ctx.req.params = { Project_id: ctx.projectId }
+        ctx.req.body = { email: ctx.targetEmail, privileges: ctx.privileges }
+        ctx.CollaboratorsInviteController._checkShouldInviteEmail = sinon
+          .stub()
+          .resolves(true)
+        ctx.CollaboratorsInviteController._checkRateLimit = sinon
+          .stub()
+          .resolves(true)
+      })
+
+      it("reads the project owner's policy", async function (ctx) {
+        await ctx.CollaboratorsInviteController.inviteToProject(
+          ctx.req,
+          ctx.res
+        )
+
+        ctx.Modules.promises.hooks.fire.should.have.been.calledWith(
+          'getSharingPolicy',
+          'owner-id'
+        )
+      })
+
+      it('refuses an email address with no account', async function (ctx) {
+        ctx.UserGetter.promises.getUserByAnyEmail.resolves(null)
+        await ctx.CollaboratorsInviteController.inviteToProject(
+          ctx.req,
+          ctx.res
+        )
+
+        expect(ctx.res.json).toHaveBeenCalledWith({
+          invite: null,
+          error: 'invitee_not_in_group',
+        })
+        ctx.CollaboratorsInviteHandler.promises.inviteToProject.should.not.have
+          .been.called
+      })
+
+      it('refuses a user outside the group', async function (ctx) {
+        ctx.UserGetter.promises.getUserByAnyEmail.resolves({ _id: 'user-id' })
+        ctx.inviteeGroups.resolves([{ _id: 'other-group-id' }])
+        await ctx.CollaboratorsInviteController.inviteToProject(
+          ctx.req,
+          ctx.res
+        )
+
+        expect(ctx.res.json).toHaveBeenCalledWith({
+          invite: null,
+          error: 'invitee_not_in_group',
+        })
+        ctx.CollaboratorsInviteHandler.promises.inviteToProject.should.not.have
+          .been.called
+      })
+
+      it('refuses a user in only one of the groups that limit invites', async function (ctx) {
+        ctx.Modules.promises.hooks.fire.withArgs('getSharingPolicy').resolves([
+          {
+            byEmail: 'anyone_in_x',
+            byLinkSharing: 'anyone',
+            emailSubscriptionIds: ['group-id', 'other-group-id'],
+            linkSubscriptionIds: [],
+          },
+        ])
+        ctx.UserGetter.promises.getUserByAnyEmail.resolves({ _id: 'user-id' })
+        ctx.inviteeGroups.resolves([{ _id: 'group-id' }])
+        await ctx.CollaboratorsInviteController.inviteToProject(
+          ctx.req,
+          ctx.res
+        )
+
+        expect(ctx.res.json).toHaveBeenCalledWith({
+          invite: null,
+          error: 'invitee_not_in_group',
+        })
+        ctx.CollaboratorsInviteHandler.promises.inviteToProject.should.not.have
+          .been.called
+      })
+
+      it('invites a member of the group', async function (ctx) {
+        ctx.UserGetter.promises.getUserByAnyEmail.resolves({ _id: 'user-id' })
+        ctx.inviteeGroups.resolves([{ _id: 'group-id' }])
+        await ctx.CollaboratorsInviteController.inviteToProject(
+          ctx.req,
+          ctx.res
+        )
+
+        ctx.inviteeGroups.should.have.been.calledWith('user-id')
+        expect(ctx.res.json).toHaveBeenCalledWith({
+          invite: ctx.inviteReducedData,
+        })
+      })
+    })
+
+    describe('viewInvite', function () {
+      beforeEach(function (ctx) {
+        ctx.req.params = { Project_id: ctx.projectId, token: ctx.token }
+        ctx.CollaboratorsGetter.promises.isUserNamedMemberOfProject.resolves(
+          false
+        )
+        ctx.ProjectGetter.promises.getProject.resolves({ name: 'project' })
+        ctx.UserGetter.promises.getUser.resolves({ _id: 'owner-id' })
+      })
+
+      it('renders the not-valid page for a user outside the group', async function (ctx) {
+        await new Promise(resolve => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.viewInvite(
+            ctx.req,
+            ctx.res,
+            ctx.next
+          )
+        })
+
+        expect(ctx.res.render).toHaveBeenCalledWith(
+          'project/invite/not-valid',
+          expect.anything()
+        )
+      })
+    })
+
+    describe('acceptInvite', function () {
+      beforeEach(function (ctx) {
+        ctx.req.params = { Project_id: ctx.projectId, token: ctx.token }
+        ctx.req.body = {}
+      })
+
+      function accept(ctx) {
+        return new Promise(resolve => {
+          ctx.res.callback = () => resolve()
+          ctx.next.callsFake(() => resolve())
+          ctx.CollaboratorsInviteController.acceptInvite(
+            ctx.req,
+            ctx.res,
+            ctx.next
+          )
+        })
+      }
+
+      it('refuses a user outside the group', async function (ctx) {
+        await accept(ctx)
+
+        expect(ctx.next).to.have.been.calledWith(
+          sinon.match.instanceOf(Errors.ForbiddenError)
+        )
+        ctx.CollaboratorsInviteHandler.promises.acceptInvite.should.not.have
+          .been.called
+      })
+
+      it('does not upgrade an existing member outside the group', async function (ctx) {
+        ctx.CollaboratorsGetter.promises.getMemberIdPrivilegeLevel.resolves(
+          'readOnly'
+        )
+        await accept(ctx)
+
+        expect(ctx.res.redirect).toHaveBeenCalledWith(
+          `/project/${ctx.projectId}`
+        )
+        ctx.CollaboratorsInviteHandler.promises.upgradeUserPrivileges.should.not
+          .have.been.called
+      })
+
+      it('accepts for a member of the group', async function (ctx) {
+        ctx.inviteeGroups.resolves([{ _id: 'group-id' }])
+        await accept(ctx)
+
+        ctx.inviteeGroups.should.have.been.calledWith(ctx.currentUser._id)
+        ctx.CollaboratorsInviteHandler.promises.acceptInvite.should.have.been.calledWith(
+          ctx.invite,
+          ctx.projectId,
+          ctx.currentUser
+        )
+      })
+    })
+
+    describe('checkInvitee', function () {
+      beforeEach(function (ctx) {
+        ctx.req.params = { Project_id: ctx.projectId }
+        ctx.req.body = { email: ctx.targetEmail }
+      })
+
+      it('refuses an email address with no account', async function (ctx) {
+        ctx.UserGetter.promises.getUserByAnyEmail.resolves(null)
+        await ctx.CollaboratorsInviteController.checkInvitee(ctx.req, ctx.res)
+
+        expect(ctx.res.json).toHaveBeenCalledWith({ allowed: false })
+      })
+
+      it('refuses a user outside the group', async function (ctx) {
+        ctx.UserGetter.promises.getUserByAnyEmail.resolves({ _id: 'user-id' })
+        ctx.inviteeGroups.resolves([{ _id: 'other-group-id' }])
+        await ctx.CollaboratorsInviteController.checkInvitee(ctx.req, ctx.res)
+
+        expect(ctx.res.json).toHaveBeenCalledWith({ allowed: false })
+      })
+
+      it('allows a member of the group', async function (ctx) {
+        ctx.UserGetter.promises.getUserByAnyEmail.resolves({ _id: 'user-id' })
+        ctx.inviteeGroups.resolves([{ _id: 'group-id' }])
+        await ctx.CollaboratorsInviteController.checkInvitee(ctx.req, ctx.res)
+
+        ctx.UserGetter.promises.getUserByAnyEmail.should.have.been.calledWith(
+          ctx.targetEmail
+        )
+        expect(ctx.res.json).toHaveBeenCalledWith({ allowed: true })
+      })
+
+      it('rejects an invalid email address', async function (ctx) {
+        ctx.req.body = { email: 'not-an-email' }
+        await ctx.CollaboratorsInviteController.checkInvitee(ctx.req, ctx.res)
+
+        expect(ctx.res.status).toHaveBeenCalledWith(400)
+        ctx.UserGetter.promises.getUserByAnyEmail.should.not.have.been.called
+      })
+    })
+  })
+
+  describe('checkInvitee without a group sharing policy', function () {
+    it('allows any email address without looking it up', async function (ctx) {
+      ctx.req.params = { Project_id: ctx.projectId }
+      ctx.req.body = { email: ctx.targetEmail }
+      await ctx.CollaboratorsInviteController.checkInvitee(ctx.req, ctx.res)
+
+      expect(ctx.res.json).toHaveBeenCalledWith({ allowed: true })
+      ctx.UserGetter.promises.getUserByAnyEmail.should.not.have.been.called
     })
   })
 })

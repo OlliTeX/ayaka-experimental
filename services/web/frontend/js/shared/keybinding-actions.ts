@@ -563,7 +563,9 @@ export function replayEditorCombo(view: any, combo: string): boolean {
 export function runKeybindingAction(
   action: KeybindingAction,
   registry?: {
-    get: (id: string) => { handler?: ((o?: unknown) => unknown) | null } | null
+    get: (id: string) => {
+      handler?: (context: { location?: string }) => void
+    } | null | undefined
   }
 ): boolean {
   // Registry tier (R9/R10 actions: command-registry command ids).

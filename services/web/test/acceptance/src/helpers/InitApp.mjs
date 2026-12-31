@@ -8,7 +8,7 @@ import { gracefulShutdown } from '../../../../app/src/infrastructure/GracefulShu
 import Server from '../../../../app/src/infrastructure/Server.mjs'
 import { injectRouteAfter } from './injectRoute.mjs'
 import SplitTestHandler from '../../../../app/src/Features/SplitTests/SplitTestHandler.mjs'
-import SplitTestSessionHandler from '../../../../app/src/Features/SplitTests/SplitTestSessionHandler.mjs'
+import SplitTestSessionHandler from '../../../../app/src/Features/SplitTests/SplitTestSessionHandler.mts'
 import Modules from '../../../../app/src/infrastructure/Modules.mjs'
 import testLogRecorder from '@overleaf/logger/test-log-recorder.js'
 import { parseReq, z } from '@overleaf/validation-tools'
@@ -81,7 +81,13 @@ before('start main app', function (done) {
             sync: true,
             includeReferer: query.includeReferer === 'true',
           })
-          .then(assignment => res.json(assignment))
+          // assignments are persisted in the background: tests assert on the
+          // stored assignment straight after this route returns, so wait for
+          // the write before responding
+          .then(async assignment => {
+            await SplitTestHandler.promises._flushPendingAssignments()
+            res.json(assignment)
+          })
           .catch(error => {
             res.status(500).json({ error: JSON.stringify(error) })
           })

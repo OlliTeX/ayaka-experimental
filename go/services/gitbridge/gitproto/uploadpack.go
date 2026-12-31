@@ -79,35 +79,19 @@ func (h *UploadPackHandler) Handle(workDir, protocol string, requestBody io.Read
 	if protocol != "" {
 		cmd.Env = append(cmd.Environ(), "GIT_PROTOCOL="+protocol)
 	}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return fmt.Errorf("gitproto: upload-pack: %w", err)
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return fmt.Errorf("gitproto: upload-pack: %w", err)
-	}
+	// Let os/exec own the stdin/stdout copies and synchronize them with
+	// Wait. Calling Wait before a StdoutPipe is drained can close the pipe
+	// early and truncate the clone response.
+	cmd.Stdin = requestBody
+	cmd.Stdout = response
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("gitproto: failed to start upload-pack: %w", err)
 	}
 
-	// Drain child stdout → response until EOF, in parallel with pumping
-	// request body → child stdin (the v2 advertise→fetch exchange is
-	// interleaved, so neither side can be copied before the other).
-	done := make(chan struct{})
-	go func() {
-		defer stdin.Close()
-		_, _ = io.Copy(stdin, requestBody)
-	}()
-	go func() {
-		defer close(done)
-		_, _ = io.Copy(response, stdout)
-	}()
-
-	// Wait for the child; git exits 1 after writing protocol errors to
-	// stdout (already streamed to the client). The Java factory likewise
-	// propagates only the piped bytes, never the exit code.
+	// Wait for the child and for the response copy; git exits 1 after
+	// writing protocol errors to stdout (already streamed to the client).
+	// The Java factory likewise propagates only the piped bytes, never the
+	// exit code.
 	_ = cmd.Wait()
-	<-done
 	return nil
 }

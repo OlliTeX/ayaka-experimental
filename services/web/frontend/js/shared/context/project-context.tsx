@@ -9,6 +9,7 @@ import {
 import getMeta from '@/utils/meta'
 import { ProjectUpdate, ProjectMetadata } from './types/project-metadata'
 import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
+import { useEditorSession } from '@/features/ide-react/context/editor-session-context'
 import { Tag } from '../../../../app/src/Features/Tags/types'
 
 type ProjectContextValue = {
@@ -65,7 +66,10 @@ export const ProjectProvider: FC<React.PropsWithChildren> = ({ children }) => {
     })
   }, [])
 
-  const [projectSnapshot] = useState(() => new ProjectSnapshot(projectId))
+  const { blobs } = useEditorSession()
+  const [projectSnapshot] = useState(
+    () => new ProjectSnapshot(projectId, blobs)
+  )
 
   const tags = useMemo(
     () =>

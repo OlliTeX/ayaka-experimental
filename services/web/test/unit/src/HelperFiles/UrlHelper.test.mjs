@@ -46,6 +46,20 @@ describe('UrlHelper', function () {
     })
   })
 
+  describe('redactUrl', function () {
+    it('removes credentials, query strings, and hashes', function (ctx) {
+      expect(
+        ctx.UrlHelper.redactUrl(
+          'https://user:pass@example.com/path?token=secret#fragment'
+        )
+      ).to.equal('https://example.com/path')
+    })
+
+    it('redacts values that are not absolute URLs', function (ctx) {
+      expect(ctx.UrlHelper.redactUrl('not a url')).to.equal('<redacted>')
+    })
+  })
+
   describe('getCanonicalURL', function () {
     it('strips the query string and hash', function (ctx) {
       const req = {

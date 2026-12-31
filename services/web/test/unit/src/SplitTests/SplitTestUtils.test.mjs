@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import SplitTestUtils from '../../../../app/src/Features/SplitTests/SplitTestUtils.mjs'
+import SplitTestUtils from '../../../../app/src/Features/SplitTests/SplitTestUtils.mts'
 
 describe('SplitTestUtils', function () {
   describe('isExperimentFull', function () {

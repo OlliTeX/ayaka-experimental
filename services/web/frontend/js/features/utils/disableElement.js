@@ -1,5 +1,10 @@
+// Buttons and links stay focusable; their form or container blocks clicks
+function keepsFocus(el) {
+  return ['a', 'button'].includes(el.tagName.toLowerCase())
+}
+
 export function disableElement(el) {
-  if (el.tagName.toLowerCase() === 'a') {
+  if (keepsFocus(el)) {
     el.classList.add('disabled')
   } else {
     el.disabled = true
@@ -8,7 +13,7 @@ export function disableElement(el) {
 }
 
 export function enableElement(el) {
-  if (el.tagName.toLowerCase() === 'a') {
+  if (keepsFocus(el)) {
     el.classList.remove('disabled')
   } else {
     el.disabled = false

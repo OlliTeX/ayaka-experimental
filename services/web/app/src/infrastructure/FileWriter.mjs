@@ -11,6 +11,7 @@ import OError from '@overleaf/o-error'
 import logger from '@overleaf/logger'
 import crypto from 'node:crypto'
 import Settings from '@overleaf/settings'
+import redactUrl from './UrlRedaction.mjs'
 import { fetchStream } from '@overleaf/fetch-utils'
 import { Transform, pipeline } from 'node:stream'
 import { FileTooLargeError } from '../Features/Errors/Errors.js'
@@ -170,7 +171,10 @@ async function writeUrlToDisk(identifier, url, options = {}) {
     const err = new OError('bad response from url', {
       statusCode: error.response?.status,
     })
-    logger.warn({ err, identifier, url }, `[writeUrlToDisk] ${err.message}`)
+    logger.warn(
+      { err, identifier, url: redactUrl(url) },
+      `[writeUrlToDisk] ${err.message}`
+    )
     throw err
   }
   return await FileWriter.promises.writeStreamToDisk(

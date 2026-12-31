@@ -31,7 +31,12 @@ SandboxedModule.configure({
   requires: {
     '@overleaf/logger': stubs.logger,
     'mongodb-legacy': require('mongodb-legacy'), // for ObjectId comparisons
-    '@overleaf/editor-core': require('@overleaf/editor-core'), // does not play nice with sandbox
+    // ES modules, which the sandbox cannot load
+    '@overleaf/bibtex': require('@overleaf/bibtex'),
+    '@overleaf/editor-core': require('@overleaf/editor-core'),
+    '@overleaf/editor-core/lib/diff_as_text_operation': require('@overleaf/editor-core/lib/diff_as_text_operation'),
+    '@overleaf/editor-core/lib/schemas': require('@overleaf/editor-core/lib/schemas'),
+    '@overleaf/messaging': require('@overleaf/messaging'),
     // pulls in mongodb (via zod ObjectId helpers), which does not compile in
     // the sandbox (missing TextEncoder)
     '@overleaf/validation-tools': require('@overleaf/validation-tools'),

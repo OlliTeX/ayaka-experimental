@@ -19,7 +19,7 @@
   overflow: hidden;
   word-wrap: break-word;
   cursor: text;
-  background-color: var(--white);
+  background-color: var(--input-field-bg);
   height: 100%;
   display: flex;
   flex-wrap: wrap;
@@ -54,11 +54,18 @@
   }
 }
 
+.tags-input .tags:has(.input:disabled) {
+  @include input-disabled-styles;
+
+  cursor: default;
+}
+
 .tags-input .tags:focus-within {
   @extend %input-focus-style;
 }
 
 .tags-input .tags .input {
+  background-color: transparent;
   border: 0;
   outline: none;
   flex-grow: 1;
@@ -66,7 +73,7 @@
   text-overflow: ellipsis;
 
   &::placeholder {
-    color: $input-placeholder-color;
+    color: var(--input-placeholder-content);
   }
 }
 

@@ -15,7 +15,7 @@ module.exports = {
   },
   internal: {
     history: {
-      port: 3054,
+      port: parseInt(process.env.PORT, 10) || 3054,
       host: process.env.LISTEN_ADDRESS || '127.0.0.1',
     },
   },
@@ -106,6 +106,11 @@ module.exports = {
   },
 
   maxFileSizeInBytes: 100 * 1024 * 1024, // 100 megabytes
+
+  gracefulShutdownDelayInMs:
+    parseInt(process.env.GRACEFUL_SHUTDOWN_DELAY_SECONDS ?? '10', 10) * 1000,
+  gracefulShutdownTimeoutInMs:
+    parseInt(process.env.GRACEFUL_SHUTDOWN_TIMEOUT_SECONDS ?? '45', 10) * 1000,
 
   shortHistoryQueues: (process.env.SHORT_HISTORY_QUEUES || '')
     .split(',')

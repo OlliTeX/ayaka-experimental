@@ -1,5 +1,10 @@
 export type Nullable<T> = T | null
 
+// `OLFormControlProps` is a union, and a plain `Omit` would collapse it.
+export type DistributiveOmit<T, K extends keyof any> = T extends unknown
+  ? Omit<T, K>
+  : never
+
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 interface DeepReadonlyArray<T> extends ReadonlyArray<DeepReadonly<T>> {}
 

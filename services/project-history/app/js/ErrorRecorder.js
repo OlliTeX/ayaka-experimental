@@ -10,13 +10,25 @@ import { db } from './mongodb.js'
  * @import { ProjectHistoryFailure } from './mongo-types'
  */
 
+// regex to extract the reason while omitting the unique target URL and any trailing
+// peer address, eg. connect ECONNREFUSED 10.0.0.1:3100
+const FETCH_ERROR_REGEX =
+  /^FetchError: request to \S+ failed, reason: (.+?)(?: \S+:\d+)?$/
+
 /**
  * @template {{error: string}|{}} T
  * @param {T} failure
  * @return {T}
  */
 function normalizeFailure(failure) {
-  if ('error' in failure && failure.error?.includes('OError:')) {
+  if (!('error' in failure) || typeof failure.error !== 'string') {
+    return failure
+  }
+  const fetchError = failure.error.match(FETCH_ERROR_REGEX)
+  if (fetchError) {
+    return { ...failure, error: `FetchError: ${fetchError[1]}` }
+  }
+  if (failure.error.includes('OError:')) {
     return {
       ...failure,
       error: failure.error.replace('OError:', 'Error:'),
@@ -186,6 +198,8 @@ const SHORT_ERROR_NAMES = {
   'Error: history store a non-success status code: 503': 'history-store-503',
   'Error: web returned a non-success status code: 500 (attempts: 2)': 'web-500',
   'Error: ESOCKETTIMEDOUT': 'socket-timeout',
+  'FetchError: connect timeout': 'connect-timeout',
+  'FetchError: socket hang up': 'socket-hang-up',
   'Error: no project found': 'no-project-found',
   'OpsOutOfOrderError: project structure version out of order on incoming updates':
     'incoming-project-version-out-of-order',

@@ -1,4 +1,9 @@
-import { User, Features, FeatureUsage } from '../../../types/user'
+import {
+  User,
+  Features,
+  FeatureUsage,
+  SharingPolicy,
+} from '../../../types/user'
 import { User as MinimalUser } from '../../../types/admin/user'
 import { User as ManagedUser } from '../../../types/group-management/user'
 import { UserSettings, HighlightTag } from '../../../types/user-settings'
@@ -65,6 +70,7 @@ import { Subscription as AdminSubscription } from '../../../types/admin/subscrip
 import { AdminCapability } from '../../../types/admin-capabilities'
 import { UserNotificationPreferences } from '../../../types/notifications'
 import { FullHistoryFailure } from '@ol-types/history/projectHistory'
+import { AccessRequestBanner } from '../../../types/project/dashboard/access-request-banner'
 // Type-only aliases for modules that are not part of this fork; the frontend
 // babel build strips these imports, the backend type-check needs names.
 type GroupSSOTestResult = any
@@ -76,6 +82,7 @@ type WritefullPublicEnv = any
 
 export interface Meta {
   'ol-ExposedSettings': ExposedSettings
+  'ol-accessRequestBanners': AccessRequestBanner[]
   'ol-adminCapabilities': AdminCapability[]
   'ol-adminSubscription': AdminSubscription
   'ol-adminUserExists': boolean
@@ -214,6 +221,7 @@ export interface Meta {
   'ol-inviterName': string
   'ol-isCollectionMethodManual': boolean
   'ol-isExternalAuthenticationSystemUsed': boolean
+  'ol-isLinkSharingDowngraded': boolean
   'ol-isManagedAccount': boolean
   'ol-isManagedGroupAdmin': boolean
   'ol-isProfessional': boolean
@@ -243,6 +251,7 @@ export interface Meta {
   'ol-libraryView': 'library' | 'trashed'
   'ol-licenseQuantity'?: number
   'ol-loadingText': string
+  'ol-loadingOfflineModeText': string
   'ol-localIndividualPlans': LocalIndividualPlans
   'ol-managedGroupSubscriptions': ManagedGroupSubscription[]
   'ol-managedInstitutions': ManagedInstitution[]
@@ -325,6 +334,7 @@ export interface Meta {
   'ol-settingsPlans': Plan[]
   'ol-sharedWorkspaceEnabled': boolean
   'ol-sharingPermissions': SharingPermissions
+  'ol-sharingPolicy': SharingPolicy | undefined
   'ol-shouldAllowEditingDetails': boolean
   'ol-shouldLoadHotjar': boolean
   'ol-showAiFeatures': boolean

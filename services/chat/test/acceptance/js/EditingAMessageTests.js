@@ -32,6 +32,7 @@ describe('Editing a message', async function () {
       expect(message.id).to.exist
       expect(message.content).to.equal(content)
       messageId = message.id
+      originalTimestamp = message.timestamp
     })
 
     describe('with a malformed messageId', function () {

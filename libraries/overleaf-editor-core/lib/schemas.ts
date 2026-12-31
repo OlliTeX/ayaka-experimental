@@ -300,13 +300,29 @@ const rawRestoreProjectOrigin = z.strictObject({
 // catch-all cannot join them -- its kind is any string, which zod rejects as a
 // discriminator -- so it sits alongside, and its refinement above is what stops it
 // swallowing a named kind.
+// Zod 4.6 changed how a union selects errors when the catch-all schema also
+// has a refinement. Keep the catch-all as a validating wrapper so a named
+// kind still reports the fields missing from that kind's shape, while invalid
+// generic origins retain their detailed schema errors.
+const rawBaseOriginForUnion = z.custom<z.infer<typeof rawBaseOrigin>>(
+  value => {
+    const kind = (value as { kind?: unknown } | null | undefined)?.kind
+    return typeof kind !== 'string' || !namedOriginKinds.includes(kind)
+  }
+).superRefine((value, ctx) => {
+  const result = rawBaseOrigin.safeParse(value)
+  if (!result.success) {
+    for (const issue of result.error.issues) ctx.addIssue({ ...issue })
+  }
+})
+
 const rawOrigin = z.union([
   z.discriminatedUnion('kind', [
     rawRestoreOrigin,
     rawRestoreFileOrigin,
     rawRestoreProjectOrigin,
   ]),
-  rawBaseOrigin,
+  rawBaseOriginForUnion,
 ])
 
 // mirrors Operation.fromRaw: add file / edit file / move (or delete) file /

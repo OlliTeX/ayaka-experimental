@@ -3,6 +3,7 @@
 import settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import { fetchJson } from '@overleaf/fetch-utils'
+import redactUrl from './UrlRedaction.mjs'
 import LRU from 'lru-cache'
 
 /**
@@ -89,6 +90,7 @@ for (const country of EuroCountries) {
 
 /**
  * @param {any} currency
+ * @returns {currency is CurrencyCode}
  */
 function isValidCurrencyParam(currency) {
   if (!currency) {
@@ -120,7 +122,7 @@ async function getDetails(ip, callback) {
   }
   const url = new URL(settings.apis.geoIpLookup.url)
   url.pathname += ip
-  logger.debug({ ip, url }, 'getting geo ip details')
+  logger.debug({ ip, url: redactUrl(url.toString()) }, 'getting geo ip details')
   const details = await fetchJson(url, { signal: AbortSignal.timeout(1_000) })
   cache.set(cacheKey, details)
   return details

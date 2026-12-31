@@ -1,5 +1,7 @@
 # Upgrade plan: 6.3.4 → 6.4.1 (without losing fork features)
 
+Standing agent rules for upgrades and verification: [AGENTS.md](../AGENTS.md).
+
 Status: PLAN (owner directive 2026-12-24). Evidence base: `/root/difftery`
 (container diff of `sharelatex/sharelatex:6.3.4` vs `:6.4.1`, Ubuntu-26.04 noise
 removed by the owner) plus a three-way classification against the upstream git

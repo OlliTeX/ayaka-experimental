@@ -5,6 +5,7 @@ export const SamlCacheSchema = new Schema(
   {
     createdAt: { type: Date },
     requestId: { type: String },
+    bindingHash: { type: String },
   },
   {
     collection: 'samlCache',

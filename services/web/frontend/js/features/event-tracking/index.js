@@ -51,7 +51,16 @@ function setupEventTracking(el) {
   let timeoutAmt = 500
   switch (trigger) {
     case 'click':
-      el.addEventListener('click', () => submit())
+      el.addEventListener('click', () => {
+        // e.g. a submit button while its form is submitting
+        if (
+          el instanceof HTMLButtonElement &&
+          el.getAttribute('aria-disabled') === 'true'
+        ) {
+          return
+        }
+        submit()
+      })
       break
     case 'hover':
       if (el.getAttribute('event-hover-amt')) {

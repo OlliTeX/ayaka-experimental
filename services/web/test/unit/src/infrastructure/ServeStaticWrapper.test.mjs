@@ -59,4 +59,46 @@ describe('ServeStaticWrapperTests', function () {
     middleware(ctx.req, ctx.res, next)
     expect(next).to.be.calledWith(error)
   })
+
+  describe('client errors from send', function () {
+    beforeEach(function (ctx) {
+      ctx.res.setHeader = vi.fn()
+    })
+
+    it('responds with 412 for a failed precondition', async function (ctx) {
+      error = new Error('Precondition Failed')
+      error.status = 412
+      error.statusCode = 412
+      const middleware = ctx.serveStaticWrapper('test_folder', {})
+      const next = sinon.stub()
+      middleware(ctx.req, ctx.res, next)
+      expect(next.called).to.be.false
+      expect(ctx.res.status).toHaveBeenCalledWith(412)
+      expect(ctx.req.logger.setLevel).toHaveBeenCalledWith('debug')
+    })
+
+    it('responds with 416 and forwards the Content-Range header', async function (ctx) {
+      error = new Error('Range Not Satisfiable')
+      error.status = 416
+      error.headers = { 'Content-Range': 'bytes */1234' }
+      const middleware = ctx.serveStaticWrapper('test_folder', {})
+      const next = sinon.stub()
+      middleware(ctx.req, ctx.res, next)
+      expect(next.called).to.be.false
+      expect(ctx.res.status).toHaveBeenCalledWith(416)
+      expect(ctx.res.setHeader).toHaveBeenCalledWith(
+        'Content-Range',
+        'bytes */1234'
+      )
+    })
+
+    it('passes 5xx errors on to the error handler', async function (ctx) {
+      error = new Error('Internal')
+      error.status = 500
+      const middleware = ctx.serveStaticWrapper('test_folder', {})
+      const next = sinon.stub()
+      middleware(ctx.req, ctx.res, next)
+      expect(next).to.be.calledWith(error)
+    })
+  })
 })

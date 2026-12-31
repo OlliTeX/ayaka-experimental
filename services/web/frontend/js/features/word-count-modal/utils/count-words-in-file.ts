@@ -202,6 +202,27 @@ const countWordsInParsedFile = (
     currentContext = previousContext
   }
 
+  const handleSpecialUnknownCommand = (nodeRef: SyntaxNodeRef) => {
+    const macro =
+      nodeRef.node.getChild('$CtrlSeq') ?? nodeRef.node.getChild('$CtrlSym')
+    if (!macro) return { handled: false }
+
+    const commandName = content.substring(macro.from + 1, macro.to)
+    if (!commandName) return { handled: false }
+
+    switch (commandName) {
+      case 'thanks':
+        iterateNode(nodeRef, 'other')
+        return { handled: true }
+      case 'abstract':
+        data.headers++
+        iterateNode(nodeRef, 'abstract')
+        return { handled: true }
+    }
+
+    return { handled: false, commandName }
+  }
+
   const headMatcher = NodeType.match<
     (nodeRef: SyntaxNodeRef) => boolean | void
   >({
@@ -216,6 +237,10 @@ const countWordsInParsedFile = (
     },
     $Environment(nodeRef) {
       return handleEnvironment(nodeRef)
+    },
+    UnknownCommand(nodeRef) {
+      const { handled } = handleSpecialUnknownCommand(nodeRef)
+      if (handled) return false
     },
   })
 
@@ -247,18 +272,9 @@ const countWordsInParsedFile = (
       return false
     },
     UnknownCommand(nodeRef) {
-      const macro =
-        nodeRef.node.getChild('$CtrlSeq') ?? nodeRef.node.getChild('$CtrlSym')
-      if (!macro) return
-
-      const commandName = content.substring(macro.from + 1, macro.to)
+      const { handled, commandName } = handleSpecialUnknownCommand(nodeRef)
+      if (handled) return false
       if (!commandName) return
-
-      switch (commandName) {
-        case 'thanks':
-          iterateNode(nodeRef, 'other')
-          return false
-      }
 
       if (!replacementsMap.has(commandName)) return
 

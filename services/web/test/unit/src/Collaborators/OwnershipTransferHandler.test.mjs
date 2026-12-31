@@ -40,7 +40,7 @@ describe('OwnershipTransferHandler', function () {
     ctx.ProjectModel = {
       find: sinon.stub().resolves([]),
       updateOne: sinon.stub().returns({
-        exec: sinon.stub().resolves(),
+        exec: sinon.stub().resolves({ matchedCount: 1 }),
       }),
     }
     ctx.UserGetter = {
@@ -412,11 +412,30 @@ describe('OwnershipTransferHandler', function () {
     })
 
     it('should do nothing if transferring back to the owner', async function (ctx) {
-      await ctx.handler.promises.transferOwnership(
+      const transferred = await ctx.handler.promises.transferOwnership(
         ctx.project._id,
         ctx.user._id
       )
+      expect(transferred).to.equal(false)
       expect(ctx.ProjectModel.updateOne).not.to.have.been.called
+    })
+
+    it('should return true once the ownership is transferred', async function (ctx) {
+      const transferred = await ctx.handler.promises.transferOwnership(
+        ctx.project._id,
+        ctx.collaborator._id
+      )
+      expect(transferred).to.equal(true)
+    })
+
+    it('should transfer the ownership before removing the new owner from the collaborators', async function (ctx) {
+      await ctx.handler.promises.transferOwnership(
+        ctx.project._id,
+        ctx.collaborator._id
+      )
+      expect(ctx.ProjectModel.updateOne).to.have.been.calledBefore(
+        ctx.CollaboratorsHandler.promises.removeUserFromProject
+      )
     })
 
     it("should remove the user from the project's collaborators", async function (ctx) {
@@ -543,6 +562,143 @@ describe('OwnershipTransferHandler', function () {
           ctx.collaborator._id
         )
       ).to.be.rejectedWith(Errors.UserNotCollaboratorError)
+    })
+
+    describe('with the revokePreviousOwnerAccess option', function () {
+      it('should transfer ownership of the project', async function (ctx) {
+        await ctx.handler.promises.transferOwnership(
+          ctx.project._id,
+          ctx.collaborator._id,
+          { revokePreviousOwnerAccess: true }
+        )
+        expect(ctx.ProjectModel.updateOne).to.have.been.calledWith(
+          { _id: ctx.project._id },
+          sinon.match({ $set: { owner_ref: ctx.collaborator._id } })
+        )
+      })
+
+      it('should not add the previous owner back to the project', async function (ctx) {
+        await ctx.handler.promises.transferOwnership(
+          ctx.project._id,
+          ctx.collaborator._id,
+          { revokePreviousOwnerAccess: true }
+        )
+        expect(ctx.LimitationsManager.promises.canAddXEditCollaborators).not.to
+          .have.been.called
+        expect(ctx.CollaboratorsHandler.promises.addUserIdToProject).not.to.have
+          .been.called
+      })
+
+      it('should still flush the project to tpds', async function (ctx) {
+        await ctx.handler.promises.transferOwnership(
+          ctx.project._id,
+          ctx.collaborator._id,
+          { revokePreviousOwnerAccess: true }
+        )
+        expect(
+          ctx.TpdsProjectFlusher.promises.flushProjectToTpds
+        ).to.have.been.calledWith(ctx.project._id)
+      })
+    })
+
+    describe('with the expectedOwnerId and expectedWorkspaceId options', function () {
+      beforeEach(function (ctx) {
+        ctx.workspaceId = new ObjectId()
+        ctx.options = {
+          allowTransferToNonCollaborators: true,
+          expectedOwnerId: ctx.user._id,
+          expectedWorkspaceId: ctx.workspaceId,
+        }
+      })
+
+      it('should only transfer the project while it has that owner and workspace', async function (ctx) {
+        await ctx.handler.promises.transferOwnership(
+          ctx.project._id,
+          ctx.collaborator._id,
+          ctx.options
+        )
+        expect(ctx.ProjectModel.updateOne).to.have.been.calledWith(
+          {
+            _id: ctx.project._id,
+            owner_ref: ctx.user._id,
+            workspace_ref: ctx.workspaceId,
+          },
+          sinon.match({ $set: { owner_ref: ctx.collaborator._id } })
+        )
+      })
+
+      describe('when the project no longer matches', function () {
+        beforeEach(function (ctx) {
+          ctx.ProjectModel.updateOne.returns({
+            exec: sinon.stub().resolves({ matchedCount: 0 }),
+          })
+        })
+
+        it('should return false', async function (ctx) {
+          const transferred = await ctx.handler.promises.transferOwnership(
+            ctx.project._id,
+            ctx.collaborator._id,
+            ctx.options
+          )
+          expect(transferred).to.equal(false)
+        })
+
+        it('should not change anything else on the project', async function (ctx) {
+          await ctx.handler.promises.transferOwnership(
+            ctx.project._id,
+            ctx.collaborator._id,
+            ctx.options
+          )
+          expect(ctx.CollaboratorsHandler.promises.removeUserFromProject).not.to
+            .have.been.called
+          expect(ctx.CollaboratorsHandler.promises.addUserIdToProject).not.to
+            .have.been.called
+          expect(ctx.TpdsProjectFlusher.promises.flushProjectToTpds).not.to.have
+            .been.called
+          expect(ctx.EmailHandler.promises.sendEmail).not.to.have.been.called
+        })
+
+        it('should not record the transfer', async function (ctx) {
+          await ctx.handler.promises.transferOwnership(
+            ctx.project._id,
+            ctx.collaborator._id,
+            ctx.options
+          )
+          expect(ctx.ProjectAuditLogHandler.promises.addEntry).not.to.have.been
+            .called
+          expect(ctx.recordEventForUserInBackground).not.to.have.been.called
+          expect(ctx.Modules.promises.hooks.fire).not.to.have.been.calledWith(
+            'projectOwnershipTransferred'
+          )
+        })
+      })
+    })
+  })
+
+  describe('tagTransferredProjects', function () {
+    it('tags the projects for the new owner with the previous owner email', async function (ctx) {
+      const toUserId = new ObjectId().toString()
+      const tag = { _id: new ObjectId(), name: 'transferred-from-a@b.com' }
+      ctx.TagsHandler.promises.createTag.resolves(tag)
+
+      const result = await ctx.handler.promises.tagTransferredProjects(
+        toUserId,
+        'a@b.com',
+        ['project-1', 'project-2']
+      )
+
+      expect(ctx.TagsHandler.promises.createTag).to.have.been.calledWith(
+        toUserId,
+        'transferred-from-a@b.com',
+        '#434AF0',
+        { truncate: true }
+      )
+      expect(ctx.TagsHandler.promises.addProjectsToTag).to.have.been.calledWith(
+        toUserId,
+        tag._id,
+        ['project-1', 'project-2']
+      )
+      expect(result).to.equal(tag)
     })
   })
 

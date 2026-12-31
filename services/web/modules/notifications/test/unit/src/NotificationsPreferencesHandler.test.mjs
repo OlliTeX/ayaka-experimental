@@ -131,8 +131,9 @@ describe('NotificationsPreferencesHandler', function () {
 
     const prefs = await ctx.Handler.promises.getProjectPreferences('user-1', 'p-1')
 
-    // 12 project keys + the merged-in global muteAllNotifications flag
-    expect(Object.keys(prefs)).toHaveLength(13)
+    // 13 project keys + the merged-in global muteAllNotifications flag
+    expect(Object.keys(prefs)).toHaveLength(14)
+    expect(prefs.mentionsInThread).toBe(true)
     expect(prefs.muteAllNotifications).toBe(false)
     expect(Object.values(prefs).every(Boolean)).toBe(false)
   })
@@ -141,11 +142,13 @@ describe('NotificationsPreferencesHandler', function () {
     ctx.getProject.mockResolvedValue(makeProject('collaborator', 'user-1'))
     ctx.notificationsPreferences.findOne.mockResolvedValueOnce({
       commentOnOwnProject: false,
+      mentionsInThread: false,
     })
 
     const prefs = await ctx.Handler.promises.getProjectPreferences('user-1', 'p-1')
 
     expect(prefs.commentOnOwnProject).toBe(false)
+    expect(prefs.mentionsInThread).toBe(false)
     expect(prefs.trackedChangesOnOwnProject).toBe(true)
   })
 
@@ -199,11 +202,12 @@ describe('NotificationsPreferencesHandler', function () {
     const normalized = await ctx.Handler.promises.saveProjectPreferences(
       'user-1',
       'p-1',
-      { commentOnOwnProject: false }
+      { commentOnOwnProject: false, mentionsInThread: false }
     )
 
     expect(normalized.commentOnOwnProject).toBe(false)
-    expect(Object.keys(normalized)).toHaveLength(12)
+    expect(normalized.mentionsInThread).toBe(false)
+    expect(Object.keys(normalized)).toHaveLength(13)
     expect(ctx.notificationsPreferences.updateOne).toHaveBeenCalledWith(
       { user_id: expect.any(FakeObjectId), project_id: expect.any(FakeObjectId) },
       { $set: normalized },

@@ -10,16 +10,21 @@ import {
 } from 'react'
 import { useIdeReactContext } from '@/features/ide-react/context/ide-react-context'
 import { useConnectionContext } from '@/features/ide-react/context/connection-context'
-import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
-import { getJSON, postJSON } from '@/infrastructure/fetch-json'
-import { debugConsole } from '@/utils/debugging'
-import { useOnlineUsersContext } from '@/features/ide-react/context/online-users-context'
-import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
+import { captureException } from '@/infrastructure/error-reporter'
+import { sendMB } from '@/infrastructure/event-tracking'
 import useEventListener from '@/shared/hooks/use-event-listener'
+import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
 import { useModalsContext } from '@/features/ide-react/context/modals-context'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useTranslation } from 'react-i18next'
 import { IdeEvents } from '@/features/ide-react/create-ide-event-emitter'
+import { useProjectFiles } from '@/features/ide-react/hooks/use-project-files'
+import { useEditorManagerContext } from './editor-manager-context'
+import {
+  extractMetaFromSnapshot,
+  teardownWorker,
+  MetaCache,
+} from '../util/extract-metadata-from-snapshot'
 
 export type Command = {
   caption: string
@@ -36,8 +41,6 @@ export type DocumentMetadata = {
 
 type DocumentsMetadata = Record<string, DocumentMetadata>
 
-type DocMetadataResponse = { docId: string; meta: DocumentMetadata }
-
 export const MetadataContext = createContext<
   | {
       commands: Command[]
@@ -49,26 +52,145 @@ export const MetadataContext = createContext<
 
 export const MetadataProvider: FC<React.PropsWithChildren> = ({ children }) => {
   const { t } = useTranslation()
-  const { eventEmitter, permissionsLevel, projectId } = useIdeReactContext()
+  const { eventEmitter, projectJoined } = useIdeReactContext()
   const { socket } = useConnectionContext()
-  const { onlineUsersCount } = useOnlineUsersContext()
   const permissions = usePermissionsContext()
-  const { currentDocument } = useEditorOpenDocContext()
   const { showGenericMessageModal } = useModalsContext()
+  const { files, refresh } = useProjectFiles()
+  const { openDocs } = useEditorManagerContext()
 
   const [documents, setDocuments] = useState<DocumentsMetadata>({})
 
-  const debouncerRef = useRef<Map<string, number>>(new Map()) // DocId => Timeout
+  const abortControllerRef = useRef<AbortController | null>(null)
+  const packageMappingRef = useRef<Record<string, Command[]> | null>(null)
+  const clientMetaTimerRef = useRef<number | null>(null)
+  const pendingBroadcastRef = useRef(false)
+  const broadcastAbortControllerRef = useRef<AbortController | null>(null)
+  const metaCacheRef = useRef<MetaCache>(new Map())
+  const metadataWorkerRef = useRef<Promise<Worker> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(clientMetaTimerRef.current ?? undefined)
+      abortControllerRef.current?.abort()
+      broadcastAbortControllerRef.current?.abort()
+      const workerPromise = metadataWorkerRef.current
+      metadataWorkerRef.current = null
+      if (workerPromise) {
+        workerPromise.then(worker => {
+          teardownWorker()
+          worker.terminate()
+        })
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('project:metadata', { detail: documents })
+    )
+  }, [documents])
+
+  const loadProjectMetaFromClient = useCallback(async () => {
+    if (!files) {
+      return
+    }
+    try {
+      abortControllerRef.current?.abort()
+      abortControllerRef.current = new AbortController()
+      const signal = abortControllerRef.current.signal
+
+      if (!packageMappingRef.current) {
+        const module =
+          await import('@/features/source-editor/languages/latex/completions/data/package-mapping.mjs')
+        packageMappingRef.current = module.default
+      }
+      if (signal.aborted) {
+        return
+      }
+
+      await refresh(signal)
+
+      if (signal.aborted) {
+        return
+      }
+
+      const t0 = performance.now()
+      // Started on first use: a worker torn down while it loads reports an error.
+      metadataWorkerRef.current ??=
+        import('../util/create-metadata-worker').then(
+          ({ createMetadataWorker }) => createMetadataWorker()
+        )
+      const worker = await metadataWorkerRef.current
+      const { result: projectMeta, cache } = await extractMetaFromSnapshot(
+        worker,
+        files,
+        packageMappingRef.current,
+        metaCacheRef.current
+      )
+
+      if (signal.aborted) {
+        return
+      }
+
+      metaCacheRef.current = cache
+      setDocuments(projectMeta)
+
+      sendMB('frontend-metadata-scan', {
+        duration: Math.ceil(performance.now() - t0),
+      })
+    } catch (error) {
+      captureException(error as Error)
+    }
+  }, [files, refresh])
+
+  const broadcastOnceSaved = useCallback(async () => {
+    broadcastAbortControllerRef.current?.abort()
+    const controller = new AbortController()
+    broadcastAbortControllerRef.current = controller
+    try {
+      // No timeout: the other clients read the edit from the server.
+      await openDocs.awaitBufferedOps(controller.signal)
+      if (!controller.signal.aborted) {
+        socket.emit('broadcastMetadataUpdated', () => {})
+      }
+    } catch (error) {
+      captureException(error as Error)
+    }
+  }, [openDocs, socket])
+
+  const scheduleLoadMetaFromClient = useCallback(
+    (shouldBroadcast: boolean) => {
+      if (shouldBroadcast) {
+        pendingBroadcastRef.current = true
+      }
+
+      if (clientMetaTimerRef.current != null) {
+        window.clearTimeout(clientMetaTimerRef.current)
+      }
+
+      clientMetaTimerRef.current = window.setTimeout(() => {
+        clientMetaTimerRef.current = null
+        const broadcast = pendingBroadcastRef.current
+        pendingBroadcastRef.current = false
+        // Apart from extracting, so other clients re-extract even if this
+        // extraction times out or fails.
+        if (broadcast) {
+          broadcastOnceSaved()
+        }
+        loadProjectMetaFromClient()
+      }, 2000)
+    },
+    [broadcastOnceSaved, loadProjectMetaFromClient]
+  )
 
   useEffect(() => {
     const handleEntityDeleted = ({
       detail: [entity],
     }: CustomEvent<IdeEvents['entity:deleted']>) => {
       if (entity.type === 'doc') {
-        setDocuments(documents => {
-          delete documents[entity.entity._id]
-          return { ...documents }
-        })
+        // No broadcast: entity:deleted fires on every client.
+        scheduleLoadMetaFromClient(false)
       }
     }
 
@@ -77,103 +199,48 @@ export const MetadataProvider: FC<React.PropsWithChildren> = ({ children }) => {
     return () => {
       eventEmitter.off('entity:deleted', handleEntityDeleted)
     }
-  }, [eventEmitter])
+  }, [eventEmitter, scheduleLoadMetaFromClient])
 
   useEffect(() => {
-    window.dispatchEvent(
-      new CustomEvent('project:metadata', { detail: documents })
-    )
-  }, [documents])
-
-  const onBroadcastDocMeta = useCallback((data: DocMetadataResponse) => {
-    const { docId, meta } = data
-    if (docId != null && meta != null) {
-      setDocuments(documents => ({ ...documents, [docId]: meta }))
+    if (!socket) {
+      return
     }
-  }, [])
 
-  const loadProjectMetaFromServer = useCallback(() => {
-    getJSON(`/project/${projectId}/metadata`)
-      .then((response: { projectMeta: DocumentsMetadata }) => {
-        const { projectMeta } = response
-        if (projectMeta) {
-          setDocuments(projectMeta)
-        }
-      })
-      .catch(debugConsole.error)
-  }, [projectId])
-
-  const loadDocMetaFromServer = useCallback(
-    (docId: string) => {
-      // Don't broadcast metadata when there are no other users in the
-      // project.
-      const broadcast = onlineUsersCount > 0
-      postJSON(`/project/${projectId}/doc/${docId}/metadata`, {
-        body: {
-          broadcast,
-        },
-      })
-        .then((response: DocMetadataResponse) => {
-          if (!broadcast && response) {
-            // handle the POST response like a broadcast event when there are no
-            // other users in the project.
-            onBroadcastDocMeta(response)
-          }
-        })
-        .catch(debugConsole.error)
-    },
-    [onBroadcastDocMeta, onlineUsersCount, projectId]
-  )
-
-  const scheduleLoadDocMetaFromServer = useCallback(
-    (docId: string) => {
-      if (permissionsLevel === 'readOnly') {
-        // The POST request is blocked for users without write permission.
-        // The user will not be able to consume the metadata for edits anyway.
+    const handleMetadataUpdated = (senderId: string) => {
+      if (senderId === socket.publicId) {
+        // We sent this broadcast, so we've already done the extraction
         return
       }
-      // Debounce loading labels with a timeout
-      const existingTimeout = debouncerRef.current.get(docId)
+      scheduleLoadMetaFromClient(false)
+    }
 
-      if (existingTimeout != null) {
-        window.clearTimeout(existingTimeout)
-        debouncerRef.current.delete(docId)
-      }
+    socket.on('metadata:updated', handleMetadataUpdated)
+    return () => {
+      socket.removeListener('metadata:updated', handleMetadataUpdated)
+    }
+  }, [socket, scheduleLoadMetaFromClient])
 
-      debouncerRef.current.set(
-        docId,
-        window.setTimeout(() => {
-          // TODO: wait for the document to be saved?
-          loadDocMetaFromServer(docId)
-          debouncerRef.current.delete(docId)
-        }, 2000)
-      )
-    },
-    [loadDocMetaFromServer, permissionsLevel]
-  )
-
-  const handleBroadcastDocMeta = useCallback(
-    (data: DocMetadataResponse) => {
-      onBroadcastDocMeta(data)
-    },
-    [onBroadcastDocMeta]
-  )
+  // TODO: remove with the doc metadata route, once no web server from before
+  // client-only extraction can answer it with broadcastDocMeta.
+  const handleBroadcastDocMeta = useCallback(() => {
+    scheduleLoadMetaFromClient(false)
+  }, [scheduleLoadMetaFromClient])
 
   useSocketListener(socket, 'broadcastDocMeta', handleBroadcastDocMeta)
 
   const handleMetadataOutdated = useCallback(() => {
-    if (currentDocument) {
-      scheduleLoadDocMetaFromServer(currentDocument.doc_id)
-    }
-  }, [currentDocument, scheduleLoadDocMetaFromServer])
+    scheduleLoadMetaFromClient(true)
+  }, [scheduleLoadMetaFromClient])
 
   useEventListener('editor:metadata-outdated', handleMetadataOutdated)
 
-  const permissionsRef = useRef(permissions)
+  const canWrite = permissions.write || permissions.trackedWrite
 
   useEffect(() => {
-    permissionsRef.current = permissions
-  }, [permissions])
+    if (projectJoined && canWrite && files) {
+      loadProjectMetaFromClient()
+    }
+  }, [projectJoined, canWrite, files, loadProjectMetaFromClient])
 
   useEffect(() => {
     const handleProjectJoined = ({
@@ -185,14 +252,6 @@ export const MetadataProvider: FC<React.PropsWithChildren> = ({ children }) => {
           t('project_renamed_or_deleted_detail')
         )
       }
-      window.setTimeout(() => {
-        if (
-          permissionsRef.current.write ||
-          permissionsRef.current.trackedWrite
-        ) {
-          loadProjectMetaFromServer()
-        }
-      }, 200)
     }
 
     eventEmitter.once('project:joined', handleProjectJoined)
@@ -200,7 +259,7 @@ export const MetadataProvider: FC<React.PropsWithChildren> = ({ children }) => {
     return () => {
       eventEmitter.off('project:joined', handleProjectJoined)
     }
-  }, [eventEmitter, loadProjectMetaFromServer, showGenericMessageModal, t])
+  }, [eventEmitter, showGenericMessageModal, t])
 
   const value = useMemo(() => {
     const docs = Object.values(documents)

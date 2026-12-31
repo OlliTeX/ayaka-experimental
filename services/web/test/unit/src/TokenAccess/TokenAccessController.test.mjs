@@ -84,13 +84,6 @@ describe('TokenAccessController', function () {
       },
     }
 
-    ctx.SplitTestHandler = {
-      promises: {
-        getAssignment: sinon.stub().resolves({ variant: 'default' }),
-        getAssignmentForUser: sinon.stub().resolves({ variant: 'default' }),
-      },
-    }
-
     ctx.CollaboratorsInviteHandler = {
       promises: {
         revokeInviteForUser: sinon.stub().resolves(),
@@ -188,13 +181,6 @@ describe('TokenAccessController', function () {
       '../../../../app/src/Features/Project/ProjectAuditLogHandler',
       () => ({
         default: ctx.ProjectAuditLogHandler,
-      })
-    )
-
-    vi.doMock(
-      '../../../../app/src/Features/SplitTests/SplitTestHandler',
-      () => ({
-        default: ctx.SplitTestHandler,
       })
     )
 
@@ -352,7 +338,7 @@ describe('TokenAccessController', function () {
         expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
           ctx.project._id,
           'project:membership:changed',
-          { members: true, invites: true }
+          { members: true, invites: true, accessRequests: true }
         )
       })
 
@@ -430,7 +416,7 @@ describe('TokenAccessController', function () {
         expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
           ctx.project._id,
           'project:membership:changed',
-          { members: true, invites: true }
+          { members: true, invites: true, accessRequests: true }
         )
       })
 
@@ -1062,94 +1048,81 @@ describe('TokenAccessController', function () {
       })
     })
 
-    describe('when link sharing changes test active', function () {
-      beforeEach(function (ctx) {
-        ctx.SplitTestHandler.promises.getAssignmentForUser.resolves({
-          variant: 'active',
-        })
-      })
-
-      describe('when user is not an invited editor and is a read write token member', function () {
-        beforeEach(async function (ctx) {
-          await new Promise(resolve => {
-            ctx.CollaboratorsGetter.promises.isUserInvitedReadWriteMemberOfProject.resolves(
-              false
-            )
-            ctx.CollaboratorsGetter.promises.userIsReadWriteTokenMember.resolves(
-              true
-            )
-            ctx.next.callsFake(() => resolve())
-            ctx.TokenAccessController.ensureUserCanUseSharingUpdatesConsentPage(
-              ctx.req,
-              ctx.res,
-              ctx.next
-            )
-          })
-        })
-
-        it('calls next', function (ctx) {
-          expect(
-            ctx.CollaboratorsGetter.promises
-              .isUserInvitedReadWriteMemberOfProject
-          ).to.have.been.calledWith(ctx.user._id, ctx.project._id.toString())
-          expect(
-            ctx.CollaboratorsGetter.promises.userIsReadWriteTokenMember
-          ).to.have.been.calledWith(ctx.user._id, ctx.project._id.toString())
-          expect(ctx.next).to.have.been.calledOnce
-          expect(ctx.next.firstCall.args[0]).to.not.exist
-        })
-      })
-
-      describe('when user is already an invited editor', function () {
-        beforeEach(async function (ctx) {
+    describe('when user is not an invited editor and is a read write token member', function () {
+      beforeEach(async function (ctx) {
+        await new Promise(resolve => {
           ctx.CollaboratorsGetter.promises.isUserInvitedReadWriteMemberOfProject.resolves(
-            true
-          )
-          await new Promise((resolve, reject) => {
-            ctx.AsyncFormHelper.redirect = sinon
-              .stub()
-              .callsFake(() => resolve())
-            ctx.TokenAccessController.ensureUserCanUseSharingUpdatesConsentPage(
-              ctx.req,
-              ctx.res,
-              ctx.rejectOnError(reject)
-            )
-          })
-        })
-
-        it('redirects to the project/editor', function (ctx) {
-          expect(ctx.AsyncFormHelper.redirect).to.have.been.calledWith(
-            ctx.req,
-            ctx.res,
-            `/project/${ctx.project._id}`
-          )
-        })
-      })
-
-      describe('when user not a read write token member', function () {
-        beforeEach(async function (ctx) {
-          ctx.CollaboratorsGetter.promises.userIsReadWriteTokenMember.resolves(
             false
           )
-          await new Promise((resolve, reject) => {
-            ctx.AsyncFormHelper.redirect = sinon
-              .stub()
-              .callsFake(() => resolve())
-            ctx.TokenAccessController.ensureUserCanUseSharingUpdatesConsentPage(
-              ctx.req,
-              ctx.res,
-              ctx.rejectOnError(reject)
-            )
-          })
-        })
-
-        it('redirects to the project/editor', function (ctx) {
-          expect(ctx.AsyncFormHelper.redirect).to.have.been.calledWith(
+          ctx.CollaboratorsGetter.promises.userIsReadWriteTokenMember.resolves(
+            true
+          )
+          ctx.next.callsFake(() => resolve())
+          ctx.TokenAccessController.ensureUserCanUseSharingUpdatesConsentPage(
             ctx.req,
             ctx.res,
-            `/project/${ctx.project._id}`
+            ctx.next
           )
         })
+      })
+
+      it('calls next', function (ctx) {
+        expect(
+          ctx.CollaboratorsGetter.promises.isUserInvitedReadWriteMemberOfProject
+        ).to.have.been.calledWith(ctx.user._id, ctx.project._id.toString())
+        expect(
+          ctx.CollaboratorsGetter.promises.userIsReadWriteTokenMember
+        ).to.have.been.calledWith(ctx.user._id, ctx.project._id.toString())
+        expect(ctx.next).to.have.been.calledOnce
+        expect(ctx.next.firstCall.args[0]).to.not.exist
+      })
+    })
+
+    describe('when user is already an invited editor', function () {
+      beforeEach(async function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserInvitedReadWriteMemberOfProject.resolves(
+          true
+        )
+        await new Promise((resolve, reject) => {
+          ctx.AsyncFormHelper.redirect = sinon.stub().callsFake(() => resolve())
+          ctx.TokenAccessController.ensureUserCanUseSharingUpdatesConsentPage(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+      })
+
+      it('redirects to the project/editor', function (ctx) {
+        expect(ctx.AsyncFormHelper.redirect).to.have.been.calledWith(
+          ctx.req,
+          ctx.res,
+          `/project/${ctx.project._id}`
+        )
+      })
+    })
+
+    describe('when user not a read write token member', function () {
+      beforeEach(async function (ctx) {
+        ctx.CollaboratorsGetter.promises.userIsReadWriteTokenMember.resolves(
+          false
+        )
+        await new Promise((resolve, reject) => {
+          ctx.AsyncFormHelper.redirect = sinon.stub().callsFake(() => resolve())
+          ctx.TokenAccessController.ensureUserCanUseSharingUpdatesConsentPage(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+      })
+
+      it('redirects to the project/editor', function (ctx) {
+        expect(ctx.AsyncFormHelper.redirect).to.have.been.calledWith(
+          ctx.req,
+          ctx.res,
+          `/project/${ctx.project._id}`
+        )
       })
     })
   })
@@ -1194,6 +1167,16 @@ describe('TokenAccessController', function () {
             PrivilegeLevels.READ_AND_WRITE
           )
           expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
+        })
+
+        it('emits a project membership changed event to refresh access requests', function (ctx) {
+          expect(
+            ctx.EditorRealTimeController.emitToRoom
+          ).to.have.been.calledWith(
+            ctx.project._id.toString(),
+            'project:membership:changed',
+            { members: true, accessRequests: true }
+          )
         })
       })
     })

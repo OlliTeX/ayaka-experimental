@@ -2,7 +2,7 @@ import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provi
 import DropdownMenuItem from '@/shared/components/dropdown/dropdown-menu-item'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
 import { isSmallDevice, sendMB } from '@/infrastructure/event-tracking'
-import { useDetachCompileContext as useCompileContext } from '@/shared/context/detach-compile-context'
+import usePdfDownload from '@/features/pdf-preview/hooks/use-pdf-download'
 import { useProjectContext } from '@/shared/context/project-context'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -44,53 +44,62 @@ export const DownloadProjectZip = () => {
 
 export const DownloadProjectPDF = () => {
   const { t } = useTranslation()
-  const { pdfDownloadUrl, pdfUrl } = useCompileContext()
+  // pdfDownloadUrl is only set for a complete PDF, so a partial one has no
+  // link to open: downloading it compiles the whole document first
+  const { pdfDownloadUrl, isPartialPdf, disabled, startDownload } =
+    usePdfDownload()
   const { projectId } = useProjectContext()
   const { sendEvent } = useEditorAnalytics()
-  const sendDownloadEvent = useCallback(() => {
-    sendEvent('download-pdf-button-click', {
-      projectId,
-      location: 'project-name-dropdown',
-      isSmallDevice,
-    })
-  }, [projectId, sendEvent])
+  const download = useCallback(
+    (location?: string) => {
+      sendEvent('download-pdf-button-click', {
+        projectId,
+        location,
+        isSmallDevice,
+      })
+      if (isPartialPdf) {
+        startDownload()
+      }
+    },
+    [isPartialPdf, projectId, sendEvent, startDownload]
+  )
 
   useCommandProvider(
     () => [
       {
         id: 'download-pdf',
-        disabled: !pdfUrl,
-        href: pdfDownloadUrl || pdfUrl,
+        disabled,
+        href: pdfDownloadUrl,
         handler: ({ location }) => {
-          sendEvent('download-pdf-button-click', {
-            projectId,
-            location,
-            isSmallDevice,
-          })
+          download(location)
         },
         label: t('download_as_pdf'),
       },
     ],
-    [t, pdfUrl, projectId, pdfDownloadUrl, sendEvent]
+    [t, disabled, pdfDownloadUrl, download]
   )
 
   const button = (
     <DropdownMenuItem
-      href={pdfDownloadUrl || pdfUrl}
+      href={pdfDownloadUrl}
       target="_blank"
       rel="noreferrer"
-      onClick={sendDownloadEvent}
-      disabled={!pdfUrl}
+      onClick={() => download('project-name-dropdown')}
+      disabled={disabled}
     >
       {t('download_as_pdf')}
     </DropdownMenuItem>
   )
 
-  if (!pdfUrl) {
+  if (disabled || isPartialPdf) {
     return (
       <OLTooltip
         id="tooltip-download-pdf-unavailable"
-        description={t('please_compile_pdf_before_download')}
+        description={
+          isPartialPdf
+            ? t('compile_whole_document_to_download_pdf')
+            : t('please_compile_pdf_before_download')
+        }
         overlayProps={{ placement: 'right', delay: 0 }}
       >
         <span>{button}</span>

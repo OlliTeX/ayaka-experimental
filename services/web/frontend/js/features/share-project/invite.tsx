@@ -33,7 +33,6 @@ function Invite({ projectName, email, submitHandler, isLoading }: InviteProps) {
             <OLButton
               variant="primary"
               size="lg"
-              disabled={isLoading}
               isLoading={isLoading}
               loadingLabel={`${t('joining')}…`}
               onClick={submitHandler}

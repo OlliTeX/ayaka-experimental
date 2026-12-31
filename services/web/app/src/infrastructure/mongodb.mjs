@@ -108,6 +108,10 @@ export const db = {
   projectHistorySizes: internalDb.collection('projectHistorySizes'),
   projectHistorySyncState: internalDb.collection('projectHistorySyncState'),
   projectInvites: internalDb.collection('projectInvites'),
+  projectReferences: libraryCollection('projectReferences'),
+  projectReferencesIndexStates: libraryCollection(
+    'projectReferencesIndexStates'
+  ),
   projects: internalDb.collection('projects'),
   publishers: internalDb.collection('publishers'),
   rooms: internalDb.collection('rooms'),
@@ -144,6 +148,16 @@ export async function cleanupTestDatabase() {
 
 export async function dropTestDatabase() {
   await MongoUtils.dropTestDatabase(mongoClient)
+}
+
+export async function closeConnectionForTests() {
+  const client = await connectionPromise
+  await client.close()
+
+  if (auxMongoClient) {
+    const auxClient = await auxConnectionPromise
+    await auxClient.close()
+  }
 }
 
 /**
@@ -198,6 +212,7 @@ export default {
   getCollectionInternal,
   cleanupTestDatabase,
   dropTestDatabase,
+  closeConnectionForTests,
   startSession,
   READ_PREFERENCE_PRIMARY,
   READ_PREFERENCE_SECONDARY,

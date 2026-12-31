@@ -122,9 +122,10 @@ describe('FeaturesUpdater', function () {
 
     ctx.InstitutionsFeatures = {
       promises: {
-        getInstitutionsFeatures: sinon
+        getInstitutionsPlanFeatures: sinon
           .stub()
           .resolves({ institutions: 'features' }),
+        getInstitutionsAddOns: sinon.stub().resolves({}),
       },
     }
 
@@ -158,7 +159,7 @@ describe('FeaturesUpdater', function () {
     ctx.SubscriptionViewModelBuilder = {
       promises: {
         getUsersSubscriptionDetails: sinon.stub().resolves({
-          bestSubscription: { type: 'individual' },
+          bestPaidSubscription: { type: 'individual' },
           individualSubscription: ctx.subscriptions.individual,
           memberGroupSubscriptions: [],
           managedGroupSubscriptions: [],
@@ -263,6 +264,69 @@ describe('FeaturesUpdater', function () {
     ctx.FeaturesUpdater = (await import(MODULE_PATH)).default
   })
 
+  describe('computeFeatureSources', function () {
+    beforeEach(function (ctx) {
+      ctx.SubscriptionLocator.promises.getUsersSubscription
+        .withArgs(ctx.user._id)
+        .resolves(null)
+      ctx.SubscriptionLocator.promises.getGroupSubscriptionsMemberOf
+        .withArgs(ctx.user._id)
+        .resolves([])
+      ctx.ReferalFeatures.promises.getBonusFeatures.resolves({})
+      ctx.V1SubscriptionManager.getGrandfatheredFeaturesForV1User
+        .withArgs(ctx.v1UserId)
+        .returns({})
+      ctx.InstitutionsFeatures.promises.getInstitutionsPlanFeatures.resolves({})
+      ctx.InstitutionsFeatures.promises.getInstitutionsAddOns.resolves({})
+    })
+
+    it('should label the commons licence and the AI bundle separately', async function (ctx) {
+      ctx.InstitutionsFeatures.promises.getInstitutionsPlanFeatures.resolves({
+        aiUsageQuota: 'free',
+      })
+      ctx.InstitutionsFeatures.promises.getInstitutionsAddOns.resolves({
+        aiUsageQuota: 'unlimited',
+      })
+
+      const sources = await ctx.FeaturesUpdater.promises.computeFeatureSources(
+        ctx.user._id
+      )
+
+      expect(
+        sources.map(({ source, features }) => [source, features.aiUsageQuota])
+      ).to.deep.include.members([
+        ['commons licence', 'free'],
+        ['commons AI bundle', 'unlimited'],
+      ])
+    })
+
+    it('should reduce to the same features as computeFeatures', async function (ctx) {
+      ctx.InstitutionsFeatures.promises.getInstitutionsPlanFeatures.resolves({
+        aiUsageQuota: 'free',
+      })
+      ctx.InstitutionsFeatures.promises.getInstitutionsAddOns.resolves({
+        aiUsageQuota: 'unlimited',
+      })
+
+      const sources = await ctx.FeaturesUpdater.promises.computeFeatureSources(
+        ctx.user._id
+      )
+      const features = await ctx.FeaturesUpdater.promises.computeFeatures(
+        ctx.user._id
+      )
+
+      const FeaturesHelper = (
+        await import('../../../../app/src/Features/Subscription/FeaturesHelper.mjs')
+      ).default
+      const merged = sources
+        .map(({ features }) => features)
+        .reduce((a, b) => FeaturesHelper.mergeFeatures(a, b))
+      expect(merged).to.deep.equal(features)
+      // the best tier across all sources wins, regardless of ordering
+      expect(features.aiUsageQuota).to.equal('unlimited')
+    })
+  })
+
   describe('computeFeatures', function () {
     describe('when userFeaturesDisabled is true for individual plan', function () {
       beforeEach(function (ctx) {
@@ -318,7 +382,8 @@ describe('FeaturesUpdater', function () {
       ctx.V1SubscriptionManager.getGrandfatheredFeaturesForV1User
         .withArgs(ctx.v1UserId)
         .returns({})
-      ctx.InstitutionsFeatures.promises.getInstitutionsFeatures.resolves({})
+      ctx.InstitutionsFeatures.promises.getInstitutionsPlanFeatures.resolves({})
+      ctx.InstitutionsFeatures.promises.getInstitutionsAddOns.resolves({})
     })
 
     describe('individual subscriber', function () {
@@ -497,7 +562,7 @@ describe('FeaturesUpdater', function () {
         }
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: { type: 'individual' },
+            bestPaidSubscription: { type: 'individual' },
             individualSubscription: trialingSubscription,
             memberGroupSubscriptions: [],
             managedGroupSubscriptions: [],
@@ -536,7 +601,7 @@ describe('FeaturesUpdater', function () {
         }
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: { type: 'individual' },
+            bestPaidSubscription: { type: 'individual' },
             individualSubscription: stripeSubscription,
             memberGroupSubscriptions: [],
             managedGroupSubscriptions: [],
@@ -572,7 +637,7 @@ describe('FeaturesUpdater', function () {
       beforeEach(async function (ctx) {
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: { type: 'commons' },
+            bestPaidSubscription: { type: 'free' },
             individualSubscription: null,
             memberGroupSubscriptions: [],
             managedGroupSubscriptions: [],
@@ -583,7 +648,7 @@ describe('FeaturesUpdater', function () {
         await waitForCustomerIoSync(ctx)
       })
 
-      it('should sync commons=true to customer.io', function (ctx) {
+      it('should sync commons=true and a free plan_type to customer.io', function (ctx) {
         expect(ctx.Modules.promises.hooks.fire).to.have.been.calledWith(
           'setUserProperties',
           ctx.user._id,
@@ -591,6 +656,8 @@ describe('FeaturesUpdater', function () {
             commons: true,
             group: false,
             individual_subscription: false,
+            plan_type: 'free',
+            display_plan_type: 'Free',
           })
         )
       })
@@ -600,9 +667,9 @@ describe('FeaturesUpdater', function () {
       beforeEach(async function (ctx) {
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: {
+            bestPaidSubscription: {
               type: 'individual',
-              plan: { planCode: 'individual-plan' },
+              plan: { planCode: 'collaborator', annual: false },
             },
             individualSubscription: ctx.subscriptions.individual,
             memberGroupSubscriptions: [],
@@ -637,13 +704,26 @@ describe('FeaturesUpdater', function () {
           })
         )
       })
+
+      it('should report the paid plan, not commons, as the plan_type', function (ctx) {
+        expect(ctx.Modules.promises.hooks.fire).to.have.been.calledWith(
+          'setUserProperties',
+          ctx.user._id,
+          sinon.match({
+            plan_type: 'standard',
+            display_plan_type: 'Standard',
+            plan_term_label: 'monthly',
+            ai_plan_term_label: 'monthly',
+          })
+        )
+      })
     })
 
     describe('when the user has no subscription', function () {
       beforeEach(async function (ctx) {
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: null,
+            bestPaidSubscription: null,
             individualSubscription: null,
             memberGroupSubscriptions: [],
             managedGroupSubscriptions: [],
@@ -662,6 +742,8 @@ describe('FeaturesUpdater', function () {
           group: false,
           commons: false,
           individual_subscription: false,
+          plan_term_label: '',
+          ai_plan_term_label: '',
         })
         expect(call.args[2]).to.not.have.property('payment_provider')
         expect(call.args[2]).to.not.have.property('trial_end_date')
@@ -676,7 +758,7 @@ describe('FeaturesUpdater', function () {
         }
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: { type: 'individual' },
+            bestPaidSubscription: { type: 'individual' },
             individualSubscription: pendingCancellationSubscription,
             memberGroupSubscriptions: [],
             managedGroupSubscriptions: [],
@@ -720,7 +802,7 @@ describe('FeaturesUpdater', function () {
       beforeEach(async function (ctx) {
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: {
+            bestPaidSubscription: {
               type: 'group',
               plan: {
                 planCode: 'group-plan-1',
@@ -775,7 +857,7 @@ describe('FeaturesUpdater', function () {
         const policyId = new ObjectId()
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: {
+            bestPaidSubscription: {
               type: 'group',
               plan: {
                 planCode: 'group-plan-1',
@@ -818,7 +900,7 @@ describe('FeaturesUpdater', function () {
       beforeEach(async function (ctx) {
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: {
+            bestPaidSubscription: {
               type: 'group',
               plan: {
                 planCode: 'group-plan-1',
@@ -862,7 +944,7 @@ describe('FeaturesUpdater', function () {
       it("should set group_role to '' when the user is not in any group", async function (ctx) {
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: { type: 'free' },
+            bestPaidSubscription: { type: 'free' },
             individualSubscription: null,
             memberGroupSubscriptions: [],
             managedGroupSubscriptions: [],
@@ -880,7 +962,7 @@ describe('FeaturesUpdater', function () {
       it("should set group_role to 'member' when the user only belongs to a group as a member", async function (ctx) {
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: { type: 'free' },
+            bestPaidSubscription: { type: 'free' },
             individualSubscription: null,
             memberGroupSubscriptions: [{ _id: new ObjectId() }],
             managedGroupSubscriptions: [],
@@ -898,7 +980,7 @@ describe('FeaturesUpdater', function () {
       it("should set group_role to 'manager' when the user manages a group they don't own", async function (ctx) {
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: { type: 'free' },
+            bestPaidSubscription: { type: 'free' },
             individualSubscription: null,
             memberGroupSubscriptions: [],
             managedGroupSubscriptions: [{ admin_id: { _id: new ObjectId() } }],
@@ -916,7 +998,7 @@ describe('FeaturesUpdater', function () {
       it("should set group_role to 'admin' when the user owns a group", async function (ctx) {
         ctx.SubscriptionViewModelBuilder.promises.getUsersSubscriptionDetails.resolves(
           {
-            bestSubscription: { type: 'free' },
+            bestPaidSubscription: { type: 'free' },
             individualSubscription: null,
             memberGroupSubscriptions: [],
             managedGroupSubscriptions: [{ admin_id: { _id: ctx.user._id } }],
@@ -964,7 +1046,7 @@ describe('FeaturesUpdater', function () {
       it('should fire module hook to unlink dropbox', function (ctx) {
         expect(ctx.Modules.promises.hooks.fire).to.have.been.calledWith(
           'removeDropbox',
-          ctx.user._id,
+          ctx.user._id.toString(),
           'test'
         )
       })

@@ -13,6 +13,7 @@ import type { PermissionsLevel } from '@/features/ide-react/types/permissions'
 describe('<OptimizeCompilesSetting />', function () {
   afterEach(function () {
     window.metaAttributesCache.delete('ol-canUsePng2Pdf')
+    window.metaAttributesCache.delete('ol-canUseOptimizedCompiles')
     localStorage.clear()
     fetchMock.removeRoutes().clearHistory()
   })
@@ -58,6 +59,27 @@ describe('<OptimizeCompilesSetting />', function () {
 
     const toggle = screen.getByLabelText('Optimise images (recommended)')
     expect((toggle as HTMLInputElement).checked).to.be.false
+  })
+
+  it('persists optimizedCompiles when that capability is enabled', async function () {
+    window.metaAttributesCache.set('ol-canUseOptimizedCompiles', true)
+    renderSetting()
+
+    const saveSettingsMock = fetchMock.post(
+      `express:/project/:projectId/settings`,
+      { status: 200 },
+      { delay: 0 }
+    )
+
+    const toggle = screen.getByLabelText('Optimise images (recommended)')
+    await userEvent.click(toggle)
+
+    expect(
+      saveSettingsMock.callHistory.called(
+        `/project/${projectDefaults._id}/settings`,
+        { body: { optimizedCompiles: false } }
+      )
+    ).to.be.true
   })
 
   it('persists the setting to the project when toggled', async function () {

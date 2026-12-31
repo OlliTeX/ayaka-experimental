@@ -3,6 +3,8 @@ const modulePath = '../../../../app/js/HttpController.js'
 const SandboxedModule = require('sandboxed-module')
 const Errors = require('../../../../app/js/Errors.js')
 
+const MAX_DOC_LENGTH = 2 * 1024 * 1024
+
 describe('HttpController', function () {
   beforeEach(function () {
     this.project_id = 'aaaaaaaaaaaaaaaaaaaaaaaa'
@@ -22,6 +24,7 @@ describe('HttpController', function () {
       promises: {
         getDocAndRecentOpsWithLock: sinon.stub(),
         getCommentWithLock: sinon.stub(),
+        addCommentWithLock: sinon.stub().resolves(),
         setDocWithLock: sinon.stub(),
         flushDocIfLoadedWithLock: sinon.stub().resolves(),
         flushAndDeleteDocWithLock: sinon.stub().resolves(),
@@ -29,6 +32,11 @@ describe('HttpController', function () {
         updateCommentStateWithLock: sinon.stub().resolves(),
         deleteCommentWithLock: sinon.stub().resolves(),
         appendToDocWithLock: sinon.stub(),
+        addBibtexEntriesWithLock: sinon.stub(),
+        editBibtexEntryWithLock: sinon.stub(),
+        deleteBibtexEntriesWithLock: sinon.stub(),
+        replaceInDocWithLock: sinon.stub(),
+        setDocIfVersionWithLock: sinon.stub(),
       },
     }
 
@@ -86,7 +94,7 @@ describe('HttpController', function () {
         './Errors': Errors,
         './Utils': this.Utils,
         './HistoryConversions': this.HistoryConversions,
-        '@overleaf/settings': { max_doc_length: 2 * 1024 * 1024 },
+        '@overleaf/settings': { max_doc_length: MAX_DOC_LENGTH },
       },
     })
   })
@@ -787,6 +795,65 @@ describe('HttpController', function () {
     })
   })
 
+  describe('addComment', function () {
+    beforeEach(function () {
+      this.thread_id = 'eeeeeeeeeeeeeeeeeeeeeeee'
+      this.user_id = 'dddddddddddddddddddddddd'
+      this.text = 'Introduction'
+      this.offset = 42
+      this.version = 7
+      this.req = {
+        params: {
+          project_id: this.project_id,
+          doc_id: this.doc_id,
+        },
+        query: {},
+        body: {
+          thread_id: this.thread_id,
+          user_id: this.user_id,
+          text: this.text,
+          offset: this.offset,
+          version: this.version,
+        },
+      }
+    })
+
+    describe('successfully', function () {
+      beforeEach(async function () {
+        await this.HttpController.addComment(this.req, this.res, this.next)
+      })
+
+      it('should add the comment under the document lock', function () {
+        this.DocumentManager.promises.addCommentWithLock.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          this.thread_id,
+          this.user_id,
+          this.text,
+          this.offset,
+          this.version
+        )
+      })
+
+      it('should return a successful No Content response', function () {
+        this.res.sendStatus.calledWith(204).should.equal(true)
+      })
+    })
+
+    describe('when an error occurs', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.addCommentWithLock.rejects(
+          new Error('oops')
+        )
+        await this.HttpController.addComment(this.req, this.res, this.next)
+      })
+
+      it('should call next with the error', function () {
+        this.next.calledWith(sinon.match.instanceOf(Error)).should.equal(true)
+      })
+    })
+  })
+
   describe('resolveComment', function () {
     beforeEach(function () {
       this.user_id = 'dddddddddddddddddddddddd'
@@ -1431,6 +1498,476 @@ describe('HttpController', function () {
 
       it('should send back a 422 response', function () {
         this.res.sendStatus.calledWith(422).should.equal(true)
+      })
+    })
+  })
+
+  describe('addBibtexEntries', function () {
+    beforeEach(function () {
+      this.bibtex = '@misc{a,}'
+      this.user_id = 'dddddddddddddddddddddddd'
+      this.req = {
+        headers: {},
+        params: {
+          project_id: this.project_id,
+          doc_id: this.doc_id,
+        },
+        query: {},
+        body: {
+          bibtex: this.bibtex,
+          source: this.source,
+          user_id: this.user_id,
+        },
+      }
+    })
+
+    describe('successfully', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.addBibtexEntriesWithLock.resolves({
+          rev: '123',
+          keys: ['a'],
+        })
+        await this.HttpController.addBibtexEntries(
+          this.req,
+          this.res,
+          this.next
+        )
+      })
+
+      it('should append the entries to the doc', function () {
+        this.DocumentManager.promises.addBibtexEntriesWithLock.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          this.bibtex,
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should return the keys the entries were given', function () {
+        this.res.json.should.have.been.calledWithMatch({ keys: ['a'] })
+      })
+
+      it('should time the request', function () {
+        this.Metrics.Timer.prototype.done.called.should.equal(true)
+      })
+    })
+
+    describe('when an error occurs', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.addBibtexEntriesWithLock.rejects(
+          new Error('oops')
+        )
+        await this.HttpController.addBibtexEntries(
+          this.req,
+          this.res,
+          this.next
+        )
+      })
+
+      it('should call next with the error', function () {
+        this.next.calledWith(sinon.match.instanceOf(Error)).should.equal(true)
+      })
+    })
+
+    describe('when the doc would become too large', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.addBibtexEntriesWithLock.rejects(
+          new Errors.FileTooLargeError()
+        )
+        await this.HttpController.addBibtexEntries(
+          this.req,
+          this.res,
+          this.next
+        )
+      })
+
+      it('should send back a 422 response naming the limit', function () {
+        this.res.status.should.have.been.calledWith(422)
+        this.res.json.should.have.been.calledWith({
+          code: 'file_too_large',
+          limit: MAX_DOC_LENGTH,
+        })
+      })
+    })
+  })
+
+  describe('editBibtexEntry', function () {
+    beforeEach(function () {
+      this.bibtex = '@misc{b,}'
+      this.user_id = 'dddddddddddddddddddddddd'
+      this.req = {
+        headers: {},
+        params: {
+          project_id: this.project_id,
+          doc_id: this.doc_id,
+        },
+        query: {},
+        body: {
+          oldKey: 'a',
+          bibtex: this.bibtex,
+          source: this.source,
+          user_id: this.user_id,
+        },
+      }
+    })
+
+    describe('successfully', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.editBibtexEntryWithLock.resolves({
+          rev: '123',
+          key: 'b',
+        })
+        await this.HttpController.editBibtexEntry(this.req, this.res, this.next)
+      })
+
+      it('should edit the entry in the doc', function () {
+        this.DocumentManager.promises.editBibtexEntryWithLock.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          'a',
+          this.bibtex,
+          this.source,
+          this.user_id
+        )
+      })
+
+      it('should return the key the entry now has', function () {
+        this.res.json.should.have.been.calledWithMatch({ key: 'b' })
+      })
+
+      it('should time the request', function () {
+        this.Metrics.Timer.prototype.done.called.should.equal(true)
+      })
+    })
+
+    describe('when an error occurs', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.editBibtexEntryWithLock.rejects(
+          new Error('oops')
+        )
+        await this.HttpController.editBibtexEntry(this.req, this.res, this.next)
+      })
+
+      it('should call next with the error', function () {
+        this.next.calledWith(sinon.match.instanceOf(Error)).should.equal(true)
+      })
+    })
+
+    describe('when the doc would become too large', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.editBibtexEntryWithLock.rejects(
+          new Errors.FileTooLargeError()
+        )
+        await this.HttpController.editBibtexEntry(this.req, this.res, this.next)
+      })
+
+      it('should send back a 422 response naming the limit', function () {
+        this.res.status.should.have.been.calledWith(422)
+        this.res.json.should.have.been.calledWith({
+          code: 'file_too_large',
+          limit: MAX_DOC_LENGTH,
+        })
+      })
+    })
+
+    describe('when the new key belongs to another entry', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.editBibtexEntryWithLock.rejects(
+          new Errors.DuplicateCitationKeyError('new key already exists in doc')
+        )
+        await this.HttpController.editBibtexEntry(this.req, this.res, this.next)
+      })
+
+      it('should send back a 422 response with the duplicate key code', function () {
+        this.res.status.should.have.been.calledWith(422)
+        this.res.json.should.have.been.calledWith({
+          code: 'duplicate_citation_key',
+        })
+      })
+
+      it('should not call next', function () {
+        this.next.should.not.have.been.called
+      })
+    })
+  })
+
+  describe('deleteBibtexEntries', function () {
+    beforeEach(function () {
+      this.user_id = 'dddddddddddddddddddddddd'
+      this.req = {
+        headers: {},
+        params: {
+          project_id: this.project_id,
+          doc_id: this.doc_id,
+        },
+        query: {},
+        body: {
+          keys: ['a', 'b'],
+          source: this.source,
+          user_id: this.user_id,
+        },
+      }
+    })
+
+    describe('successfully', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.deleteBibtexEntriesWithLock.resolves({
+          rev: '123',
+          keys: ['a', 'b'],
+        })
+        await this.HttpController.deleteBibtexEntries(
+          this.req,
+          this.res,
+          this.next
+        )
+      })
+
+      it('should delete the entries from the doc', function () {
+        this.DocumentManager.promises.deleteBibtexEntriesWithLock.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          this.user_id,
+          ['a', 'b'],
+          this.source
+        )
+      })
+
+      it('should return the keys that were deleted', function () {
+        this.res.json.should.have.been.calledWithMatch({ keys: ['a', 'b'] })
+      })
+
+      it('should time the request', function () {
+        this.Metrics.Timer.prototype.done.called.should.equal(true)
+      })
+    })
+
+    describe('when an error occurs', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.deleteBibtexEntriesWithLock.rejects(
+          new Error('oops')
+        )
+        await this.HttpController.deleteBibtexEntries(
+          this.req,
+          this.res,
+          this.next
+        )
+      })
+
+      it('should call next with the error', function () {
+        this.next.calledWith(sinon.match.instanceOf(Error)).should.equal(true)
+      })
+    })
+
+    describe('when the doc is too large', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.deleteBibtexEntriesWithLock.rejects(
+          new Errors.FileTooLargeError()
+        )
+        await this.HttpController.deleteBibtexEntries(
+          this.req,
+          this.res,
+          this.next
+        )
+      })
+
+      it('should send back a 422 response naming the limit', function () {
+        this.res.status.should.have.been.calledWith(422)
+        this.res.json.should.have.been.calledWith({
+          code: 'file_too_large',
+          limit: MAX_DOC_LENGTH,
+        })
+      })
+    })
+  })
+
+  describe('replaceInDoc', function () {
+    beforeEach(function () {
+      this.user_id = 'dddddddddddddddddddddddd'
+      this.req = {
+        headers: {},
+        params: {
+          project_id: this.project_id,
+          doc_id: this.doc_id,
+        },
+        query: {},
+        body: {
+          edits: [{ oldText: 'one', newText: 'two', replaceAll: true }],
+          source: this.source,
+          user_id: this.user_id,
+          trackChanges: true,
+        },
+      }
+    })
+
+    describe('successfully', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.replaceInDocWithLock.resolves({
+          rev: '123',
+          replacements: 2,
+        })
+        await this.HttpController.replaceInDoc(this.req, this.res, this.next)
+      })
+
+      it('should replace the text in the doc', function () {
+        this.DocumentManager.promises.replaceInDocWithLock.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          [{ oldText: 'one', newText: 'two', replaceAll: true }],
+          this.source,
+          this.user_id,
+          true
+        )
+      })
+
+      it('should return the number of replacements', function () {
+        this.res.json.should.have.been.calledWithMatch({ replacements: 2 })
+      })
+
+      it('should time the request', function () {
+        this.Metrics.Timer.prototype.done.called.should.equal(true)
+      })
+    })
+
+    describe('when the text does not match exactly once', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.replaceInDocWithLock.rejects(
+          new Errors.TextMatchError(3, 1)
+        )
+        await this.HttpController.replaceInDoc(this.req, this.res, this.next)
+      })
+
+      it('should send back a 422 response with the edit and its number of matches', function () {
+        this.res.status.should.have.been.calledWith(422)
+        this.res.json.should.have.been.calledWith({
+          code: 'text_match',
+          matches: 3,
+          edit: 1,
+        })
+      })
+    })
+
+    describe('when the doc would become too large', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.replaceInDocWithLock.rejects(
+          new Errors.FileTooLargeError()
+        )
+        await this.HttpController.replaceInDoc(this.req, this.res, this.next)
+      })
+
+      it('should send back a 422 response naming the limit', function () {
+        this.res.status.should.have.been.calledWith(422)
+        this.res.json.should.have.been.calledWith({
+          code: 'file_too_large',
+          limit: MAX_DOC_LENGTH,
+        })
+      })
+    })
+
+    describe('when an error occurs', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.replaceInDocWithLock.rejects(
+          new Error('oops')
+        )
+        await this.HttpController.replaceInDoc(this.req, this.res, this.next)
+      })
+
+      it('should call next with the error', function () {
+        this.next.calledWith(sinon.match.instanceOf(Error)).should.equal(true)
+      })
+    })
+  })
+
+  describe('setDocIfVersion', function () {
+    beforeEach(function () {
+      this.user_id = 'dddddddddddddddddddddddd'
+      this.req = {
+        headers: {},
+        params: {
+          project_id: this.project_id,
+          doc_id: this.doc_id,
+        },
+        query: {},
+        body: {
+          lines: ['one', 'two'],
+          version: 42,
+          source: this.source,
+          user_id: this.user_id,
+          trackChanges: true,
+        },
+      }
+    })
+
+    describe('successfully', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.setDocIfVersionWithLock.resolves({
+          rev: '123',
+          version: 43,
+        })
+        await this.HttpController.setDocIfVersion(this.req, this.res, this.next)
+      })
+
+      it('should set the doc at the version', function () {
+        this.DocumentManager.promises.setDocIfVersionWithLock.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          ['one', 'two'],
+          42,
+          this.source,
+          this.user_id,
+          true
+        )
+      })
+
+      it('should return the new version', function () {
+        this.res.json.should.have.been.calledWithMatch({ version: 43 })
+      })
+    })
+
+    describe('when the doc is at another version', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.setDocIfVersionWithLock.rejects(
+          new Errors.VersionMismatchError(44)
+        )
+        await this.HttpController.setDocIfVersion(this.req, this.res, this.next)
+      })
+
+      it('should send back a 409 response with the current version', function () {
+        this.res.status.should.have.been.calledWith(409)
+        this.res.json.should.have.been.calledWith({
+          code: 'version_mismatch',
+          version: 44,
+        })
+      })
+    })
+
+    describe('when the doc would become too large', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.setDocIfVersionWithLock.rejects(
+          new Errors.FileTooLargeError()
+        )
+        await this.HttpController.setDocIfVersion(this.req, this.res, this.next)
+      })
+
+      it('should send back a 422 response naming the limit', function () {
+        this.res.status.should.have.been.calledWith(422)
+        this.res.json.should.have.been.calledWith({
+          code: 'file_too_large',
+          limit: MAX_DOC_LENGTH,
+        })
+      })
+    })
+
+    describe('when an error occurs', function () {
+      beforeEach(async function () {
+        this.DocumentManager.promises.setDocIfVersionWithLock.rejects(
+          new Error('oops')
+        )
+        await this.HttpController.setDocIfVersion(this.req, this.res, this.next)
+      })
+
+      it('should call next with the error', function () {
+        this.next.calledWith(sinon.match.instanceOf(Error)).should.equal(true)
       })
     })
   })
