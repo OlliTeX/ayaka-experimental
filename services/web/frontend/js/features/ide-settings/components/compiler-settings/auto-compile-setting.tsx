@@ -14,7 +14,7 @@ export default function AutoCompileSetting() {
   return (
     <ToggleSetting
       id="autoCompile"
-      label={t('autocompile')}
+      label={t('auto_compile')}
       description={t('automatically_recompile_the_project_as_you_edit')}
       checked={autoCompile}
       onChange={changeAutoCompile}
