@@ -4,8 +4,11 @@ import { sendMB } from '../../../infrastructure/event-tracking'
 import { useTranslation } from 'react-i18next'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
-import { getFileExtension } from '../utils/file'
+import SplitTestBadge from '@/shared/components/split-test-badge'
+import { getFileExtension, isMarkdownFile } from '../utils/file'
 import { isVisualEditorAvailable } from '../utils/visual-editor'
+import { useReviewPanelOverridesVisualEditor } from '../hooks/use-review-panel-overrides-visual-editor'
+import { useRailContext } from '@/features/ide-react/context/rail-context'
 
 function EditorSwitch() {
   const { t } = useTranslation()
@@ -17,6 +20,8 @@ function EditorSwitch() {
   const richTextAvailable = openDocName
     ? isVisualEditorAvailable(openDocName)
     : false
+  const reviewPanelOverridesVisualEditor = useReviewPanelOverridesVisualEditor()
+  const { setIsOpen: setRailIsOpen } = useRailContext()
   const extension = getFileExtension(openDocName || '') ?? ''
 
   const handleChange = useCallback(
@@ -30,13 +35,19 @@ function EditorSwitch() {
 
         case 'rich-text':
           setVisual(true)
+          if (reviewPanelOverridesVisualEditor) {
+            setRailIsOpen(false)
+          }
           break
       }
 
       sendMB('editor-switch-change', { editorType, extension })
     },
-    [extension, setVisual]
+    [extension, setVisual, reviewPanelOverridesVisualEditor, setRailIsOpen]
   )
+
+  const showVisualChecked =
+    richTextAvailable && visual && !reviewPanelOverridesVisualEditor
 
   return (
     <div
@@ -53,7 +64,7 @@ function EditorSwitch() {
             value="cm6"
             id={inputId}
             className="toggle-switch-input"
-            checked={!richTextAvailable || !visual}
+            checked={!showVisualChecked}
             onChange={handleChange}
           />
           <label htmlFor={inputId} className="toggle-switch-label">
@@ -61,12 +72,18 @@ function EditorSwitch() {
           </label>
 
           <RichTextToggle
-            checked={richTextAvailable && visual}
+            checked={showVisualChecked}
             disabled={!richTextAvailable}
             handleChange={handleChange}
           />
         </fieldset>
       </form>
+      {isMarkdownFile(openDocName || '') && (
+        <SplitTestBadge
+          splitTestName="markdown-visual"
+          displayOnVariants={['enabled']}
+        />
+      )}
     </div>
   )
 }

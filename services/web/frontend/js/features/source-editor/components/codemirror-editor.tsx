@@ -30,6 +30,7 @@ import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
 import UpgradeTrackChangesModal from '@/features/review-panel/components/upgrade-track-changes-modal'
+import { useReviewPanelOverridesVisualEditor } from '../hooks/use-review-panel-overrides-visual-editor'
 
 // TODO: remove this when definitely no longer used
 export * from './codemirror-context'
@@ -48,9 +49,11 @@ function CodeMirrorEditor() {
   const editContextEnabled = useFeatureFlag('edit-context')
   const { openDocName, currentDocumentId } = useEditorOpenDocContext()
   const { showVisual } = useEditorPropertiesContext()
+  const reviewPanelOverridesVisualEditor =
+    useReviewPanelOverridesVisualEditor()
 
   const VisualEditor =
-    showVisual && openDocName != null
+    showVisual && !reviewPanelOverridesVisualEditor && openDocName != null
       ? getVisualEditorComponent(openDocName)
       : null
 
