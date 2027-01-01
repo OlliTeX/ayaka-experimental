@@ -7,6 +7,7 @@ export type Options = {
   fontSize: number
   fontFamily: FontFamily
   lineHeight: LineHeight
+  dark: boolean
 }
 
 const optionsThemeConf = new Compartment()
@@ -22,11 +23,13 @@ const createThemeFromOptions = ({
   fontSize = 12,
   fontFamily = 'monaco',
   lineHeight = 'normal',
+  dark,
 }: Options) => {
   // Theme styles that depend on settings
   const styles = userStyles({ fontSize, fontFamily, lineHeight })
 
   return [
+    dark ? darkTheme : lightTheme,
     EditorView.editorAttributes.of({
       style: Object.entries({
         '--font-size': styles.fontSize,
@@ -45,15 +48,40 @@ const createThemeFromOptions = ({
   ]
 }
 
-const baseTheme = EditorView.theme({
+const lightTheme = EditorView.theme({
   '&.cm-editor.cm-editor': {
     colorScheme: 'light',
+    backgroundColor: 'var(--bg-light-primary)',
   },
+  '.cm-content': {
+    color: '#000',
+  },
+})
+
+// Colours from the overleaf_dark editor theme
+const darkTheme = EditorView.theme(
+  {
+    '&.cm-editor.cm-editor': {
+      colorScheme: 'dark',
+      backgroundColor: '#1b222c',
+    },
+    '.cm-content': {
+      color: '#f8f8f2',
+    },
+    '.cm-gutters': {
+      backgroundColor: '#1b222c',
+      borderRightColor: 'transparent',
+      color: 'rgb(144, 145, 148)',
+    },
+  },
+  { dark: true }
+)
+
+const baseTheme = EditorView.theme({
   '.cm-content': {
     fontSize: 'var(--font-size)',
     fontFamily: 'var(--source-font-family)',
     lineHeight: 'var(--line-height)',
-    color: '#000',
   },
   '.cm-gutters': {
     fontSize: 'var(--font-size)',

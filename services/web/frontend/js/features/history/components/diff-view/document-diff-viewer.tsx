@@ -9,6 +9,7 @@ import { EditorView, lineNumbers } from '@codemirror/view'
 import { indentationMarkers } from '@replit/codemirror-indentation-markers'
 import { highlights, setHighlightsEffect } from '../../extensions/highlights'
 import { useUserSettingsContext } from '@/shared/context/user-settings-context'
+import { useIsActiveEditorThemeDark } from '@/shared/hooks/use-active-editor-theme'
 import { theme, Options, setOptionsTheme } from '../../extensions/theme'
 import { indentUnit } from '@codemirror/language'
 import { Highlight } from '../../services/types/doc'
@@ -47,6 +48,7 @@ function DocumentDiffViewer({
 }) {
   const { userSettings } = useUserSettingsContext()
   const { fontFamily, fontSize, lineHeight } = userSettings
+  const dark = useIsActiveEditorThemeDark()
   const isMounted = useIsMounted()
   const { t } = useTranslation()
 
@@ -57,6 +59,7 @@ function DocumentDiffViewer({
         fontSize,
         fontFamily,
         lineHeight,
+        dark,
       }),
     })
   })
@@ -115,17 +118,18 @@ function DocumentDiffViewer({
     })
   }, [doc, highlights, view])
 
-  // Update the document diff viewer theme whenever the font size, font family
-  // or line height user setting changes
+  // Update the document diff viewer theme whenever the font size, font family,
+  // line height or editor theme changes
   useEffect(() => {
     view.dispatch(
       setOptionsTheme({
         fontSize,
         fontFamily,
         lineHeight,
+        dark,
       })
     )
-  }, [view, fontSize, fontFamily, lineHeight])
+  }, [view, fontSize, fontFamily, lineHeight, dark])
 
   return (
     <div className="document-diff-container">
