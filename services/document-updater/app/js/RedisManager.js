@@ -25,6 +25,8 @@ const logHashReadErrors = Settings.documentupdater?.logHashErrors?.read
 
 const MEGABYTES = 1024 * 1024
 const MAX_RANGES_SIZE = 3 * MEGABYTES
+const DOC_TRACKED_CHANGES_BUCKETS = [0, 1, 10, 50, 200, 500, 1000, 2000]
+const DOC_COMMENTS_BUCKETS = [0, 1, 10, 50, 100, 500]
 
 const keys = Settings.redis.documentupdater.key_schema
 
@@ -70,6 +72,20 @@ const RedisManager = {
       { projectId, docId, version, docHash, pathname, projectHistoryId },
       'putting doc in redis'
     )
+    if (shareJSTextOT) {
+      metrics.histogram(
+        'redis.docTrackedChanges',
+        ranges?.changes?.length ?? 0,
+        DOC_TRACKED_CHANGES_BUCKETS,
+        { status: 'set' }
+      )
+      metrics.histogram(
+        'redis.docComments',
+        ranges?.comments?.length ?? 0,
+        DOC_COMMENTS_BUCKETS,
+        { status: 'set' }
+      )
+    }
     ranges = RedisManager._serializeRanges(ranges)
 
     // update docsInProject set before writing doc contents

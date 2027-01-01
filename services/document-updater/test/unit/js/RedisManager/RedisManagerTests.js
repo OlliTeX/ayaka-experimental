@@ -77,6 +77,7 @@ describe('RedisManager', function () {
         './Metrics': (this.metrics = {
           inc: sinon.stub(),
           summary: sinon.stub(),
+          histogram: sinon.stub(),
           Timer: class Timer {
             constructor() {
               this.start = new Date()
@@ -842,6 +843,131 @@ describe('RedisManager', function () {
           [`Pathname:${this.docId}`]: this.pathname,
           [`ProjectHistoryId:${this.docId}`]: this.projectHistoryId,
         })
+      })
+
+      it('should record no tracked changes', function () {
+        this.metrics.histogram.should.have.been.calledWith(
+          'redis.docTrackedChanges',
+          0,
+          [0, 1, 10, 50, 200, 500, 1000, 2000],
+          { status: 'set' }
+        )
+      })
+
+      it('should record no comments', function () {
+        this.metrics.histogram.should.have.been.calledWith(
+          'redis.docComments',
+          0,
+          [0, 1, 10, 50, 100, 500],
+          { status: 'set' }
+        )
+      })
+    })
+
+    describe('with no ranges', function () {
+      beforeEach(async function () {
+        await this.RedisManager.promises.putDocInMemory(
+          this.project_id,
+          this.docId,
+          this.lines,
+          this.version,
+          undefined,
+          [],
+          this.pathname,
+          this.projectHistoryId,
+          this.historyRangesSupport
+        )
+      })
+
+      it('should record no tracked changes', function () {
+        this.metrics.histogram.should.have.been.calledWith(
+          'redis.docTrackedChanges',
+          0,
+          [0, 1, 10, 50, 200, 500, 1000, 2000],
+          { status: 'set' }
+        )
+      })
+
+      it('should record no comments', function () {
+        this.metrics.histogram.should.have.been.calledWith(
+          'redis.docComments',
+          0,
+          [0, 1, 10, 50, 100, 500],
+          { status: 'set' }
+        )
+      })
+    })
+
+    describe('with tracked changes and comments', function () {
+      beforeEach(async function () {
+        await this.RedisManager.promises.putDocInMemory(
+          this.project_id,
+          this.docId,
+          this.lines,
+          this.version,
+          {
+            changes: [
+              { id: 'change-1' },
+              { id: 'change-2' },
+              { id: 'change-3' },
+            ],
+            comments: [{ id: 'comment-1' }, { id: 'comment-2' }],
+          },
+          this.resolvedCommentIds,
+          this.pathname,
+          this.projectHistoryId,
+          this.historyRangesSupport
+        )
+      })
+
+      it('should record how many tracked changes the doc has', function () {
+        this.metrics.histogram.should.have.been.calledWith(
+          'redis.docTrackedChanges',
+          3,
+          [0, 1, 10, 50, 200, 500, 1000, 2000],
+          { status: 'set' }
+        )
+      })
+
+      it('should record how many comments the doc has', function () {
+        this.metrics.histogram.should.have.been.calledWith(
+          'redis.docComments',
+          2,
+          [0, 1, 10, 50, 100, 500],
+          { status: 'set' }
+        )
+      })
+    })
+
+    describe('with a history-ot doc', function () {
+      it('should record tracked changes and comments for sharejs docs only', async function () {
+        this.multi.exec.resolves([0])
+        await this.RedisManager.promises.putDocInMemory(
+          this.project_id,
+          this.docId,
+          { content: 'hello' },
+          this.version,
+          {},
+          [],
+          this.pathname,
+          this.projectHistoryId,
+          this.historyRangesSupport
+        )
+        await this.RedisManager.promises.putDocInMemory(
+          this.project_id,
+          this.docId,
+          this.lines,
+          this.version,
+          {},
+          [],
+          this.pathname,
+          this.projectHistoryId,
+          this.historyRangesSupport
+        )
+        expect(this.metrics.histogram.withArgs('redis.docTrackedChanges')).to
+          .have.been.calledOnce
+        expect(this.metrics.histogram.withArgs('redis.docComments')).to.have
+          .been.calledOnce
       })
     })
 
