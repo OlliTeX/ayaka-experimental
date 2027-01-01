@@ -231,6 +231,38 @@ describe('index', function () {
     })
   })
 
+  describe('cleanupTestRedis', function () {
+    beforeEach(function () {
+      this.previousNodeEnv = process.env.NODE_ENV
+      process.env.NODE_ENV = 'test'
+    })
+
+    afterEach(function () {
+      process.env.NODE_ENV = this.previousNodeEnv
+    })
+
+    it('refuses to clear a cluster client even when its host matches', async function () {
+      const client = new this.ioredis.Cluster([], { host: 'redis_test' })
+      client.flushall = sinon.stub().resolves()
+
+      await assert.rejects(
+        this.redis.cleanupTestRedis(client),
+        /cannot verify that a cluster client points to test redis/
+      )
+      assert(client.flushall.notCalled)
+    })
+
+    it('clears a standalone client in the test environment', async function () {
+      const client = {
+        options: { host: 'redis_test' },
+        flushall: sinon.stub().resolves(),
+      }
+
+      await this.redis.cleanupTestRedis(client)
+      assert(client.flushall.calledOnce)
+    })
+  })
+
   return describe('monkey patch ioredis exec', function () {
     beforeEach(function () {
       this.callback = sinon.stub()

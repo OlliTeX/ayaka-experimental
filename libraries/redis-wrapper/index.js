@@ -38,6 +38,7 @@ function createClient(opts) {
     )
   }
 
+  /** @type {any} */
   let client
   if (standardOpts.cluster) {
     delete standardOpts.cluster
@@ -207,9 +208,13 @@ async function runWithTimeout({ runner, timeout, context }) {
 }
 
 /**
+ * @typedef {import('ioredis').Redis | import('ioredis').Cluster} RedisClient
+ */
+
+/**
  * Delete all data from the test Redis instance
  *
- * @param {Redis} rclient
+ * @param {RedisClient} rclient
  */
 async function cleanupTestRedis(rclient) {
   ensureTestRedis(rclient)
@@ -221,9 +226,12 @@ async function cleanupTestRedis(rclient) {
  *
  * In tests, the Redis instance is on a host called redis_test
  *
- * @param {Redis} rclient
+ * @param {RedisClient} rclient
  */
 function ensureTestRedis(rclient) {
+  if (rclient instanceof Redis.Cluster) {
+    throw new Error('cannot verify that a cluster client points to test redis')
+  }
   const host = rclient.options.host
   const env = process.env.NODE_ENV
   if (host !== 'redis_test' || env !== 'test') {

@@ -7194,6 +7194,7 @@ __metadata:
   dependencies:
     "@overleaf/logger": "workspace:*"
     "@overleaf/o-error": "workspace:*"
+    "@types/ioredis": "npm:^4.28.10"
     "@types/node": "npm:^24.5.2"
     async: "npm:^3.2.5"
     chai: "npm:^4.3.6"
