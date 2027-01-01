@@ -16,6 +16,8 @@ import { sendMB } from '@/infrastructure/event-tracking'
 import useIsMounted from '@/shared/hooks/use-is-mounted'
 import clientId from '@/utils/client-id'
 import { useReferencesContext } from '@/features/ide-react/context/references-context'
+import { useSnapshotContext } from '@/features/ide-react/context/snapshot-context'
+import { syncRefreshLinkedFileByPath } from '@/features/file-tree/util/sync-mutation'
 
 type FileViewRefreshButtonProps = {
   setRefreshError: Dispatch<SetStateAction<Nullable<string>>>
@@ -37,20 +39,36 @@ export default function FileViewRefreshButton({
   const [refreshing, setRefreshing] = useState(false)
   const isMountedRef = useIsMounted()
   const { indexAllReferences } = useReferencesContext()
+  const { historyOt, snapshotVersion } = useSnapshotContext()
 
   const refreshFile = useCallback(
     (isTPR: Nullable<boolean>) => {
       setRefreshing(true)
-      // Replacement of the file handled by the file tree
-      window.expectingLinkedFileRefreshedSocketFor = file.name
       const shouldReindexReferences = isTPR || /\.bib$/.test(file.name)
       const body = {
         shouldReindexReferences,
         clientId: clientId.get(),
       }
-      postJSON(`/project/${projectId}/linked_file/${file.id}/refresh`, {
-        body,
-      })
+      let refreshed: Promise<unknown>
+      if (historyOt) {
+        // `file.id` is the pathname here, and the replacement arrives as a
+        // history change at that pathname, so
+        // `expectingLinkedFileRefreshedSocketFor` is not needed.
+        refreshed = syncRefreshLinkedFileByPath(
+          projectId,
+          file.id,
+          snapshotVersion,
+          body
+        )
+      } else {
+        // Replacement of the file handled by the file tree
+        window.expectingLinkedFileRefreshedSocketFor = file.name
+        refreshed = postJSON(
+          `/project/${projectId}/linked_file/${file.id}/refresh`,
+          { body }
+        )
+      }
+      refreshed
         .then(() => {
           if (isMountedRef.current) {
             setRefreshing(false)
@@ -69,7 +87,15 @@ export default function FileViewRefreshButton({
           }
         })
     },
-    [file, projectId, setRefreshError, isMountedRef, indexAllReferences]
+    [
+      file,
+      historyOt,
+      snapshotVersion,
+      projectId,
+      setRefreshError,
+      isMountedRef,
+      indexAllReferences,
+    ]
   )
 
   if (tprFileViewRefreshButton.length > 0) {
@@ -108,7 +134,6 @@ function FileViewRefreshButtonDefault({
     <OLButton
       variant="primary"
       onClick={() => refreshFile(null)}
-      disabled={refreshing}
       isLoading={refreshing}
       loadingLabel={t('refreshing')}
     >
