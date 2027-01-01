@@ -1,6 +1,20 @@
 const Metrics = require('./index')
 
-function monitor(logger, level = 'debug') {
+/**
+ * @param {object} logger
+ * @param {string} [level]
+ * @param {object} [options]
+ * @param {{ paths: Iterable<string>, buckets: number[] }} [options.histogram]
+ *   Also record `histogram_http_request` for requests whose route label is in
+ *   `paths`, with bucket boundaries in milliseconds. Off by default. The
+ *   timer_http_request summary is a per-pod summary, whose quantiles cannot be
+ *   averaged across pods, so a histogram is needed to get service-wide
+ *   percentiles. Route labels such as `project` are not unique across
+ *   services, so each service must opt in with its own paths, and should keep
+ *   the list short to limit the number of time series.
+ */
+function monitor(logger, level = 'debug', { histogram } = {}) {
+  const histogramPaths = histogram ? new Set(histogram.paths) : null
   return function (req, res, next) {
     const startTime = Date.now()
     req.logger = new RequestLogger(logger, level)
@@ -17,6 +31,15 @@ function monitor(logger, level = 'debug') {
           status_code: res.statusCode,
           path: routePath,
         })
+        if (histogramPaths && histogramPaths.has(routePath)) {
+          // In addition to the summary above, which existing dashboards and
+          // alerts depend on.
+          Metrics.histogram('http_request', responseTimeMs, histogram.buckets, {
+            method: req.method,
+            status_code: res.statusCode,
+            path: routePath,
+          })
+        }
         if (requestSize) {
           Metrics.summary('http_request_size_bytes', requestSize, {
             method: req.method,

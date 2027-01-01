@@ -29,6 +29,7 @@ describe('http.monitor', function () {
     this.Metrics = {
       timing: sinon.stub(),
       summary: sinon.stub(),
+      histogram: sinon.stub(),
     }
     this.clock = sinon.useFakeTimers()
 
@@ -61,6 +62,10 @@ describe('http.monitor', function () {
           this.req.method,
           this.req.url
         )
+      })
+
+      it('does not record a histogram', function () {
+        sinon.assert.notCalled(this.Metrics.histogram)
       })
     })
 
@@ -112,6 +117,90 @@ describe('http.monitor', function () {
           this.req.url
         )
       })
+    })
+  })
+
+  describe('with the histogram option', function () {
+    beforeEach('set up the options', function () {
+      this.buckets = [10, 100, 1000]
+      this.options = { histogram: { paths: ['login'], buckets: this.buckets } }
+      this.req.method = 'POST'
+    })
+
+    describe('for a path in the histogram paths', function () {
+      beforeEach('set up the monitor', function (done) {
+        this.req.route.path = '/login'
+        this.http.monitor(this.logger, 'debug', this.options)(
+          this.req,
+          this.res,
+          done
+        )
+      })
+
+      endRequest()
+
+      it('still records the response time in the existing summary', function () {
+        sinon.assert.calledWith(
+          this.Metrics.timing,
+          'http_request',
+          500,
+          null,
+          {
+            method: 'POST',
+            status_code: this.res.status_code,
+            path: 'login',
+          }
+        )
+      })
+
+      it('also records the response time in a histogram', function () {
+        sinon.assert.calledOnce(this.Metrics.histogram)
+        sinon.assert.calledWith(
+          this.Metrics.histogram,
+          'http_request',
+          500,
+          this.buckets,
+          {
+            method: 'POST',
+            status_code: this.res.status_code,
+            path: 'login',
+          }
+        )
+      })
+    })
+
+    describe('for a path outside the histogram paths', function () {
+      beforeEach('set up the monitor', function (done) {
+        this.http.monitor(this.logger, 'debug', this.options)(
+          this.req,
+          this.res,
+          done
+        )
+      })
+
+      endRequest()
+
+      it('records the existing summary only', function () {
+        sinon.assert.calledOnce(this.Metrics.timing)
+        sinon.assert.notCalled(this.Metrics.histogram)
+      })
+    })
+  })
+
+  describe('without the histogram option', function () {
+    beforeEach(
+      'set up the monitor for a route that other services share',
+      function (done) {
+        this.req.route.path = '/login'
+        this.http.monitor(this.logger)(this.req, this.res, done)
+      }
+    )
+
+    endRequest()
+
+    it('does not record a histogram, whatever the route', function () {
+      sinon.assert.calledOnce(this.Metrics.timing)
+      sinon.assert.notCalled(this.Metrics.histogram)
     })
   })
 
