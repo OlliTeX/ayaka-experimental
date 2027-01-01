@@ -26,6 +26,12 @@ module.exports = {
   },
 
   redis: {
+    queues: {
+      host: process.env.QUEUES_REDIS_HOST || '127.0.0.1',
+      port: process.env.QUEUES_REDIS_PORT || '6379',
+      password: process.env.QUEUES_REDIS_PASSWORD || '',
+    },
+
     pubsub: {
       host:
         process.env.PUBSUB_REDIS_HOST || process.env.REDIS_HOST || '127.0.0.1',
@@ -180,6 +186,9 @@ module.exports = {
     process.env.PUBLISH_ON_INDIVIDUAL_CHANNELS === 'true',
 
   continuousBackgroundFlush: process.env.CONTINUOUS_BACKGROUND_FLUSH === 'true',
+
+  projectReferencesIndexEnabled:
+    process.env.PROJECT_REFERENCES_INDEX_ENABLED === 'true',
 
   smoothingOffset: process.env.SMOOTHING_OFFSET || 1000, // milliseconds
   gracefulShutdownDelayInMs:
