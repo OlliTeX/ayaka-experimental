@@ -20,26 +20,26 @@ const TrackedChangesActions: FC = () => {
       <div className="editor-floating-menu-divider" />
       <OLTooltip
         id="editor-floating-menu-accept-changes"
+        type="label"
         description={t('accept_selected_changes')}
         overlayProps={{ placement: 'right' }}
       >
         <button
           className="editor-floating-menu-button"
           onClick={acceptChangesHandler}
-          aria-label={t('accept_selected_changes')}
         >
           <MaterialIcon type="check" />
         </button>
       </OLTooltip>
       <OLTooltip
         id="editor-floating-menu-reject-changes"
+        type="label"
         description={t('reject_selected_changes')}
         overlayProps={{ placement: 'right' }}
       >
         <button
           className="editor-floating-menu-button"
           onClick={rejectChangesHandler}
-          aria-label={t('reject_selected_changes')}
         >
           <MaterialIcon type="clear" />
         </button>

@@ -21,14 +21,11 @@ const AddCommentAction: FC = () => {
   return (
     <OLTooltip
       id="editor-floating-menu-add-comment"
+      type="label"
       description={t('add_comment')}
       overlayProps={{ placement: 'right' }}
     >
-      <button
-        className="editor-floating-menu-button"
-        onClick={handleClick}
-        aria-label={t('add_comment')}
-      >
+      <button className="editor-floating-menu-button" onClick={handleClick}>
         <MaterialIcon type="chat" />
       </button>
     </OLTooltip>

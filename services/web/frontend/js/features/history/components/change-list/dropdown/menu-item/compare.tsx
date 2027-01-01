@@ -6,7 +6,7 @@ import OLTooltip from '@/shared/components/ol/ol-tooltip'
 type CompareProps = {
   comparisonRange: UpdateRange
   icon: ReactNode
-  tooltipDescription?: string
+  tooltipDescription: string
   closeDropdown: () => void
 }
 
@@ -32,12 +32,12 @@ function Compare({
 
   return (
     <OLTooltip
+      type="label"
       description={tooltipDescription}
       id="compare-btn"
       overlayProps={{ placement: 'left' }}
     >
       <button className="history-compare-btn" onClick={handleCompareVersion}>
-        <span className="visually-hidden">{tooltipDescription}</span>
         {icon}
       </button>
     </OLTooltip>
