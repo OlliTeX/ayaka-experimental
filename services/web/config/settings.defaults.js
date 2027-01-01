@@ -550,6 +550,8 @@ module.exports = {
     ? process.env.DEFAULT_LATEX_COMPILER
     : 'pdflatex',
   enableSubscriptions: false,
+  enableManagedGroupSubscriptionLapsing:
+    process.env.ENABLE_MANAGED_GROUP_SUBSCRIPTION_LAPSING === 'true',
   restrictedCountries: [],
 
   enabledLinkedFileTypes: (process.env.ENABLED_LINKED_FILE_TYPES || '').split(
@@ -963,6 +965,8 @@ module.exports = {
   reloadModuleViewsOnEachRequest:
     process.env.ENABLE_PUG_CACHE !== 'true' &&
     process.env.NODE_ENV === 'development',
+
+  disableRateLimits: process.env.DISABLE_RATE_LIMITS === 'true',
 
   rateLimit: {
     subnetRateLimiterDisabled:
