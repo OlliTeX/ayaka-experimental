@@ -1,7 +1,7 @@
-import { useState, type ElementType } from 'react'
+import { useCallback, useState, type ElementType } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
-import { formatTime, relativeDate } from '../../utils/format-date'
+import { formatTime, relativeDate } from '@/shared/utils/format-date'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { useProjectContext } from '@/shared/context/project-context'
 
@@ -13,6 +13,12 @@ import FileViewRefreshButton from './file-view-refresh-button'
 import FileViewRefreshError from './file-view-refresh-error'
 import MaterialIcon from '@/shared/components/material-icon'
 import OLButton from '@/shared/components/ol/ol-button'
+import { useSnapshotContext } from '@/features/ide-react/context/snapshot-context'
+import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
+import { downloadFileBytes, downloadFileFromUrl } from '@/utils/download-file'
+import { debugConsole } from '@/utils/debugging'
+import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
+import useIsBlobStored from '@/features/ide-react/hooks/use-is-blob-stored'
 
 const tprFileViewInfo = importOverleafModules('tprFileViewInfo') as {
   import: { TPRFileViewInfo: ElementType }
@@ -58,9 +64,38 @@ type FileViewHeaderProps = {
 export default function FileViewHeader({ file }: FileViewHeaderProps) {
   const { projectId } = useProjectContext()
   const { fileTreeReadOnly } = useFileTreeData()
+  const { historyOt, liveFiles } = useSnapshotContext()
+  const { pathInFolder } = useFileTreePathContext()
   const { t } = useTranslation()
 
   const [refreshError, setRefreshError] = useState<Nullable<string>>(null)
+
+  const snapshotPath = historyOt ? pathInFolder(file.id) : null
+  const serverUrl = `/project/${projectId}/blob/${file.hash}`
+  const downloadFromSnapshot = useCallback(
+    (event: React.MouseEvent) => {
+      if (!liveFiles || !snapshotPath) return
+      event.preventDefault()
+      liveFiles
+        .getFileBytes(snapshotPath)
+        .then(bytes => {
+          if (bytes) {
+            downloadFileBytes(bytes, file.name)
+          } else {
+            downloadFileFromUrl(serverUrl, file.name)
+          }
+        })
+        .catch(err => {
+          debugConsole.error(err)
+          downloadFileFromUrl(serverUrl, file.name)
+        })
+    },
+    [liveFiles, snapshotPath, serverUrl, file.name]
+  )
+
+  const isStored = useIsBlobStored(snapshotPath ? file.hash : undefined)
+  const needsNetwork = Boolean(snapshotPath) && !isStored
+  const isDisabledDueToNetworkStall = useIsNetworkStalled()
 
   let fileInfo
   if (file.linkedFileData) {
@@ -90,7 +125,9 @@ export default function FileViewHeader({ file }: FileViewHeaderProps) {
         <OLButton
           variant="secondary"
           download={file.name}
-          href={`/project/${projectId}/blob/${file.hash}`}
+          href={serverUrl}
+          onClick={snapshotPath ? downloadFromSnapshot : undefined}
+          disabled={needsNetwork && isDisabledDueToNetworkStall}
         >
           <MaterialIcon type="download" className="align-middle" />{' '}
           <span>{t('download')}</span>
