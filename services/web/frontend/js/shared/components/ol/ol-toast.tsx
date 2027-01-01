@@ -15,6 +15,7 @@ export type OLToastProps = {
   content: string | ReactNode
   isDismissible?: boolean
   onDismiss?: () => void
+  onCloseButtonClick?: () => void
   autoHide?: boolean
   delay?: number
 }
@@ -26,6 +27,7 @@ export const OLToast = ({
   title,
   isDismissible,
   onDismiss,
+  onCloseButtonClick,
   autoHide,
   delay,
 }: OLToastProps) => {
@@ -67,7 +69,10 @@ export const OLToast = ({
           <button
             aria-label={t('close')}
             data-bs-dismiss="toast"
-            onClick={handleClose}
+            onClick={() => {
+              onCloseButtonClick?.()
+              handleClose()
+            }}
           >
             <MaterialIcon type="close" />
           </button>

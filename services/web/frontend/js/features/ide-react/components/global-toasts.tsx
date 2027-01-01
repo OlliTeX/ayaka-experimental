@@ -8,6 +8,7 @@ import { OLToastContainer } from '@/shared/components/ol/ol-toast-container'
 import clipboardToastGenerators from '@/features/source-editor/components/clipboard-toasts'
 import exportDocumentToastGenerators from '@/features/ide-react/components/toolbar/export-document-toasts'
 import connectionRestoredToastGenerators from '@/features/ide-react/components/connection-restored-toast'
+import intermittentConnectionUpgradeToastGenerators from '@/features/ide-react/components/intermittent-connection-upgrade-toast'
 import deepLinkToastGenerators from '@/features/ide-react/components/deep-link-toasts'
 import fileTreeDuplicateToastGenerators from '@/features/file-tree/components/file-tree-duplicate-toasts'
 
@@ -33,6 +34,7 @@ const GENERATOR_LIST: GlobalToastGeneratorEntry[] = [
   ...clipboardToastGenerators,
   ...exportDocumentToastGenerators,
   ...connectionRestoredToastGenerators,
+  ...intermittentConnectionUpgradeToastGenerators,
   ...deepLinkToastGenerators,
   ...fileTreeDuplicateToastGenerators,
 ]
