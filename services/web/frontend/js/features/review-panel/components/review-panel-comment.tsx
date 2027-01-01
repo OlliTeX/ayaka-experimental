@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { Change, CommentOperation } from '../../../../../types/change'
+import { Ranges } from '../context/ranges-context'
 import {
   useThreadsActionsContext,
   useThreadsContext,
@@ -16,9 +16,10 @@ import { usePermissionsContext } from '@/features/ide-react/context/permissions-
 import { useTranslation } from 'react-i18next'
 import { debugConsole } from '@/utils/debugging'
 import { useDeepLinkContext } from '@/features/ide-react/context/deep-link-context'
+import { isCommentResolved } from '@/features/review-panel/utils/comment-resolution'
 
 export const ReviewPanelComment = memo<{
-  comment: Change<CommentOperation>
+  comment: Ranges['comments'][number]
   docId: string
   top?: number
   hoverRanges?: boolean
@@ -153,7 +154,11 @@ export const ReviewPanelComment = memo<{
     }, [comment.id, handleEnter, handleLeave])
 
     const thread = threads?.[comment.op.t]
-    if (!thread || thread.resolved || thread.messages.length === 0) {
+    if (
+      !thread ||
+      isCommentResolved(comment, thread) ||
+      thread.messages.length === 0
+    ) {
       return null
     }
 

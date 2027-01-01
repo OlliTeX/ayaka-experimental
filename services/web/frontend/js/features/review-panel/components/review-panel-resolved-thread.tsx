@@ -12,10 +12,11 @@ import { debugConsole } from '@/utils/debugging'
 import { useModalsContext } from '@/features/ide-react/context/modals-context'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useUserContext } from '@/shared/context/user-context'
+import { ResolvableComment } from '@/features/review-panel/utils/comment-resolution'
 
 export const ReviewPanelResolvedThread: FC<{
   id: ThreadId
-  comment: Change<CommentOperation>
+  comment: Change<CommentOperation> & ResolvableComment
   docId: string
   docName: string
 }> = ({ id, comment, docId, docName }) => {
@@ -88,6 +89,7 @@ export const ReviewPanelResolvedThread: FC<{
           {canReopen && (
             <OLTooltip
               id="reopen-thread"
+              type="label"
               overlayProps={{ placement: 'bottom' }}
               description={t('reopen')}
             >
@@ -96,13 +98,14 @@ export const ReviewPanelResolvedThread: FC<{
                 className="btn"
                 onClick={handleReopenThread}
               >
-                <MaterialIcon type="refresh" accessibilityLabel={t('reopen')} />
+                <MaterialIcon type="refresh" />
               </button>
             </OLTooltip>
           )}
           {canDelete && (
             <OLTooltip
               id="delete-thread"
+              type="label"
               overlayProps={{ placement: 'bottom' }}
               description={t('delete')}
             >
@@ -111,7 +114,7 @@ export const ReviewPanelResolvedThread: FC<{
                 className="btn"
                 onClick={handleDeleteThread}
               >
-                <MaterialIcon type="delete" accessibilityLabel={t('delete')} />
+                <MaterialIcon type="delete" />
               </button>
             </OLTooltip>
           )}

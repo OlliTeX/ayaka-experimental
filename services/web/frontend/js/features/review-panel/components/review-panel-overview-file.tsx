@@ -1,3 +1,4 @@
+import { isCommentResolved } from '@/features/review-panel/utils/comment-resolution'
 import { FC, useMemo } from 'react'
 import { MainDocument } from '../../../../../types/project-settings'
 import { Ranges } from '../context/ranges-context'
@@ -10,7 +11,6 @@ import {
 } from '@/utils/operations'
 import {
   Change,
-  CommentOperation,
   DeleteOperation,
   EditOperation,
 } from '../../../../../types/change'
@@ -51,11 +51,12 @@ export const ReviewPanelOverviewFile: FC<{
 
   const entries = useMemo(() => {
     const unresolvedComments = ranges.comments.filter(comment => {
-      if (comment.resolved) {
-        return false
-      }
       const thread = threads?.[comment.op.t]
-      return thread && thread.messages.length > 0 && !thread.resolved
+      return (
+        thread &&
+        thread.messages.length > 0 &&
+        !isCommentResolved(comment, thread)
+      )
     })
     return [...changes, ...unresolvedComments].sort((a, b) => a.op.p - b.op.p)
   }, [changes, ranges.comments, threads])
@@ -80,7 +81,7 @@ export const ReviewPanelOverviewFile: FC<{
               isCommentOperation(entry.op) ? (
                 <ReviewPanelComment
                   key={entry.id}
-                  comment={entry as Change<CommentOperation>}
+                  comment={entry as Ranges['comments'][number]}
                   docId={doc.doc.id}
                   hoverRanges={false}
                 />

@@ -8,15 +8,15 @@ import {
   MentionsInputHandle,
 } from '@/shared/components/mentions-input'
 import ReviewPanelResolvedMessage from './review-panel-resolved-message'
-import { ReviewPanelResolvedCommentThread } from '../../../../../types/review-panel/comment-thread'
 import {
   CommentId,
   ThreadId,
 } from '../../../../../types/review-panel/review-panel'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
+import { ResolvableComment } from '@/features/review-panel/utils/comment-resolution'
 
 export const ReviewPanelCommentContent = memo<{
-  comment: Change<CommentOperation>
+  comment: Change<CommentOperation> & ResolvableComment
   isResolved: boolean
   onEdit?: (commentId: CommentId, content: string) => Promise<void>
   onReply?: (content: string) => Promise<void>
@@ -110,9 +110,7 @@ export const ReviewPanelCommentContent = memo<{
         {isResolved && (
           <div className="review-panel-comment-wrapper">
             <div className="review-panel-comment-reply-divider" />
-            <ReviewPanelResolvedMessage
-              thread={thread as ReviewPanelResolvedCommentThread}
-            />
+            <ReviewPanelResolvedMessage comment={comment} thread={thread} />
           </div>
         )}
 

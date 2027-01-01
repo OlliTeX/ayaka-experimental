@@ -2,13 +2,33 @@ import React, { FC, useMemo } from 'react'
 import { useThreadsContext } from '../context/threads-context'
 import { useTranslation } from 'react-i18next'
 import { ReviewPanelResolvedThread } from './review-panel-resolved-thread'
-import useProjectRanges from '../hooks/use-project-ranges'
+import useProjectRanges, { projectRangesKey } from '../hooks/use-project-ranges'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
-import { Change, CommentOperation } from '../../../../../types/change'
 import { ThreadId } from '../../../../../types/review-panel/review-panel'
 import LoadingSpinner from '@/shared/components/loading-spinner'
 import OLBadge from '@/shared/components/ol/ol-badge'
-import getMeta from '@/utils/meta'
+import { resolvedAt } from '@overleaf/editor-core'
+import { fileTreeIsInHistory } from '@/features/ide-react/editor/ot-migration-stages'
+import {
+  isCommentResolved,
+  type ResolvableComment,
+} from '@/features/review-panel/utils/comment-resolution'
+import { Ranges } from '../context/ranges-context'
+
+/**
+ * When the comment was resolved, as ms since the epoch: from the comment in
+ * history where it says, otherwise from the chat thread, which only knows
+ * where history doesn't own the file tree.
+ */
+function resolvedAtOf(
+  comment: ResolvableComment | undefined,
+  thread: { resolved_at?: string }
+): number | null {
+  const fromComment = resolvedAt(comment?.resolved)
+  if (fromComment) return fromComment.getTime()
+  if (fileTreeIsInHistory()) return null
+  return thread.resolved_at ? Date.parse(thread.resolved_at) : null
+}
 
 export const ReviewPanelResolvedThreadsMenu: FC = () => {
   const { t } = useTranslation()
@@ -19,13 +39,10 @@ export const ReviewPanelResolvedThreadsMenu: FC = () => {
 
   const docForThread = useMemo(() => {
     const docForThread = new Map<string, { id: string; name: string }>()
-    const otMigrationStage = getMeta('ol-otMigrationStage')
 
     for (const [key, ranges] of projectRanges?.entries() ?? []) {
       // history-ot keys project ranges by pathname, sharejs-text-ot by doc id
-      const matchingDoc = docs?.find(
-        doc => (otMigrationStage === 1 ? doc.path : doc.doc.id) === key
-      )
+      const matchingDoc = docs?.find(doc => projectRangesKey(doc) === key)
       if (matchingDoc !== undefined) {
         for (const comment of ranges.comments) {
           const threadId = comment.op.t
@@ -41,12 +58,8 @@ export const ReviewPanelResolvedThreadsMenu: FC = () => {
   }, [docs, projectRanges])
 
   const allComments = useMemo(() => {
-    const allComments = new Map<
-      string,
-      Change<CommentOperation> & { resolved?: boolean }
-    >()
+    const allComments = new Map<string, Ranges['comments'][number]>()
 
-     
     for (const [_, ranges] of projectRanges?.entries() ?? []) {
       for (const comment of ranges.comments) {
         allComments.set(comment.op.t, comment)
@@ -63,22 +76,28 @@ export const ReviewPanelResolvedThreadsMenu: FC = () => {
 
     const allResolvedThreads = []
     for (const [id, thread] of Object.entries(threads)) {
-      // sharejs-text-ot has "resolved" on the thread; history-ot has "resolved" on the comment
-      if (thread.resolved || allComments.get(id)?.resolved) {
-        allResolvedThreads.push({ thread, id })
+      const comment = allComments.get(id)
+      if (
+        comment &&
+        docForThread.has(id) &&
+        isCommentResolved(comment, thread)
+      ) {
+        allResolvedThreads.push({
+          thread,
+          id,
+          resolvedAt: resolvedAtOf(comment, thread),
+        })
       }
     }
+    // newest first; those with no date, as old history-ot comments have, last
     allResolvedThreads.sort((a, b) => {
-      // TODO: add "resolved_at"/"resolved_by" to history-ot comments?
-      if (!a.thread.resolved_at || !b.thread.resolved_at) {
-        return 0
+      if (a.resolvedAt == null || b.resolvedAt == null) {
+        return a.resolvedAt == null ? (b.resolvedAt == null ? 0 : 1) : -1
       }
-      return Date.parse(b.thread.resolved_at) - Date.parse(a.thread.resolved_at)
+      return b.resolvedAt - a.resolvedAt
     })
 
-    return allResolvedThreads.filter(
-      thread => allComments.has(thread.id) && docForThread.has(thread.id)
-    )
+    return allResolvedThreads
   }, [threads, allComments, docForThread])
 
   if (loading) {
