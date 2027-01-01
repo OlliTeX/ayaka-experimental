@@ -199,13 +199,17 @@ export const MentionsInput = forwardRef<
               autocompletion({
                 override: [mentionCompletions],
                 tooltipClass: () => MENTIONS_TOOLTIP_CLASS,
-                // Replace the default icon with our coloured avatar circle.
+                // Replace the default icon with the user's avatar.
                 icons: false,
                 addToOptions: [{ render: renderMentionAvatar, position: 20 }],
               }),
             ]
           : []),
         editableConf.current.of(EditorView.editable.of(!disabled)),
+        // CodeMirror disables the browser's native spell checking by default.
+        // Re-enable it here: unlike the document editor, which has its own
+        // spellchecker, these inputs rely on the browser's.
+        EditorView.contentAttributes.of({ spellcheck: 'true' }),
         ...(ariaLabel
           ? [EditorView.contentAttributes.of({ 'aria-label': ariaLabel })]
           : []),
