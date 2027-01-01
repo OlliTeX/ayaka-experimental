@@ -4,6 +4,7 @@ import path from 'node:path'
 import sinon from 'sinon'
 import type { BinaryFile } from '@/features/file-view/types/binary-file'
 import { debugConsole } from '@/utils/debugging'
+import { textFile } from '../util/files'
 
 const componentPath = require.resolve(
   path.join(
@@ -51,6 +52,12 @@ const svgEditorButtonPath = require.resolve(
   path.join(
     process.cwd(),
     'modules/svgeditor/frontend/js/components/svg-editor-button.tsx'
+  )
+)
+const refreshButtonPath = require.resolve(
+  path.join(
+    process.cwd(),
+    'frontend/js/features/file-view/components/file-view-refresh-button.tsx'
   )
 )
 
@@ -110,6 +117,9 @@ describe('FileViewHeader snapshot download', function () {
     stub(downloadPath, { downloadFileBytes, downloadFileFromUrl })
     stub(toastImageButtonPath, { default: () => null })
     stub(svgEditorButtonPath, { default: () => null })
+    stub(refreshButtonPath, {
+      default: () => <button>Refresh</button>,
+    })
     originalModules.push([componentPath, require.cache[componentPath]])
     delete require.cache[componentPath]
     ;({ default: FileViewHeader } = await import(
@@ -181,5 +191,21 @@ describe('FileViewHeader snapshot download', function () {
       name: 'Download',
     }) as HTMLAnchorElement
     expect(button.getAttribute('aria-disabled')).to.not.equal('true')
+  })
+
+  it('does not offer refresh for legacy agent linked files', function () {
+    render(
+      <FileViewHeader
+        file={{ ...textFile, linkedFileData: { agent: 'legacy' } } as any}
+      />
+    )
+
+    expect(screen.queryByRole('button', { name: 'Refresh' })).to.equal(null)
+  })
+
+  it('keeps refresh available for provider linked files', function () {
+    render(<FileViewHeader file={textFile} />)
+
+    expect(screen.getByRole('button', { name: 'Refresh' })).to.exist
   })
 })

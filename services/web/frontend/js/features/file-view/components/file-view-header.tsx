@@ -96,6 +96,7 @@ export default function FileViewHeader({ file }: FileViewHeaderProps) {
   const isStored = useIsBlobStored(snapshotPath ? file.hash : undefined)
   const needsNetwork = Boolean(snapshotPath) && !isStored
   const isDisabledDueToNetworkStall = useIsNetworkStalled()
+  const linked = Boolean(file.linkedFileData?.provider)
 
   let fileInfo
   if (file.linkedFileData) {
@@ -110,13 +111,13 @@ export default function FileViewHeader({ file }: FileViewHeaderProps) {
 
   return (
     <>
-      {file.linkedFileData && fileInfo}
-      {file.linkedFileData &&
+      {fileInfo}
+      {linked &&
         tprFileViewInfo.map(({ import: { TPRFileViewInfo }, path }) => (
           <TPRFileViewInfo key={path} file={file} />
         ))}
       <div className="file-view-buttons">
-        {file.linkedFileData && !fileTreeReadOnly && (
+        {linked && !fileTreeReadOnly && (
           <FileViewRefreshButton
             file={file}
             setRefreshError={setRefreshError}
@@ -138,7 +139,7 @@ export default function FileViewHeader({ file }: FileViewHeaderProps) {
           )
         )}
       </div>
-      {file.linkedFileData &&
+      {linked &&
         tprFileViewNotOriginalImporter.map(
           ({ import: { TPRFileViewNotOriginalImporter }, path }) => (
             <TPRFileViewNotOriginalImporter key={path} file={file} />
