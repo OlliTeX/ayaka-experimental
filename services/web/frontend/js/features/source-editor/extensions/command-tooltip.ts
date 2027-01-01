@@ -258,6 +258,7 @@ const commandTooltipTheme = EditorView.baseTheme({
       '--input-field-border-color': 'var(--border-primary)',
       '--input-placeholder-content': 'var(--content-placeholder)',
       '--input-border-hover': 'var(--border-hover)',
+      '--input-border-active': 'var(--border-active)',
       '--input-field-content-disabled': 'var(--content-disabled)',
     },
   '&dark .ol-cm-command-tooltip-form .form-control, &dark .ol-cm-command-tooltip-form .form-control-wrapper':
@@ -267,6 +268,7 @@ const commandTooltipTheme = EditorView.baseTheme({
       '--input-field-border-color': 'var(--border-primary-dark)',
       '--input-placeholder-content': 'var(--content-placeholder-dark)',
       '--input-border-hover': 'var(--border-hover-dark)',
+      '--input-border-active': 'var(--border-active-dark)',
       '--input-field-content-disabled': 'var(--content-disabled-dark)',
     },
 })
