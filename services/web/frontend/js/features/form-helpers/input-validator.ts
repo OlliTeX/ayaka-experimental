@@ -3,9 +3,29 @@ import classNames from 'classnames'
 import '@phosphor-icons/webcomponents/PhWarningCircle'
 import { ciamIcon } from '@/features/utils/ciam-icon'
 
+let isTrackingPointerState = false
+let isPointerDown = false
+
+function trackPointerState() {
+  if (isTrackingPointerState) return
+  isTrackingPointerState = true
+
+  document.addEventListener('pointerdown', () => {
+    isPointerDown = true
+  })
+  document.addEventListener('pointerup', () => {
+    isPointerDown = false
+  })
+  document.addEventListener('pointercancel', () => {
+    isPointerDown = false
+  })
+}
+
 export default function inputValidator(
   inputEl: HTMLInputElement | HTMLTextAreaElement
 ) {
+  trackPointerState()
+
   const isDsBranded = inputEl.classList.contains('form-control-ds')
   const messageEl = document.createElement('div')
   messageEl.className =
@@ -42,7 +62,7 @@ export default function inputValidator(
   inputEl.addEventListener('change', handleUpdate)
 
   // The user has left the input field.
-  inputEl.addEventListener('blur', displayValidationMessages)
+  inputEl.addEventListener('blur', handleBlur)
 
   // The user has submitted the form and the current field has errors.
   inputEl.addEventListener('invalid', (e: Event) => {
@@ -63,6 +83,26 @@ export default function inputValidator(
     // Please include an '@' in the email address. 'foo' is missing an '@'.
     // We should not leave a stale message as the user types.
     updateValidationMessageContent()
+  }
+
+  function handleBlur() {
+    // Displaying a message moves everything below the input down. If the blur
+    // came from a pointer press on an element below, moving it out from under
+    // the pointer before it is released loses the click, so wait for the
+    // pointer to come up first.
+    if (!isPointerDown) {
+      displayValidationMessages()
+      return
+    }
+
+    const onPointerRelease = () => {
+      document.removeEventListener('pointerup', onPointerRelease)
+      document.removeEventListener('pointercancel', onPointerRelease)
+      displayValidationMessages()
+    }
+
+    document.addEventListener('pointerup', onPointerRelease)
+    document.addEventListener('pointercancel', onPointerRelease)
   }
 
   function displayValidationMessages() {
