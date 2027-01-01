@@ -65,6 +65,65 @@ describe('<RootBibDocumentSetting />', function () {
     expect(within(select).queryByText('main.tex')).to.be.null
   })
 
+  it('offers an automatic option while the project names no bibliography', function () {
+    render(
+      <EditorProviders rootFolder={[rootFolder as any]}>
+        <SettingsModalProvider>
+          <RootBibDocumentSetting />
+        </SettingsModalProvider>
+      </EditorProviders>
+    )
+
+    const select = screen.getByLabelText<HTMLSelectElement>(
+      'Main bibliography file for this project'
+    )
+    const automatic = within(select).getByText<HTMLOptionElement>('Automatic')
+
+    expect(select.value).to.equal('')
+    expect(automatic.value).to.equal('')
+    // Nothing can put the setting back to automatic, so it cannot be chosen again.
+    expect(automatic.disabled).to.be.true
+  })
+
+  it('drops the automatic option once the project names a bibliography', function () {
+    render(
+      <EditorProviders
+        rootFolder={[rootFolder as any]}
+        mainBibliographyDocId="123abc"
+      >
+        <SettingsModalProvider>
+          <RootBibDocumentSetting />
+        </SettingsModalProvider>
+      </EditorProviders>
+    )
+
+    const select = screen.getByLabelText<HTMLSelectElement>(
+      'Main bibliography file for this project'
+    )
+
+    expect(select.value).to.equal('123abc')
+    expect(within(select).queryByText('Automatic')).to.be.null
+  })
+
+  it('offers the automatic option when the named bibliography is gone', function () {
+    render(
+      <EditorProviders
+        rootFolder={[rootFolder as any]}
+        mainBibliographyDocId="deleted-doc-id"
+      >
+        <SettingsModalProvider>
+          <RootBibDocumentSetting />
+        </SettingsModalProvider>
+      </EditorProviders>
+    )
+
+    const select = screen.getByLabelText(
+      'Main bibliography file for this project'
+    )
+
+    expect(within(select).getByText('Automatic')).to.exist
+  })
+
   it('each option is shown and can be selected', async function () {
     render(
       <EditorProviders rootFolder={[rootFolder as any]}>

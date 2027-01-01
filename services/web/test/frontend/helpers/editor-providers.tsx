@@ -106,6 +106,7 @@ export type EditorProvidersProps = {
   projectName?: string
   projectOwner?: ProjectMetadata['owner']
   rootDocId?: string
+  mainBibliographyDocId?: string
   imageName?: string
   compiler?: ProjectCompiler
   png2pdf?: boolean
@@ -189,6 +190,7 @@ export function EditorProviders({
   projectName = projectDefaults.name,
   projectOwner = projectDefaults.owner,
   rootDocId = projectDefaults.rootDocId,
+  mainBibliographyDocId,
   imageName = projectDefaults.imageName,
   compiler = projectDefaults.compiler,
   // left unset by default so the "never chosen" path is the one under test
@@ -259,6 +261,7 @@ export function EditorProviders({
     owner: projectOwner,
     features: projectFeatures,
     rootDocId,
+    mainBibliographyDocId,
     rootFolder,
     imageName,
     compiler,

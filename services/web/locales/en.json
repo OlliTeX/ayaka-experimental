@@ -271,6 +271,7 @@
   "autocompile_disabled_reason": "Due to high server load, background recompilation has been temporarily disabled. Please recompile by clicking the button above.",
   "autocomplete": "Autocomplete",
   "autocomplete_references": "Reference Autocomplete (inside a <code>\\cite{}</code> block)",
+  "automatic": "Automatic",
   "automatic_user_registration_uppercase": "Automatic user registration",
   "automatically_insert_closing_brackets_and_parentheses": "Automatically insert closing brackets and parentheses",
   "automatically_recompile_the_project_as_you_edit": "Automatically recompile the project as you edit",

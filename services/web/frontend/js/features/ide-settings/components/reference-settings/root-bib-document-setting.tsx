@@ -18,6 +18,17 @@ export default function RootBibDocumentSetting() {
       .map(doc => ({ value: doc.doc.id, label: doc.path }))
   }, [docs])
 
+  const options = useMemo(() => {
+    const bibDocsOptions = validDocsOptions ?? []
+    if (bibDocsOptions.some(option => option.value === mainBibliographyDocId)) {
+      return bibDocsOptions
+    }
+    return [
+      { value: '', label: t('automatic'), disabled: true },
+      ...bibDocsOptions,
+    ]
+  }, [validDocsOptions, mainBibliographyDocId, t])
+
   return (
     <DropdownSetting
       id="mainBibliographyDocId"
@@ -26,7 +37,7 @@ export default function RootBibDocumentSetting() {
         'this_is_the_file_that_references_pulled_from_your_reference_manager_will_be_added_to'
       )}`}
       disabled={!write || !validDocsOptions?.length}
-      options={validDocsOptions ?? []}
+      options={options}
       onChange={setMainBibliographyDocId}
       value={mainBibliographyDocId ?? ''}
       translateOptions="no"
