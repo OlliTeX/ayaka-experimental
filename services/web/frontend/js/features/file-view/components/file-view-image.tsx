@@ -1,5 +1,5 @@
-import { useProjectContext } from '../../../shared/context/project-context'
 import { BinaryFile } from '@/features/file-view/types/binary-file'
+import useFileBlobUrl from '../hooks/use-file-blob-url'
 
 export default function FileViewImage({
   file,
@@ -10,13 +10,9 @@ export default function FileViewImage({
   onLoad: () => void
   onError: () => void
 }) {
-  const { projectId } = useProjectContext()
-  return (
-    <img
-      src={`/project/${projectId}/blob/${file.hash}`}
-      onLoad={onLoad}
-      onError={onError}
-      alt={file.name}
-    />
-  )
+  const src = useFileBlobUrl(file)
+  if (!src) {
+    return null
+  }
+  return <img src={src} onLoad={onLoad} onError={onError} alt={file.name} />
 }
