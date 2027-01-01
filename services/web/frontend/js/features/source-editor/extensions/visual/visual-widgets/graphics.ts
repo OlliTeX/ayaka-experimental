@@ -12,7 +12,7 @@ const pdfDestroyLock = new PdfDestroyLock()
 
 function schedulePdfDestroy(pdf: PDFDocumentProxy) {
   pdfDestroyLock.schedule(() =>
-    pdf.destroy().catch(() => {
+    pdf.loadingTask.destroy().catch(() => {
       debugConsole.warn('Failed to destroy PDFjs instance')
     })
   )
@@ -301,10 +301,7 @@ export class GraphicsWidget extends WidgetType {
     const width = this.getFigureWidth()
     canvas.style.width = width
     canvas.style.maxWidth = width
-    page.render({
-      canvasContext: canvas.getContext('2d')!,
-      viewport,
-    })
+    page.render({ canvas, viewport })
     this.height = viewport.height
     view.requestMeasure()
   }
