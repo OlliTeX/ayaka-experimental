@@ -1,7 +1,7 @@
 import LatexLogParser, {
   LatexParserOptions,
   ParseResult,
-} from '../log-parser/latex-log-parser'
+} from '@shared/latex/latex-log-parser.mts'
 import ruleset from './HumanReadableLogsRules'
 
 export default {

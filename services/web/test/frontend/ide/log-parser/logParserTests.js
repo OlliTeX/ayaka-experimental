@@ -1,5 +1,5 @@
 import { expect } from 'chai'
-import LatexLogParser from '../../../../frontend/js/ide/log-parser/latex-log-parser'
+import LatexLogParser from '../../../../shared/latex/latex-log-parser.mts'
 import BibLogParser from '../../../../frontend/js/ide/log-parser/bib-log-parser'
 
 const fixturePath = '../../helpers/fixtures/logs/'
@@ -230,6 +230,81 @@ describe('logParser', function () {
     ])
   })
 
+  it('should parse file paths with spaces from a TeX Live 2026 log', function () {
+    const { files, all } = parseLatexLog('file-paths-with-spaces.log')
+
+    const flatten = files => files.flatMap(f => [f.path, ...flatten(f.files)])
+    expect(flatten(files).filter(path => path.startsWith('./'))).to.deep.equal([
+      './main.tex',
+      './output.aux',
+      './appendix one.aux',
+      './chapters/chapter one.tex',
+      './a folder with spaces/a subfolder with spaces/a subsubfolder with a long name/another file with a long name.tex',
+      './chapters/my notes',
+      './chapters/results.v2.final.tex',
+      './appendix one.tex',
+      './a folder with spaces/a subfolder with spaces/the file with spaces.tex',
+      './output.aux',
+      './appendix one.aux',
+    ])
+
+    expect(all.map(e => [e.level, e.line, e.message, e.file])).to.deep.equal([
+      [
+        'warning',
+        2,
+        "Citation `missing2024' on page 1 undefined on input line 2.",
+        './chapters/chapter one.tex',
+      ],
+      [
+        'typesetting',
+        4,
+        'Overfull \\hbox (34.5021pt too wide) in paragraph at lines 4--5',
+        './chapters/chapter one.tex',
+      ],
+      [
+        'warning',
+        2,
+        "Citation `alsomissing' on page 3 undefined on input line 2.",
+        './a folder with spaces/a subfolder with spaces/a subsubfolder with a long name/another file with a long name.tex',
+      ],
+      [
+        'error',
+        2,
+        'Undefined control sequence.',
+        './chapters/results.v2.final.tex',
+      ],
+      [
+        'warning',
+        2,
+        "Reference `nolabel' on page 5 undefined on input line 2.",
+        './appendix one.tex',
+      ],
+      [
+        'error',
+        2,
+        'Undefined control sequence.',
+        './a folder with spaces/a subfolder with spaces/the file with spaces.tex',
+      ],
+      [
+        'warning',
+        null,
+        'There were undefined references.',
+        './a folder with spaces/a subfolder with spaces/the file with spaces.tex',
+      ],
+    ])
+  })
+
+  it('should parse long file paths with many spaces in linear time', function () {
+    this.timeout(1000)
+    for (const line of [
+      `(/compile/${' x'.repeat(100_000)}`,
+      `(/compile/${' '.repeat(200_000)}x`,
+    ]) {
+      const { files } = new LatexLogParser(`\n${line}\n`).parse()
+      expect(files.map(file => file.path)).to.deep.equal([line.slice(1)])
+    }
+  })
+
   it('should perform file line error parsing', function () {
     const { errors } = parseLatexLog('file-line-error.log')
     expect(errors.map(e => [e.line, e.message, e.file])).to.deep.equal([
@@ -434,6 +509,15 @@ describe('logParser', function () {
     expect(warnings).to.be.empty
     expect(errors.map(x => [x.line, x.message, x.file])).to.deep.equal([
       [102, 'Undefined control sequence.', './main.tex'],
+    ])
+  })
+
+  it('should match a package name with regex characters literally', function () {
+    const nextLine = `(${'a'.repeat(20)}!`
+    const log = `\nPackage a)((a+)+)+$(a Warning: x\n${nextLine}\n\n`
+    const { warnings } = new LatexLogParser(log).parse()
+    expect(warnings.map(x => x.message)).to.deep.equal([
+      `Package a)((a+)+)+$(a Warning: x ${nextLine}`,
     ])
   })
 })
