@@ -1,17 +1,26 @@
 import useEventListener from '@/shared/hooks/use-event-listener'
-import { Dispatch, SetStateAction, useCallback } from 'react'
+import { useCallback } from 'react'
 import { isMac } from '@/shared/utils/os'
+import { useUserSettingsContext } from '@/shared/context/user-settings-context'
 
-const useCommandPaletteTriggers = (show: Dispatch<SetStateAction<boolean>>) => {
+const useCommandPaletteTriggers = (toggle: (initialQuery: string) => void) => {
+  const {
+    userSettings: { mode },
+  } = useUserSettingsContext()
+
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
+      // Ctrl-P is "previous line" in Emacs
+      if (mode === 'emacs' && !isMac) {
+        return
+      }
       const modifierKey = isMac ? event.metaKey : event.ctrlKey
       if (modifierKey && event.key.toLowerCase() === 'p') {
         event.preventDefault()
-        show(prev => !prev)
+        toggle(event.shiftKey ? '>' : '')
       }
     },
-    [show]
+    [toggle, mode]
   )
 
   useEventListener('keydown', onKeyDown)

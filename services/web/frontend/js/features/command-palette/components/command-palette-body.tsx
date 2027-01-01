@@ -20,12 +20,18 @@ import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
 type CommandPaletteBodyProps = {
   show: boolean
   onHide(): void
+  initialQuery?: string
 }
 
-const CommandPaletteBody: FC<CommandPaletteBodyProps> = ({ show, onHide }) => {
-  const [query, setQuery] = useState('')
+const CommandPaletteBody: FC<CommandPaletteBodyProps> = ({
+  show,
+  onHide,
+  initialQuery = '',
+}) => {
+  const [query, setQuery] = useState(initialQuery)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const resultsRef = useRef<HTMLUListElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const results = useCommandPaletteResults(query)
   const { t } = useTranslation()
   const { sendEvent } = useEditorAnalytics()
@@ -39,6 +45,13 @@ const CommandPaletteBody: FC<CommandPaletteBodyProps> = ({ show, onHide }) => {
       }
     }
   }, [sendEvent])
+
+  useEffect(() => {
+    const input = inputRef.current
+    if (!input) return
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+  }, [])
 
   useEffect(() => {
     setSelectedIndex(0)
@@ -105,11 +118,14 @@ const CommandPaletteBody: FC<CommandPaletteBodyProps> = ({ show, onHide }) => {
       animation={false}
       backdrop={false}
       clickOutsideDeactivates
+      // focus-trap select()s the input it focuses, which would select the initial query
+      initialFocus={false}
       themed
     >
       <OLModalBody>
         <div className="command-palette-input">
           <input
+            ref={inputRef}
             type="text"
             value={query}
             onChange={e => setQuery(e.target.value)}

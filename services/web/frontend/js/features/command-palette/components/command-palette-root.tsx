@@ -29,7 +29,16 @@ const CommandPaletteRoot = () => {
     }
   }, [view])
 
-  useCommandPaletteTriggers(setShow)
+  const [initialQuery, setInitialQuery] = useState('')
+  const toggle = useCallback(
+    (query: string) => {
+      setInitialQuery(query)
+      setShow(prev => !prev)
+    },
+    [setShow]
+  )
+
+  useCommandPaletteTriggers(toggle)
   const onHide = useCallback(() => setShow(false), [setShow])
 
   useCommandProvider(() => {
@@ -40,7 +49,10 @@ const CommandPaletteRoot = () => {
       {
         id: 'command-palette',
         label: t('command_palette'),
-        handler: () => setShow(true),
+        handler: () => {
+          setInitialQuery('')
+          setShow(true)
+        },
       },
     ]
   }, [view, t, setShow])
@@ -49,7 +61,13 @@ const CommandPaletteRoot = () => {
     return null
   }
 
-  return <CommandPaletteBody show={show} onHide={onHide} />
+  return (
+    <CommandPaletteBody
+      show={show}
+      onHide={onHide}
+      initialQuery={initialQuery}
+    />
+  )
 }
 
 export default CommandPaletteRoot
