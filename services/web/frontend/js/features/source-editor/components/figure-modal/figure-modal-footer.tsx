@@ -9,10 +9,11 @@ import OLButton from '@/shared/components/ol/ol-button'
 import MaterialIcon from '@/shared/components/material-icon'
 
 export const FigureModalFooter: FC<{
+  inserting: boolean
   onInsert: () => void
   onCancel: () => void
   onDelete: () => void
-}> = ({ onInsert, onCancel, onDelete }) => {
+}> = ({ inserting, onInsert, onCancel, onDelete }) => {
   const { t } = useTranslation()
 
   return (
@@ -21,7 +22,11 @@ export const FigureModalFooter: FC<{
       <OLButton variant="secondary" onClick={onCancel}>
         {t('cancel')}
       </OLButton>
-      <FigureModalAction onInsert={onInsert} onDelete={onDelete} />
+      <FigureModalAction
+        inserting={inserting}
+        onInsert={onInsert}
+        onDelete={onDelete}
+      />
     </>
   )
 }
@@ -58,9 +63,10 @@ const HelpToggle = () => {
 }
 
 const FigureModalAction: FC<{
+  inserting: boolean
   onInsert: () => void
   onDelete: () => void
-}> = ({ onInsert, onDelete }) => {
+}> = ({ inserting, onInsert, onDelete }) => {
   const { t } = useTranslation()
   const { helpShown, getPath, source, sourcePickerShown } =
     useFigureModalContext()
@@ -81,6 +87,7 @@ const FigureModalAction: FC<{
     return (
       <OLButton
         variant="primary"
+        disabled={inserting}
         onClick={() => {
           onInsert()
           sendMB('figure-modal-edit')
@@ -94,7 +101,7 @@ const FigureModalAction: FC<{
   return (
     <OLButton
       variant="primary"
-      disabled={getPath === undefined}
+      disabled={getPath === undefined || inserting}
       onClick={() => {
         onInsert()
         sendMB('figure-modal-insert')

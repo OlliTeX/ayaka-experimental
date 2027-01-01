@@ -12,7 +12,7 @@ import {
   useFigureModalExistingFigureContext,
 } from './figure-modal-context'
 import { FigureModalFooter } from './figure-modal-footer'
-import { lazy, memo, Suspense, useCallback, useEffect } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useState } from 'react'
 import { useCodeMirrorViewContext } from '../codemirror-context'
 import { ChangeSpec } from '@codemirror/state'
 import { snippet } from '@codemirror/autocomplete'
@@ -28,7 +28,6 @@ import { prepareLines } from '../../utils/prepare-lines'
 import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
 import { isSvgFile } from '../../utils/file'
 import { PastedImageData } from '../../utils/paste-image'
-import { useFeatureFlag } from '@/shared/context/split-test-context'
 
 const FigureModalBody = lazy(() => import('./figure-modal-body'))
 
@@ -42,7 +41,6 @@ export const FigureModal = memo(function FigureModal() {
 
 const FigureModalContent = () => {
   const { t } = useTranslation()
-  const themed = useFeatureFlag('themed-modals')
 
   const getTitle = useCallback(
     (state: FigureModalSource) => {
@@ -103,6 +101,8 @@ const FigureModalContent = () => {
     useFigureModalExistingFigureContext()
 
   const view = useCodeMirrorViewContext()
+
+  const [inserting, setInserting] = useState(false)
 
   const hide = useCallback(() => {
     dispatch({ source: FigureModalSource.NONE })
@@ -265,22 +265,26 @@ const FigureModalContent = () => {
       )
     }
 
-    const figure = view.state.field<FigureData>(editFigureData, false)
-
     if (!getPath) {
       throw new Error('Cannot insert figure without a file path')
     }
     let path: string
+    setInserting(true)
     try {
       path = await getPath()
     } catch (error) {
       dispatch({ error: String(error) })
       return
+    } finally {
+      setInserting(false)
     }
 
     const isSvg = isSvgFile(path)
     // For SVG files, strip the .svg extension as \includesvg expects it without
     const insertPath = isSvg ? path.replace(/\.svg$/i, '') : path
+
+    // Read after awaiting getPath so positions reflect edits made meanwhile
+    const figure = view.state.field<FigureData>(editFigureData, false)
 
     if (figure) {
       // Updating existing figure
@@ -346,7 +350,6 @@ const FigureModalContent = () => {
       className="figure-modal"
       show
       returnFocusOnDeactivate={false}
-      themed={themed}
     >
       <OLModalHeader>
         <OLModalTitle>
@@ -366,6 +369,7 @@ const FigureModalContent = () => {
 
       <OLModalFooter>
         <FigureModalFooter
+          inserting={inserting}
           onInsert={insert}
           onCancel={onCancel}
           onDelete={onDelete}
