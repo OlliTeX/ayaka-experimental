@@ -1,22 +1,26 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ObjectId } from 'mongodb-legacy'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { ObjectId } from 'mongodb'
 import assert from 'node:assert'
-const modulePath = '../../../app/js/Notifications.js'
+import type Notifications from '../../../app/js/Notifications.ts'
+import type { NotificationInput } from '../../../app/js/Notifications.ts'
+const modulePath = '../../../app/js/Notifications.ts'
 
 const userId = '51dc93e6fb625a261300003b'
 const notificationId = '574ee8d6f40c3a244e704249'
 const notificationKey = 'notification-key'
 
+type StubbedNotification = NotificationInput & { user_id: ObjectId }
+
 describe('Notifications Tests', () => {
-  let countStub,
-    db,
-    deleteOneStub,
-    findStub,
-    findToArrayStub,
-    notifications,
-    stubbedNotification,
-    stubbedNotificationArray,
-    updateOneStub
+  let countStub: Mock,
+    db: { notifications: Record<string, Mock> },
+    deleteOneStub: Mock,
+    findStub: Mock,
+    findToArrayStub: Mock,
+    notifications: typeof Notifications,
+    stubbedNotification: StubbedNotification,
+    stubbedNotificationArray: StubbedNotification[],
+    updateOneStub: Mock
   beforeEach(async () => {
     findToArrayStub = vi.fn()
     findStub = vi.fn().mockReturnValue({ toArray: findToArrayStub })
@@ -33,7 +37,7 @@ describe('Notifications Tests', () => {
     }
 
     vi.doMock('@overleaf/settings', () => ({}))
-    vi.doMock('../../../app/js/mongodb', () => ({
+    vi.doMock('../../../app/js/mongodb.ts', () => ({
       db,
       ObjectId,
     }))
@@ -43,7 +47,7 @@ describe('Notifications Tests', () => {
     stubbedNotification = {
       user_id: new ObjectId(userId),
       key: 'notification-key',
-      messageOpts: 'some info',
+      messageOpts: { info: 'some info' },
       templateKey: 'template-key',
     }
     stubbedNotificationArray = [stubbedNotification]
@@ -54,7 +58,7 @@ describe('Notifications Tests', () => {
       findToArrayStub.mockResolvedValue(stubbedNotificationArray)
       const result = await notifications.getUserNotifications(userId)
 
-      result.should.equal(stubbedNotificationArray)
+      expect(result).toBe(stubbedNotificationArray)
       assert.deepEqual(findStub.mock.calls[0][0], {
         user_id: new ObjectId(userId),
         templateKey: { $exists: true },
@@ -63,25 +67,26 @@ describe('Notifications Tests', () => {
   })
 
   describe('addNotification', () => {
-    let expectedDocument, expectedQuery
+    let expectedDocument: Record<string, unknown>,
+      expectedQuery: { user_id: ObjectId; key: string }
     beforeEach(() => {
       stubbedNotification = {
         user_id: new ObjectId(userId),
         key: 'notification-key',
-        messageOpts: 'some info',
+        messageOpts: { info: 'some info' },
         templateKey: 'template-key',
       }
       expectedDocument = {
         user_id: stubbedNotification.user_id,
         key: 'notification-key',
-        messageOpts: 'some info',
+        messageOpts: { info: 'some info' },
         templateKey: 'template-key',
       }
       expectedQuery = {
         user_id: stubbedNotification.user_id,
         key: 'notification-key',
       }
-      updateOneStub.mockResolvedValue()
+      updateOneStub.mockResolvedValue(undefined)
       countStub.mockResolvedValue(0)
     })
 
@@ -95,7 +100,7 @@ describe('Notifications Tests', () => {
       )
     })
 
-    describe('when there is an existing notification', done => {
+    describe('when there is an existing notification', () => {
       beforeEach(() => {
         countStub.mockResolvedValue(1)
       })
@@ -123,16 +128,16 @@ describe('Notifications Tests', () => {
         stubbedNotification = {
           user_id: new ObjectId(userId),
           key: 'notification-key',
-          messageOpts: 'some info',
+          messageOpts: { info: 'some info' },
           templateKey: 'template-key',
           expires: '2922-02-13T09:32:56.289Z',
         }
         expectedDocument = {
           user_id: stubbedNotification.user_id,
           key: 'notification-key',
-          messageOpts: 'some info',
+          messageOpts: { info: 'some info' },
           templateKey: 'template-key',
-          expires: new Date(stubbedNotification.expires),
+          expires: new Date(stubbedNotification.expires!),
         }
         expectedQuery = {
           user_id: stubbedNotification.user_id,
@@ -156,23 +161,24 @@ describe('Notifications Tests', () => {
         stubbedNotification = {
           user_id: new ObjectId(userId),
           key: 'notification-key',
-          messageOpts: 'some info',
+          messageOpts: { info: 'some info' },
           templateKey: 'template-key',
           expires: 'WAT',
         }
         expectedDocument = {
           user_id: stubbedNotification.user_id,
           key: 'notification-key',
-          messageOpts: 'some info',
+          messageOpts: { info: 'some info' },
           templateKey: 'template-key',
-          expires: new Date(stubbedNotification.expires),
+          expires: new Date(stubbedNotification.expires!),
         }
       })
 
       it('should produce an error', async () => {
-        await expect(
-          notifications.addNotification(userId, stubbedNotification)
-        ).to.eventually.be.rejectedWith(Error)
+        await assert.rejects(
+          notifications.addNotification(userId, stubbedNotification),
+          /Invalid time value/
+        )
 
         expect(updateOneStub).not.toHaveBeenCalled()
       })
@@ -228,7 +234,7 @@ describe('Notifications Tests', () => {
 
   describe('deleteNotificationByKeyOnly', () => {
     it('should completely remove the notification', async () => {
-      deleteOneStub.mockResolvedValue()
+      deleteOneStub.mockResolvedValue(undefined)
 
       await notifications.deleteNotificationByKeyOnly(notificationKey)
 

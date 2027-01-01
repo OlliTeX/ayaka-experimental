@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, it, expect } from 'vitest'
 import app from '../../../app.ts'
-import { db, ObjectId } from '../../../app/js/mongodb.js'
+import { db, ObjectId } from '../../../app/js/mongodb.ts'
 import { expectValidationError } from '@overleaf/validation-tools/testUtils.js'
 import './MongoHelper.ts'
 

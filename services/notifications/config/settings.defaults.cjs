@@ -14,4 +14,9 @@ module.exports = {
       monitorCommands: true,
     },
   },
+
+  gracefulShutdownDelayInMs:
+    parseInt(process.env.GRACEFUL_SHUTDOWN_DELAY_SECONDS ?? '10', 10) * 1000,
+  gracefulShutdownTimeoutInMs:
+    parseInt(process.env.GRACEFUL_SHUTDOWN_TIMEOUT_SECONDS ?? '45', 10) * 1000,
 }

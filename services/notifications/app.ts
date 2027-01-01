@@ -9,9 +9,10 @@ import express, {
   type ErrorRequestHandler,
   type NextFunction,
 } from 'express'
-import { mongoClient } from './app/js/mongodb.js'
+import { mongoClient } from './app/js/mongodb.ts'
 import NotificationsController from './app/js/NotificationsController.ts'
 import HealthCheckController from './app/js/HealthCheckController.ts'
+import { listenForShutdownSignal } from './app/js/GracefulShutdown.js'
 import { handleValidationError } from '@overleaf/validation-tools'
 
 const app = express()
@@ -40,9 +41,27 @@ app.delete(
   NotificationsController.deleteUnreadNotificationsByKeyOnlyBulk
 )
 
-app.get('/status', (req, res) => res.send('notifications is up'))
+app.get('/status', HealthCheckController.status)
 
-app.get('/health_check', HealthCheckController.check)
+app.get('/health_check', HealthCheckController.healthCheck)
+
+app.get('/smoke_test', HealthCheckController.smokeTest)
+
+const coverageData = (
+  global as { __coverage__?: Record<string, { path: string }> }
+).__coverage__
+if (process.env.NODE_ENV === 'development' && coverageData) {
+  app.get('/coverage', (req, res) => {
+    const coverage: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(coverageData)) {
+      coverage[key] = {
+        ...value,
+        path: value.path.replace('/overleaf/', ''),
+      }
+    }
+    res.json({ coverage })
+  })
+}
 
 app.get('*', (req, res) => res.sendStatus(404))
 
@@ -71,8 +90,9 @@ try {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  app.listen(port, host, () =>
+  const server = app.listen(port, host, () =>
     logger.debug({}, `notifications starting up, listening on ${host}:${port}`)
   )
+  listenForShutdownSignal(server)
 }
 export default app

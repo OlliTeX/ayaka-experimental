@@ -1,6 +1,6 @@
 import logger from '@overleaf/logger'
 import metrics from '@overleaf/metrics'
-import Notifications from './Notifications.js'
+import Notifications from './Notifications.ts'
 import { expressify } from '@overleaf/promise-utils'
 import { parseReq, z, zz } from '@overleaf/validation-tools'
 import type { Request, Response } from 'express'
@@ -42,7 +42,7 @@ const addNotificationSchema = z.object({
     messageOpts: z.record(z.string(), z.unknown()).optional(),
     // web's NotificationsHandler.createNotification always sends this (it
     // defaults to `true` client-side before serializing), but
-    // Notifications.js already tolerates a missing value as falsy (skip
+    // Notifications.ts already tolerates a missing value as falsy (skip
     // overwriting an existing notification), so keep it optional here too.
     forceCreate: z.boolean().optional(),
     expires: z.iso.datetime().optional(),

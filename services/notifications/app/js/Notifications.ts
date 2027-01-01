@@ -1,7 +1,16 @@
 import logger from '@overleaf/logger'
-import { db, ObjectId } from './mongodb.js'
+import { db, ObjectId } from './mongodb.ts'
+import type { NotificationDoc } from './mongodb.ts'
 
-async function getUserNotifications(userId) {
+export type NotificationInput = {
+  key: string
+  templateKey: string
+  messageOpts?: Record<string, unknown>
+  forceCreate?: boolean
+  expires?: string
+}
+
+async function getUserNotifications(userId: string) {
   const query = {
     user_id: new ObjectId(userId),
     templateKey: { $exists: true },
@@ -9,7 +18,10 @@ async function getUserNotifications(userId) {
   return await db.notifications.find(query).toArray()
 }
 
-async function _countExistingNotifications(userId, notification) {
+async function _countExistingNotifications(
+  userId: string,
+  notification: NotificationInput
+) {
   const query = {
     user_id: new ObjectId(userId),
     key: notification.key,
@@ -17,12 +29,15 @@ async function _countExistingNotifications(userId, notification) {
   return await db.notifications.count(query)
 }
 
-async function addNotification(userId, notification, callback) {
+async function addNotification(
+  userId: string,
+  notification: NotificationInput
+) {
   const count = await _countExistingNotifications(userId, notification)
   if (count !== 0 && !notification.forceCreate) {
     return
   }
-  const doc = {
+  const doc: NotificationDoc = {
     user_id: new ObjectId(userId),
     key: notification.key,
     messageOpts: notification.messageOpts,
@@ -38,7 +53,6 @@ async function addNotification(userId, notification, callback) {
       // Rollout-temporary fallback (validation of fallback schema); delete
       // when this route's REQ_VALIDATION_MODE instrumentation is removed.
       // _testValue assignment will throw if `expires` is not a valid date
-       
       const _testValue = doc.expires.toISOString()
     } catch (error) {
       logger.error(
@@ -55,36 +69,41 @@ async function addNotification(userId, notification, callback) {
   )
 }
 
-async function removeNotificationId(userId, notificationId) {
+async function removeNotificationId(userId: string, notificationId: string) {
   const searchOps = {
     user_id: new ObjectId(userId),
     _id: new ObjectId(notificationId),
   }
-  const updateOperation = { $unset: { templateKey: true, messageOpts: true } }
-  return await db.notifications.updateOne(searchOps, updateOperation)
+  return await db.notifications.updateOne(searchOps, {
+    $unset: { templateKey: true, messageOpts: true },
+  })
 }
 
-async function removeNotificationKey(userId, notificationKey) {
+async function removeNotificationKey(userId: string, notificationKey: string) {
   const searchOps = {
     user_id: new ObjectId(userId),
     key: notificationKey,
   }
-  const updateOperation = { $unset: { templateKey: true } }
-  return await db.notifications.updateOne(searchOps, updateOperation)
+  return await db.notifications.updateOne(searchOps, {
+    $unset: { templateKey: true },
+  })
 }
 
-async function removeNotificationByKeyOnly(notificationKey) {
+async function removeNotificationByKeyOnly(notificationKey: string) {
   const searchOps = { key: notificationKey }
-  const updateOperation = { $unset: { templateKey: true } }
-  return await db.notifications.updateOne(searchOps, updateOperation)
+  return await db.notifications.updateOne(searchOps, {
+    $unset: { templateKey: true },
+  })
 }
 
-async function countNotificationsByKeyOnly(notificationKey) {
+async function countNotificationsByKeyOnly(notificationKey: string) {
   const searchOps = { key: notificationKey, templateKey: { $exists: true } }
   return await db.notifications.countDocuments(searchOps)
 }
 
-async function deleteUnreadNotificationsByKeyOnlyBulk(notificationKey) {
+async function deleteUnreadNotificationsByKeyOnlyBulk(
+  notificationKey: unknown
+) {
   if (typeof notificationKey !== 'string') {
     throw new Error('refusing to bulk delete arbitrary notifications')
   }
@@ -94,7 +113,7 @@ async function deleteUnreadNotificationsByKeyOnlyBulk(notificationKey) {
 }
 
 // hard delete of doc, rather than removing the templateKey
-async function deleteNotificationByKeyOnly(notificationKey) {
+async function deleteNotificationByKeyOnly(notificationKey: string) {
   const searchOps = { key: notificationKey }
   return await db.notifications.deleteOne(searchOps)
 }

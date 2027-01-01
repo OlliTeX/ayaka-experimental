@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import NotificationsController from '../../../app/js/NotificationsController.ts'
-import Notifications from '../../../app/js/Notifications.js'
-import { ObjectId } from 'mongodb-legacy'
-const modulePath = '../../../app/js/NotificationsController.js'
+import Notifications from '../../../app/js/Notifications.ts'
+import { ObjectId } from 'mongodb'
+const modulePath = '../../../app/js/NotificationsController.ts'
 
 const userId = '51dc93e6fb625a261300003b'
 const notificationId = '51dc93e6fb625a261300003c'
 const notificationKey = 'my-notification-key'
 
-vi.mock('../../../app/js/Notifications', () => ({
+vi.mock('../../../app/js/Notifications.ts', () => ({
   default: {
     addNotification: vi.fn(),
     getUserNotifications: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock('../../../app/js/Notifications', () => ({
 interface InputNotification {
   user_id: string
   key: string
-  messageOpts?: object
+  messageOpts?: Record<string, unknown>
   templateKey?: string
 }
 
@@ -29,7 +29,7 @@ interface DatabaseNotification {
   _id: ObjectId
   user_id: ObjectId
   key: string
-  messageOpts?: object
+  messageOpts?: Record<string, unknown>
   templateKey?: string
 }
 
@@ -83,7 +83,7 @@ describe('Notifications Controller', () => {
       }
       await new Promise<void>(resolve => {
         controller.getUserNotifications(req, {
-          json: result => {
+          json: (result: unknown) => {
             expect(result).toBe(databaseNotifications)
             expect(Notifications.getUserNotifications).toHaveBeenCalledWith(
               userId
@@ -116,7 +116,7 @@ describe('Notifications Controller', () => {
       }
       await new Promise<void>(resolve => {
         controller.addNotification(req, {
-          sendStatus: code => {
+          sendStatus: (code: number) => {
             expect(Notifications.addNotification).toHaveBeenCalledWith(
               userId,
               notification
@@ -146,7 +146,7 @@ describe('Notifications Controller', () => {
       }
       await new Promise<void>(resolve => {
         controller.removeNotificationId(req, {
-          sendStatus: code => {
+          sendStatus: (code: number) => {
             expect(Notifications.removeNotificationId).toHaveBeenCalledWith(
               userId,
               notificationId
@@ -176,7 +176,7 @@ describe('Notifications Controller', () => {
       }
       await new Promise<void>(resolve => {
         controller.removeNotificationKey(req, {
-          sendStatus: code => {
+          sendStatus: (code: number) => {
             expect(Notifications.removeNotificationKey).toHaveBeenCalledWith(
               userId,
               notificationKey
@@ -205,7 +205,7 @@ describe('Notifications Controller', () => {
       }
       await new Promise<void>(resolve =>
         controller.removeNotificationByKeyOnly(req, {
-          sendStatus: code => {
+          sendStatus: (code: number) => {
             expect(
               Notifications.removeNotificationByKeyOnly
             ).toHaveBeenCalledWith(notificationKey)

@@ -1,4 +1,4 @@
-import { db, ObjectId } from './mongodb.js'
+import { db, ObjectId } from './mongodb.ts'
 import settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import {
@@ -9,6 +9,7 @@ import {
 import { expressify } from '@overleaf/promise-utils'
 import { z, zz } from '@overleaf/validation-tools'
 import type { Request, Response } from 'express'
+import { isShuttingDown } from './GracefulShutdown.js'
 
 const { port } = settings.internal.notifications
 
@@ -81,7 +82,7 @@ async function userHasNotification(userId: string, notificationKey: string) {
 }
 
 async function cleanupNotifications(userId: string) {
-  await db.notifications.deleteOne({ user_id: userId })
+  await db.notifications.deleteOne({ user_id: new ObjectId(userId) })
 }
 
 async function deleteNotification(
@@ -122,14 +123,15 @@ async function deleteNotification(
   }
 }
 
-async function check(req: Request, res: Response) {
+async function smokeTest(req: Request, res: Response) {
   const userId = new ObjectId().toString()
   let notificationKey = `smoke-test-notification-${new ObjectId()}`
 
   logger.debug({ userId, key: notificationKey }, 'Health Check: running')
 
-  await makeNotification(notificationKey, userId)
+  let statusCode = 200
   try {
+    await makeNotification(notificationKey, userId)
     const body = await userHasNotification(userId, notificationKey)
     const notificationId = body[0]._id
     notificationKey = body[0].key
@@ -138,15 +140,28 @@ async function check(req: Request, res: Response) {
       'Health Check: doing cleanup'
     )
     await deleteNotification(userId, notificationId, notificationKey)
-    res.sendStatus(200)
   } catch (err) {
-    logger.err({ err }, 'Health Check: error running health check')
-    res.sendStatus(500)
+    logger.err({ err }, 'Health Check: error running smoke test')
+    statusCode = 500
   } finally {
     await cleanupNotifications(userId)
   }
+  res.sendStatus(statusCode)
+}
+
+function status(req: Request, res: Response) {
+  if (isShuttingDown()) {
+    return res.sendStatus(503)
+  }
+  res.send('notifications is up')
+}
+
+function healthCheck(req: Request, res: Response) {
+  res.send('notifications is alive')
 }
 
 export default {
-  check: expressify(check),
+  status,
+  healthCheck,
+  smokeTest: expressify(smokeTest),
 }
