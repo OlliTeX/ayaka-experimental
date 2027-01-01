@@ -22,6 +22,7 @@ import {
   tabsEvents,
 } from '@/features/source-editor/extensions/tabs-listener'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
+import useOpensFromTheSnapshot from '@/features/ide-react/hooks/use-opens-from-the-snapshot'
 
 type TabProps = {
   tab: EditorFileTab
@@ -66,7 +67,11 @@ export const Tab = memo(function Tab({
   onTabDrop,
 }: TabProps) {
   const { t } = useTranslation()
-  const isDisabledDueToNetworkStall = useIsNetworkStalled()
+  // A tab opens the entity the file tree would, so it is closed off while saving is
+  // stalled on the same terms as a row. See `useSelectableEntity`.
+  const opensFromTheSnapshot = useOpensFromTheSnapshot(tab.id)
+  const isDisabledDueToNetworkStall =
+    useIsNetworkStalled() && !opensFromTheSnapshot
   const tabRef = useRef<HTMLDivElement>(null)
 
   const [dropTargetPosition, setDropTargetPosition] = useState<
@@ -165,11 +170,19 @@ export const Tab = memo(function Tab({
     (e: React.MouseEvent) => {
       if (e.button === 1) {
         e.stopPropagation()
-        closeTab(tab.id)
+        // Runs in a timeout so that onAuxClick can fire.
+        setTimeout(() => closeTab(tab.id), 0)
       }
     },
     [closeTab, tab]
   )
+
+  const onAuxClick = useCallback((e: React.MouseEvent) => {
+    if (e.button === 1) {
+      // Prevent the middle-click-to-paste behaviour in X11 Linux Firefox
+      e.preventDefault()
+    }
+  }, [])
 
   const onContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -218,6 +231,7 @@ export const Tab = memo(function Tab({
       aria-disabled={isDisabledDueToNetworkStall}
       key={tab.id}
       onClick={onClick}
+      onAuxClick={onAuxClick}
       onMouseUp={onMouseUp}
       onKeyDown={onKeyDown}
       onContextMenu={onContextMenu}
