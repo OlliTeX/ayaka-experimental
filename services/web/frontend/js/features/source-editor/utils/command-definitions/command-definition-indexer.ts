@@ -1,11 +1,11 @@
-import type { ProjectSnapshot } from '@/infrastructure/project-snapshot'
+import type { ProjectFiles } from '@/infrastructure/project-snapshot'
 import { CommandDefinition, isIndexablePath } from './command-definition'
 import type {
   CommandDefinitionWorkerRequest,
   CommandDefinitionWorkerResponse,
 } from './command-definition.worker'
 
-type SnapshotLike = Pick<ProjectSnapshot, 'getDocPaths' | 'getDocContents'>
+type SnapshotLike = Pick<ProjectFiles, 'getDocPaths' | 'getDocContents'>
 
 /**
  * Locates the definition of a single command in the project by parsing the
