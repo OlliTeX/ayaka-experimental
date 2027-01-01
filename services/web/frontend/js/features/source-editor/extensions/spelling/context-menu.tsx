@@ -254,7 +254,7 @@ const createSpellingSuggestionList = (word: Word) => (view: EditorView) => {
   )
 
   const destroy = () => {
-    root.unmount()
+    window.setTimeout(() => root.unmount())
   }
 
   return { dom, destroy }

@@ -81,7 +81,7 @@ export class TabularWidget extends WidgetType {
     const root = TabularWidget.roots.get(element)
     if (root) {
       TabularWidget.roots.delete(element)
-      root.unmount()
+      window.setTimeout(() => root.unmount())
     }
   }
 }
