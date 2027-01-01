@@ -77,14 +77,17 @@ export const ToolbarButtonMenu: FC<
     </OLOverlay>
   )
 
+  const tooltipContent =
+    disabled && disabledLabel
+      ? { description: disabledLabel }
+      : { type: 'label' as const, description: label }
+
   return (
     <>
       <OLTooltip
         hidden={open}
         id={id}
-        description={
-          <div>{disabled && disabledLabel ? disabledLabel : label}</div>
-        }
+        {...tooltipContent}
         overlayProps={{ placement: 'bottom' }}
       >
         {button}

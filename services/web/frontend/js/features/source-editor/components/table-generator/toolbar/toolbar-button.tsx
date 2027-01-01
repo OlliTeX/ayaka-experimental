@@ -60,13 +60,15 @@ export const ToolbarButton = memo<{
     </button>
   )
 
-  const description =
-    disabled && disabledLabel ? <div>{disabledLabel}</div> : <div>{label}</div>
+  const tooltipContent =
+    disabled && disabledLabel
+      ? { description: disabledLabel }
+      : { type: 'label' as const, description: label }
 
   return (
     <OLTooltip
       id={id}
-      description={description}
+      {...tooltipContent}
       overlayProps={{ placement: 'bottom' }}
     >
       {button}
