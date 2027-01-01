@@ -41,14 +41,19 @@ describe('<LoadMore />', function () {
       name: new RegExp(`Show ${currentList.length - 20} more projects`, 'i'),
     })
 
-    await screen.findByText(`Showing 20 out of ${currentList.length} projects.`)
+    const countText = await screen.findByText(
+      `Showing 20 out of ${currentList.length} projects.`
+    )
+    expect(countText.closest('p')?.className).to.equal(
+      'project-list-load-more-count'
+    )
 
     await screen.findByRole('button', {
       name: /Show all projects/i,
     })
   })
 
-  it('renders on a project list shorter than 20', async function () {
+  it('renders on a project list shorter than 20',  async function () {
     renderWithProjectListContext(<LoadMore />, { projects: projectsData })
 
     await waitFor(() => {

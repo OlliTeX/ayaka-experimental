@@ -25,7 +25,7 @@ export default function LoadMore() {
           </OLButton>
         </>
       ) : null}
-      <p>
+      <p className="project-list-load-more-count">
         {hiddenProjectsCount > 0 ? (
           <>
             <span aria-live="polite">
