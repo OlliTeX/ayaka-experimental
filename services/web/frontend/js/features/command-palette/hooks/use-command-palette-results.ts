@@ -3,6 +3,8 @@ import useCommandPaletteSources from './use-command-palette-sources'
 import { useEffect, useState } from 'react'
 import { CommandPaletteSearchResult, CommandPaletteSource } from '../types'
 
+const MAX_RESULTS = 50
+
 const useCommandPaletteResults = (query: string) => {
   const debouncedQuery = useDebounce(query, 25)
   const sources = useCommandPaletteSources()
@@ -13,7 +15,12 @@ const useCommandPaletteResults = (query: string) => {
       ({ source, query }) =>
         query ? source.search(query) : (source.defaults?.() ?? [])
     )
-    setResults(res.flat().sort((a, b) => b.score - a.score))
+    setResults(
+      res
+        .flat()
+        .sort((a, b) => b.score - a.score)
+        .slice(0, MAX_RESULTS)
+    )
   }, [debouncedQuery, sources])
   return results
 }
