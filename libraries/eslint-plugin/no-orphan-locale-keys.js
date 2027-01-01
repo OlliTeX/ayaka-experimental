@@ -4,6 +4,8 @@
 const fs = require('node:fs')
 const Path = require('node:path')
 
+const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/
+
 const enCache = new Map()
 function loadEnKeys(localesDir) {
   if (enCache.has(localesDir)) return enCache.get(localesDir)
@@ -12,6 +14,14 @@ function loadEnKeys(localesDir) {
   const keys = new Set(Object.keys(data))
   enCache.set(localesDir, keys)
   return keys
+}
+
+function isOrphan(key, enKeys) {
+  if (enKeys.has(key)) return false
+  // Locales need the plural forms of their own language, which can differ
+  // from the `_one` and `_other` forms in en.json (e.g. `_few` in Czech).
+  const base = key.replace(PLURAL_SUFFIX, '')
+  return base === key || !enKeys.has(`${base}_other`)
 }
 
 module.exports = {
@@ -42,7 +52,7 @@ module.exports = {
 
     return {
       'Document > Object'(node) {
-        const orphans = node.members.filter(m => !enKeys.has(m.name.value))
+        const orphans = node.members.filter(m => isOrphan(m.name.value, enKeys))
         if (orphans.length === 0) return
 
         const text = context.sourceCode.text

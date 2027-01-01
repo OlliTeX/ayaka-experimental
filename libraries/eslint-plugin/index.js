@@ -13,6 +13,7 @@ module.exports = {
     'require-script-runner': require('./require-script-runner'),
     'require-vi-doMock-valid-path': require('./require-vi-doMock-valid-path'),
     'require-loading-label': require('./require-loading-label'),
+    'prefer-tooltip-label': require('./prefer-tooltip-label'),
     'require-rel-for-docs-links': require('./require-rel-for-docs-links'),
     'require-cio-snake-case-properties': require('./require-cio-snake-case-properties'),
     'no-throw-in-callback': require('./no-throw-in-callback'),
@@ -23,6 +24,10 @@ module.exports = {
     'sorted-keys-in-locales': require('./sorted-keys-in-locales'),
     'locale-variables-match-en': require('./locale-variables-match-en'),
     'no-orphan-locale-keys': require('./no-orphan-locale-keys'),
+    'no-plural-suffix-in-locales': require('./no-plural-suffix-in-locales'),
     'no-mocha-before': require('./no-mocha-before'),
+    'one-suite-per-spec': require('./one-suite-per-spec'),
+    'no-parse-req-options': require('./no-parse-req-options'),
+    'require-mongo-connection-close': require('./require-mongo-connection-close'),
   },
 }

@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import Path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RuleTester } from 'eslint'
 import tsParser from '@typescript-eslint/parser'
@@ -7,6 +10,7 @@ import noRawReqAccess from '../../no-raw-req-access.js'
 import preferKebabUrl from '../../prefer-kebab-url.js'
 import noUnnecessaryTrans from '../../no-unnecessary-trans.js'
 import shouldUnescapeTrans from '../../should-unescape-trans.js'
+import preferTooltipLabel from '../../prefer-tooltip-label.js'
 import noGeneratedEditorThemes from '../../no-generated-editor-themes.js'
 import viDoMockValidPath from '../../require-vi-doMock-valid-path.js'
 import requireCioSnakeCaseProperties from '../../require-cio-snake-case-properties.js'
@@ -15,7 +19,13 @@ import noConsecutiveSpacesInLocales from '../../no-consecutive-spaces-in-locales
 import noStraightApostrophesInLocales from '../../no-straight-apostrophes-in-locales.js'
 import frenchTypographyInLocales from '../../french-typography-in-locales.js'
 import sortedKeysInLocales from '../../sorted-keys-in-locales.js'
+import noOrphanLocaleKeys from '../../no-orphan-locale-keys.js'
+import noPluralSuffixInLocales from '../../no-plural-suffix-in-locales.js'
+import localeVariablesMatchEn from '../../locale-variables-match-en.js'
 import noMochaBefore from '../../no-mocha-before.js'
+import oneSuitePerSpec from '../../one-suite-per-spec.js'
+import noParseReqOptions from '../../no-parse-req-options.js'
+import requireMongoConnectionClose from '../../require-mongo-connection-close.js'
 
 const __filename = fileURLToPath(import.meta.url)
 
@@ -124,6 +134,95 @@ ruleTester.run('should-unescape-trans', shouldUnescapeTrans, {
         },
       ],
       output: `<Trans i18nKey="test" values={{ foo: 'bar' }} components={{ strong: <strong/> }} shouldUnescape\ntOptions={{ interpolation: { escapeValue: true } }} />`,
+    },
+  ],
+})
+
+ruleTester.run('prefer-tooltip-label', preferTooltipLabel, {
+  valid: [
+    {
+      code: `<OLTooltip id="a" type="label" description={t('copy')}><button>x</button></OLTooltip>`,
+    },
+    {
+      code: `<OLTooltip id="a" description={t('info')}><button aria-label={t('copy')}>x</button></OLTooltip>`,
+    },
+    {
+      code: `<OLTooltip id="a" description={t('copy')}><span><OLIconButton accessibilityLabel={t('copy')} /></span></OLTooltip>`,
+    },
+    {
+      code: `<OLTooltip id="a" description={t('info')}>{condition ? <button aria-label={t('copy')} /> : null}</OLTooltip>`,
+    },
+    {
+      code: `<OLIconButton accessibilityLabel={t('copy')} tooltip={{ description: t('info') }} />`,
+    },
+  ],
+  invalid: [
+    {
+      code: `<OLTooltip id="a" description={t('copy')}><button aria-label={t('copy')}>x</button></OLTooltip>`,
+      errors: [
+        {
+          message:
+            'The tooltip text repeats this label. Use type="label" on the OLTooltip and remove the label from the trigger',
+        },
+      ],
+    },
+    {
+      code: `<OLTooltip id="a" description="Copy"><OLButton accessibilityLabel="Copy" /></OLTooltip>`,
+      errors: [
+        {
+          message:
+            'The tooltip text repeats this label. Use type="label" on the OLTooltip and remove the label from the trigger',
+        },
+      ],
+    },
+    {
+      code: `<OLTooltip id="a" type="label" description={t('copy')}><button aria-label={t('copy')}>x</button></OLTooltip>`,
+      errors: [
+        {
+          message:
+            'The tooltip text repeats this label. Remove it, or set type="label" only where the tooltip names its trigger',
+        },
+      ],
+    },
+    {
+      code: `<OLTooltip id="a" description={t('copy')}><OLIconButton accessibilityLabel={t('copy')} /></OLTooltip>`,
+      errors: [
+        {
+          message:
+            'Use the tooltip prop of OLIconButton instead of wrapping it in OLTooltip',
+        },
+      ],
+    },
+    {
+      code: `<OLTooltip id="a" description={t('copy')}>{condition ? <button aria-label={t('copy')} /> : null}</OLTooltip>`,
+      errors: [
+        {
+          message:
+            'The tooltip text repeats this label. Use type="label" on the OLTooltip and remove the label from the trigger',
+        },
+      ],
+    },
+    {
+      code: `<OLTooltip id="a" description="Copy"><button aria-label={\`Copy\`} /></OLTooltip>`,
+      errors: [
+        {
+          message:
+            'The tooltip text repeats this label. Use type="label" on the OLTooltip and remove the label from the trigger',
+        },
+      ],
+    },
+    {
+      code: `<OLTooltip id="a" description={t('copy')}>{a ? <OLIconButton accessibilityLabel={t('copy')} /> : b && <OLIconButton accessibilityLabel={t('copy')} />}</OLTooltip>`,
+      errors: [
+        {
+          message:
+            'Use the tooltip prop of OLIconButton instead of wrapping it in OLTooltip',
+        },
+        {
+          message:
+            'Use the tooltip prop of OLIconButton instead of wrapping it in OLTooltip',
+        },
+      ],
     },
   ],
 })
@@ -608,6 +707,54 @@ jsonRuleTester.run('french-typography-in-locales', frenchTypographyInLocales, {
   ],
 })
 
+const localesDir = fs.mkdtempSync(Path.join(os.tmpdir(), 'locales-'))
+fs.writeFileSync(
+  Path.join(localesDir, 'en.json'),
+  JSON.stringify({
+    key: 'value',
+    n_items_one: '__count__ item',
+    n_items_other: '__count__ items',
+  })
+)
+const csLocale = Path.join(localesDir, 'cs.json')
+
+jsonRuleTester.run('no-orphan-locale-keys', noOrphanLocaleKeys, {
+  valid: [
+    { code: '{ "key": "hodnota" }', filename: csLocale },
+    {
+      code: '{ "n_items_few": "__count__ položky", "n_items_many": "__count__ položky" }',
+      filename: csLocale,
+    },
+  ],
+  invalid: [
+    {
+      code: '{\n  "key": "hodnota",\n  "missing": "chybí"\n}\n',
+      filename: csLocale,
+      errors: [{ messageId: 'orphan' }],
+      output: '{\n  "key": "hodnota"\n}\n',
+    },
+    {
+      code: '{\n  "key_few": "hodnoty"\n}\n',
+      filename: csLocale,
+      errors: [{ messageId: 'orphan' }],
+      output: '{}\n',
+    },
+  ],
+})
+
+jsonRuleTester.run('locale-variables-match-en', localeVariablesMatchEn, {
+  valid: [
+    { code: '{ "n_items_few": "__count__ položky" }', filename: csLocale },
+  ],
+  invalid: [
+    {
+      code: '{ "n_items_few": "položky" }',
+      filename: csLocale,
+      errors: [{ messageId: 'missing' }],
+    },
+  ],
+})
+
 const noMochaBeforeOptions = [
   { helperPath: 'server-ce/test/helpers/beforeWithReRunOnTestRetry' },
 ]
@@ -682,6 +829,355 @@ beforeWithReRunOnTestRetry(function () { setup() })`,
       filename: 'server-ce/test/foo.spec.ts',
       code: `before(function () { setup() })`,
       errors: 1,
+    },
+  ],
+})
+
+ruleTester.run('one-suite-per-spec', oneSuitePerSpec, {
+  valid: [
+    {
+      code: `import { login } from './helpers/login'
+const USER = 'user+foo@example.com'
+describe('foo', function () {
+  describe('nested', function () { it('works', function () {}) })
+  describe('also nested', function () { it('works', function () {}) })
+})
+function helper() {}`,
+    },
+    {
+      code: `describe.only('foo', function () { it('works', function () {}) })`,
+    },
+    {
+      // locally defined `describe` is not the mocha suite
+      code: `function describe(name, fn) { fn() }
+describe('foo', function () {})
+describe('bar', function () {})`,
+    },
+  ],
+  invalid: [
+    {
+      code: `describe('foo', function () {})
+describe('bar', function () {})`,
+      errors: [{ messageId: 'extraSuite', line: 2 }],
+    },
+    {
+      code: `describe('foo', function () {})
+context.skip('bar', function () {})
+describe.only('baz', function () {})`,
+      errors: [
+        { messageId: 'extraSuite', line: 2 },
+        { messageId: 'extraSuite', line: 3 },
+      ],
+    },
+    {
+      code: `describe('foo', function () {})
+it('works', function () {})`,
+      errors: [{ messageId: 'topLevelTest', line: 2 }],
+    },
+    {
+      code: `it.skip('works', function () {})`,
+      errors: [{ messageId: 'topLevelTest', line: 1 }],
+    },
+  ],
+})
+
+ruleTester.run('no-parse-req-options', noParseReqOptions, {
+  valid: [
+    { code: `const { body } = parseReq(req, schema)` },
+    { code: `parseReq(req, schema)` },
+    // a same-named option on something that is not parseReq
+    { code: `runHandlers(stage, handlers, { logOnly: true })` },
+    // still read by something, so not dead yet
+    {
+      code: `const fooFallbackSchema = z.object({})
+export function schemaFor() {
+  return fooFallbackSchema
+}
+`,
+    },
+    // not a schema, despite the prefix
+    { code: `const fallbackLanguageCode = Settings.i18n.defaultLng || 'en'` },
+    // an imported fallback schema that is still read
+    {
+      code: `import { fooFallbackSchema } from './schemas.js'
+export const schemas = [fooFallbackSchema]
+`,
+    },
+    // a comment that only sounds like the rollout
+    { code: `// fall back to the default language\nfoo()` },
+  ],
+  invalid: [
+    {
+      // the common shape: a single rollout option, hugged onto one line
+      code: `const { body } = parseReq(req, schema, { logOnly: true })`,
+      errors: [{ messageId: 'unexpectedOptions' }],
+      output: `const { body } = parseReq(req, schema)`,
+    },
+    {
+      // multiline options. The declaration they read still has a reader in
+      // this pass, so it only becomes dead on the next one -- `eslint --fix`
+      // re-lints its own output, the RuleTester does not.
+      code: `// Rollout-temporary fallback (pre-refinement schema from main); delete
+// when this route's REQ_VALIDATION_MODE instrumentation is removed.
+const fooFallbackSchema = z.object({})
+
+function foo(req) {
+  return parseReq(req, fooSchema, {
+    logOnly: true,
+    fallbackSchema: fooFallbackSchema,
+    logFields: ['body.zipUrl'],
+  })
+}
+`,
+      errors: [{ messageId: 'unexpectedOptions' }],
+      output: `// Rollout-temporary fallback (pre-refinement schema from main); delete
+// when this route's REQ_VALIDATION_MODE instrumentation is removed.
+const fooFallbackSchema = z.object({})
+
+function foo(req) {
+  return parseReq(req, fooSchema)
+}
+`,
+    },
+    {
+      // the second pass: nothing reads the declaration any more, so it goes
+      // along with the rollout note above it
+      code: `// Rollout-temporary fallback (pre-refinement schema from main); delete
+// when this route's REQ_VALIDATION_MODE instrumentation is removed.
+const fooFallbackSchema = z.object({})
+
+function foo(req) {
+  return parseReq(req, fooSchema)
+}
+`,
+      errors: [
+        {
+          messageId: 'deadFallbackSchema',
+          data: { name: 'fooFallbackSchema' },
+        },
+      ],
+      output: `
+
+function foo(req) {
+  return parseReq(req, fooSchema)
+}
+`,
+    },
+    {
+      // a JSDoc block above the rollout note is not part of the note
+      code: `/**
+ * @type {import('zod').ZodType}
+ */
+// Rollout-temporary fallback; delete when this route's REQ_VALIDATION_MODE
+// instrumentation is removed.
+const fooFallbackSchema = z.object({})
+`,
+      errors: [{ messageId: 'deadFallbackSchema' }],
+      output: `/**
+ * @type {import('zod').ZodType}
+ */
+
+`,
+    },
+    {
+      // an exported declaration, with its rollout note
+      code: `// Rollout-temporary fallback; delete when this route's REQ_VALIDATION_MODE
+// instrumentation is removed.
+export const fooFallbackSchema = z.object({})
+`,
+      errors: [{ messageId: 'deadFallbackSchema' }],
+      output: `
+`,
+    },
+    {
+      // an object-literal property
+      code: `const schemas = {
+  foo: z.object({}),
+  // Rollout-temporary fallback; delete when this route's REQ_VALIDATION_MODE
+  // instrumentation is removed.
+  fooFallbackSchema: z.object({}),
+}
+`,
+      errors: [{ messageId: 'deadFallbackSchema' }],
+      output: `const schemas = {
+  foo: z.object({}),
+${'  '}
+}
+`,
+    },
+    {
+      // the other rollout name: a `fallback<Thing>Schema` building block
+      code: `const fallbackFileSchema = z.object({})
+`,
+      errors: [
+        {
+          messageId: 'deadFallbackSchema',
+          data: { name: 'fallbackFileSchema' },
+        },
+      ],
+      output: `
+`,
+    },
+    {
+      // options forwarded through a variable: reported, not rewritten
+      code: `parseReq(req, schema, opts)`,
+      errors: [{ messageId: 'unexpectedOptions' }],
+    },
+    {
+      // an unrecognised option keeps its place; only the rollout one goes.
+      // The double space is prettier's problem, and format_fix runs after.
+      code: `parseReq(req, schema, { logOnly: true, somethingElse: 1 })`,
+      errors: [
+        {
+          messageId: 'rolloutOption',
+          data: { callee: 'parseReq', name: 'logOnly' },
+        },
+      ],
+      output: `parseReq(req, schema, {  somethingElse: 1 })`,
+    },
+    {
+      // an unread fallback schema import, next to one that is still read
+      code: `import { fooSchema, fooFallbackSchema } from './schemas.js'
+parseReq(req, fooSchema)
+`,
+      errors: [
+        {
+          messageId: 'deadFallbackSchema',
+          data: { name: 'fooFallbackSchema' },
+        },
+      ],
+      output: `import { fooSchema } from './schemas.js'
+parseReq(req, fooSchema)
+`,
+    },
+    {
+      // the same, split over lines; the blank line is prettier's problem
+      code: `import {
+  barSchema,
+  fooFallbackSchema,
+  fooSchema,
+} from './schemas.js'
+parseReq(req, fooSchema)
+use(barSchema)
+`,
+      errors: [{ messageId: 'deadFallbackSchema' }],
+      output: `import {
+  barSchema,
+${'  '}
+  fooSchema,
+} from './schemas.js'
+parseReq(req, fooSchema)
+use(barSchema)
+`,
+    },
+    {
+      // nothing left to import, so the whole statement goes
+      code: `import { fooFallbackSchema } from './schemas.js'
+`,
+      errors: [{ messageId: 'deadFallbackSchema' }],
+      output: `
+`,
+    },
+    {
+      // a comment inside the dropped options goes with them, unreported
+      code: `parseReq(req, schema, {
+  // logOnly until the clients send a string
+  logOnly: true,
+})
+`,
+      errors: [{ messageId: 'unexpectedOptions' }],
+      output: `parseReq(req, schema)
+`,
+    },
+    {
+      // a rollout note on a hand-written check: reported once, left for a human
+      code: `function updateDoc(req, res) {
+  const { body } = parseReq(req, updateDocSchema)
+  // Rollout-temporary fallback (validation on the fallback schema); delete
+  // when this route's REQ_VALIDATION_MODE instrumentation is removed.
+  if (!Array.isArray(body.lines)) {
+    return res.sendStatus(400)
+  }
+}
+`,
+      errors: [{ messageId: 'rolloutComment', line: 3 }],
+    },
+    {
+      // a comment that names an option
+      code: `function revoke(body) {
+  // guards against logOnly mode returning the raw body
+  if (typeof body.token !== 'string') return
+}
+`,
+      errors: [{ messageId: 'rolloutComment', line: 2 }],
+    },
+    {
+      // switching the mode in tests, plain and as a member call
+      code: `beforeEach(function () {
+  setReqValidationModeForTests('log')
+})
+afterEach(function () {
+  ValidationTools.setReqValidationModeForTests(null)
+})
+`,
+      errors: [
+        {
+          messageId: 'modeForTests',
+          data: { callee: 'setReqValidationModeForTests' },
+          line: 2,
+        },
+        { messageId: 'modeForTests', line: 5 },
+      ],
+    },
+  ],
+})
+
+ruleTester.run('require-mongo-connection-close', requireMongoConnectionClose, {
+  valid: [
+    {
+      // no mongo import at all
+      code: `import { expect } from 'vitest'`,
+    },
+    {
+      // closeConnectionForTests imported alongside connectionPromise
+      code: `import { connectionPromise, closeConnectionForTests } from '../../../../app/src/infrastructure/mongodb.mjs'`,
+    },
+    {
+      // closeConnectionForTests imported alongside waitForDb (a different
+      // named export that still triggers the same module-level connect())
+      code: `import { waitForDb, closeConnectionForTests } from '../../../../app/src/infrastructure/mongodb.mjs'`,
+    },
+    {
+      // bare package import (the real driver, not the app's own module)
+      code: `import mongodb from 'mongodb-legacy'`,
+    },
+  ],
+  invalid: [
+    {
+      code: `import { connectionPromise } from '../../../../app/src/infrastructure/mongodb.mjs'`,
+      errors: 1,
+    },
+    {
+      // waitForDb also triggers the connect() side effect
+      code: `import { waitForDb } from '../../../../app/src/infrastructure/mongodb.mjs'`,
+      errors: 1,
+    },
+    {
+      code: `import { db } from '../../../app/js/mongodb.mjs'`,
+      errors: 1,
+    },
+  ],
+})
+
+jsonRuleTester.run('no-plural-suffix-in-locales', noPluralSuffixInLocales, {
+  valid: [
+    { code: '{ "n_items_one": "1 item", "n_items_other": "__count__ items" }' },
+    { code: '{ "plural": "Plural" }' },
+  ],
+  invalid: [
+    {
+      code: '{ "n_items": "1 item", "n_items_plural": "__count__ items" }',
+      errors: [{ messageId: 'pluralSuffix' }],
     },
   ],
 })

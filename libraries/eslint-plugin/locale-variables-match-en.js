@@ -10,11 +10,7 @@ const Path = require('node:path')
 // or globally defined as defaults).
 const GLOBALS = new Set(['__appName__'])
 
-// Keys whose translations are allowed to omit specific base placeholders.
-const IGNORE_NESTING_FOR = {
-  over_x_templates_easy_getting_started: ['__templates__'],
-  all_packages_and_templates: ['__templatesLink__'],
-}
+const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/
 
 function extractPlaceholders(str) {
   return Array.from(str.matchAll(/__.*?__/g), m => m[0])
@@ -60,14 +56,14 @@ module.exports = {
       Member(node) {
         if (node.value.type !== 'String') return
         const key = node.name.value
-        if (!(key in base)) return // orphan key — covered by no-orphan-locale-keys
+        const enKey = key in base ? key : key.replace(PLURAL_SUFFIX, '_other')
+        if (!(enKey in base)) return // orphan key — covered by no-orphan-locale-keys
 
-        const basePlaceholders = extractPlaceholders(base[key])
+        const basePlaceholders = extractPlaceholders(base[enKey])
         const targetPlaceholders = extractPlaceholders(node.value.value)
-        const ignored = IGNORE_NESTING_FOR[key] || []
 
         const missing = basePlaceholders.filter(
-          p => !targetPlaceholders.includes(p) && !ignored.includes(p)
+          p => !targetPlaceholders.includes(p)
         )
         const extra = targetPlaceholders.filter(
           p => !basePlaceholders.includes(p) && !GLOBALS.has(p)

@@ -12,7 +12,7 @@ if (process.env.CI) {
         },
       ],
     ],
-    outputFile: 'reports/junit-vitest-unit.xml',
+    outputFile: `${process.env.CI_REPORTS_DIR || 'reports'}/junit-vitest-unit.xml`,
   }
 }
 export default defineConfig({
@@ -20,6 +20,7 @@ export default defineConfig({
     include: ['test/unit/**/*.test.{js,ts}'],
     setupFiles: ['./test/setup.js'],
     isolate: false,
+    retry: parseInt(process.env.RETRIES || '0', 10),
     ...reporterOptions,
   },
 })
