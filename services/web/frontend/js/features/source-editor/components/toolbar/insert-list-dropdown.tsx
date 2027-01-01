@@ -24,11 +24,11 @@ export const InsertListDropdown = memo(function InsertListDropdown() {
     >
       <OLTooltip
         id="toolbar-bullet-list"
+        type="label"
         description={t('toolbar_bulleted_list')}
         overlayProps={{ placement: 'bottom' }}
       >
         <OLListGroupItem
-          aria-label={t('toolbar_bulleted_list')}
           onClick={event => {
             emitToolbarEvent(view, 'toolbar-bullet-list')
             event.preventDefault()
@@ -41,11 +41,11 @@ export const InsertListDropdown = memo(function InsertListDropdown() {
       </OLTooltip>
       <OLTooltip
         id="toolbar-numbered-list"
+        type="label"
         description={t('toolbar_numbered_list')}
         overlayProps={{ placement: 'bottom' }}
       >
         <OLListGroupItem
-          aria-label={t('toolbar_numbered_list')}
           onClick={event => {
             emitToolbarEvent(view, 'toolbar-numbered-list')
             event.preventDefault()

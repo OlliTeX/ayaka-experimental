@@ -63,7 +63,6 @@ export const ToolbarButtonMenu: FC<
     <button
       type="button"
       className={classNames('ol-cm-toolbar-button', className)}
-      aria-label={label}
       aria-disabled={disabled}
       aria-haspopup="menu"
       aria-expanded={open}
@@ -137,7 +136,8 @@ export const ToolbarButtonMenu: FC<
       <OLTooltip
         hidden={open}
         id={id}
-        description={<div>{label}</div>}
+        type="label"
+        description={label}
         overlayProps={{ placement: 'bottom' }}
       >
         {button}

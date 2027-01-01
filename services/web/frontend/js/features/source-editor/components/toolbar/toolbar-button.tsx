@@ -17,6 +17,7 @@ export const ToolbarButton = memo<{
   textIcon?: boolean
   hidden?: boolean
   shortcut?: string
+  focusEditorAfterCommand?: boolean
 }>(function ToolbarButton({
   id,
   className,
@@ -28,6 +29,7 @@ export const ToolbarButton = memo<{
   textIcon = false,
   hidden = false,
   shortcut,
+  focusEditorAfterCommand = true,
 }) {
   const view = useCodeMirrorViewContext()
 
@@ -41,10 +43,12 @@ export const ToolbarButton = memo<{
       if (command) {
         event.preventDefault()
         command(view)
-        view.focus()
+        if (focusEditorAfterCommand) {
+          view.focus()
+        }
       }
     },
-    [command, view, id]
+    [command, view, id, focusEditorAfterCommand]
   )
 
   const button = (
@@ -53,17 +57,12 @@ export const ToolbarButton = memo<{
         active,
         hidden,
       })}
-      aria-label={label}
       onMouseDown={handleMouseDown}
       onClick={!disabled ? handleClick : undefined}
       aria-disabled={disabled}
       type="button"
     >
-      {textIcon ? (
-        icon
-      ) : (
-        <MaterialIcon type={icon} accessibilityLabel={label} />
-      )}
+      {textIcon ? icon : <MaterialIcon type={icon} />}
     </button>
   )
 
@@ -71,19 +70,12 @@ export const ToolbarButton = memo<{
     return button
   }
 
-  const description = (
-    <>
-      <div>
-        {label}
-        {shortcut && <span> ({shortcut})</span>}
-      </div>
-    </>
-  )
-
   return (
     <OLTooltip
       id={id}
-      description={description}
+      type="label"
+      description={label}
+      shortcut={shortcut}
       overlayProps={{ placement: 'bottom' }}
     >
       {button}
