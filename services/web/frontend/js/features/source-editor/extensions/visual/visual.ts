@@ -22,6 +22,7 @@ import { commandTooltip } from '../command-tooltip'
 import { tableGeneratorTheme } from './table-generator'
 import { debugConsole } from '@/utils/debugging'
 import { getFileExtension } from '../../utils/file'
+import { focusUnlessInUseElsewhere } from '../../utils/focus-unless-in-use-elsewhere'
 
 // Module-provided visual editors registered via the
 // `sourceEditorVisualExtensions` hook. Module exposes `getExtensions(ext)`,
@@ -130,7 +131,7 @@ export const showContentWhenParsed = [
         },
         restoreScrollPosition()
       )
-      view.focus()
+      focusUnlessInUseElsewhere(view)
     }
 
     // already parsed
