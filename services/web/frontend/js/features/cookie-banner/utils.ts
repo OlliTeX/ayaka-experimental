@@ -42,3 +42,7 @@ export function cookieBannerRequired() {
 export function hasMadeCookieChoice() {
   return document.cookie.split('; ').some(c => c.startsWith('oa='))
 }
+
+export function isGpcEnabled() {
+  return navigator.globalPrivacyControl === true
+}

@@ -2,6 +2,7 @@ import {
   CookieConsentValue,
   cookieBannerRequired,
   hasMadeCookieChoice,
+  isGpcEnabled,
   setConsent,
 } from '@/features/cookie-banner/utils'
 
@@ -26,7 +27,7 @@ if (cookieBannerRequired()) {
       })
     })
 
-  if (!hasMadeCookieChoice()) {
+  if (!hasMadeCookieChoice() && !isGpcEnabled()) {
     toggleCookieBanner(false)
   }
 }

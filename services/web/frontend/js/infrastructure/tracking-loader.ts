@@ -1,12 +1,15 @@
 import { debugConsole } from '@/utils/debugging'
+import { isGpcEnabled } from '@/features/cookie-banner/utils'
 
 export const createTrackingLoader = (cb: () => void, name: string) => {
   // avoid inserting twice
   let initialized = false
 
   const loadTracking = () => {
-    // consent needed
-    const consent = document.cookie.split('; ').some(item => item === 'oa=1')
+    // consent needed; a Global Privacy Control signal overrides any stored consent
+    const consent =
+      !isGpcEnabled() &&
+      document.cookie.split('; ').some(item => item === 'oa=1')
     if (initialized || !consent) {
       return
     }

@@ -5,13 +5,14 @@ import {
   CookieConsentValue,
   cookieBannerRequired,
   hasMadeCookieChoice,
+  isGpcEnabled,
   setConsent,
 } from '@/features/cookie-banner/utils'
 
 function CookieBanner() {
   const { t } = useTranslation()
   const [hidden, setHidden] = useState(
-    () => !cookieBannerRequired() || hasMadeCookieChoice()
+    () => !cookieBannerRequired() || hasMadeCookieChoice() || isGpcEnabled()
   )
 
   function makeCookieChoice(value: CookieConsentValue) {
