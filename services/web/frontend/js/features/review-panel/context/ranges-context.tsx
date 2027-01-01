@@ -1,3 +1,4 @@
+import type { CommentResolvedState } from '@overleaf/editor-core'
 import {
   createContext,
   FC,
@@ -21,36 +22,35 @@ import { useConnectionContext } from '@/features/ide-react/context/connection-co
 import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
 import { throttle } from 'lodash'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
-import { TextOperation, Range } from '@overleaf/editor-core'
-import { rangesUpdatedEffect } from '@/features/source-editor/extensions/history-ot'
-import ClearTrackingProps from '@overleaf/editor-core/lib/file_data/clear_tracking_props'
-import { isInsertOperation } from '@/utils/operations'
-import {
-  EditorSelection,
-  Transaction,
-  TransactionSpec,
-} from '@codemirror/state'
+import { Range, TrackedChangeReference } from '@overleaf/editor-core'
 import { buildRangesFromSnapshot } from '@/features/review-panel/utils/snapshot-ranges'
+import {
+  acceptTrackedChanges,
+  rejectTrackedChanges,
+} from '@/features/review-panel/utils/history-ot-tracked-change-actions'
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
 import { useReviewPanelViewContext } from './review-panel-view-context'
 
+export type TrackedChangeEntry = Change<EditOperation> & {
+  snapshotReference?: TrackedChangeReference
+}
+
 export type Ranges = {
   docId: string
-  changes: Array<Change<EditOperation> & { snapshotRange?: Range }>
+  changes: TrackedChangeEntry[]
   comments: Array<
-    Change<CommentOperation> & { snapshotRange?: Range; resolved?: boolean }
+    Change<CommentOperation> & {
+      snapshotRange?: Range
+      resolved?: CommentResolvedState
+    }
   >
 }
 
 export const RangesContext = createContext<Ranges | undefined>(undefined)
 
 type RangesActions = {
-  acceptChanges: (
-    ...changes: Array<Change<EditOperation> & { snapshotRange?: Range }>
-  ) => Promise<void>
-  rejectChanges: (
-    ...changes: Array<Change<EditOperation> & { snapshotRange?: Range }>
-  ) => Promise<void>
+  acceptChanges: (...changes: TrackedChangeEntry[]) => Promise<void>
+  rejectChanges: (...changes: TrackedChangeEntry[]) => Promise<void>
 }
 
 const buildRanges = (currentDocument: DocumentContainer | null) => {
@@ -100,6 +100,13 @@ const buildRangesFromHistoryOT = (currentDocument: DocumentContainer) => {
   )
 }
 
+const buildCurrentRanges = (currentDocument: DocumentContainer | null) => {
+  if (currentDocument?.isHistoryOT()) {
+    return buildRangesFromHistoryOT(currentDocument)
+  }
+  return buildRanges(currentDocument)
+}
+
 export const RangesActionsContext = createContext<RangesActions | undefined>(
   undefined
 )
@@ -111,18 +118,14 @@ export const RangesProvider: FC<React.PropsWithChildren> = ({ children }) => {
   const { socket } = useConnectionContext()
   const { sendEvent } = useEditorAnalytics()
   const [ranges, setRanges] = useState<Ranges | undefined>(() =>
-    buildRanges(currentDocument)
+    buildCurrentRanges(currentDocument)
   )
   const reviewPanelView = useReviewPanelViewContext()
 
   // rebuild the ranges when the current doc changes
   useEffect(() => {
     if (currentDocument) {
-      if (currentDocument.isHistoryOT()) {
-        setRanges(buildRangesFromHistoryOT(currentDocument))
-      } else {
-        setRanges(buildRanges(currentDocument))
-      }
+      setRanges(buildCurrentRanges(currentDocument))
     }
   }, [currentDocument])
 
@@ -192,125 +195,26 @@ export const RangesProvider: FC<React.PropsWithChildren> = ({ children }) => {
     }
 
     if (currentDocument.isHistoryOT()) {
+      const shareDoc = currentDocument.historyOTShareDoc
+
       return {
         async acceptChanges(...changes) {
-          const op = new TextOperation()
-
-          let currentSnapshotPos = 0
-          for (const change of changes) {
-            const { start, end, length } = change.snapshotRange!
-
-            if (start > currentSnapshotPos) {
-              op.retain(start - currentSnapshotPos)
-            }
-
-            currentSnapshotPos = end
-
-            if (isInsertOperation(change.op)) {
-              // accept tracked insertion
-
-              // clear tracking from snapshot
-              op.retain({ r: length }, { tracking: new ClearTrackingProps() }) // TODO: { type: 'none' })
-            } else {
-              // accept tracked deletion
-
-              // remove text from snapshot
-              op.remove(length) // NOTE: tracking is removed automatically
-            }
+          const count = acceptTrackedChanges(view, shareDoc, changes)
+          if (count > 0) {
+            sendEvent('rp-changes-accepted', {
+              count,
+              view: reviewPanelView,
+            })
           }
-
-          const shareDoc = currentDocument.historyOTShareDoc
-
-          const length = shareDoc.snapshot.getStringLength()
-
-          if (currentSnapshotPos < length) {
-            op.retain(length - currentSnapshotPos)
-          }
-
-          shareDoc.submitOp([op])
-          sendEvent('rp-changes-accepted', {
-            count: changes.length,
-            view: reviewPanelView,
-          })
-
-          // dispatch an effect as the editor's doc doesn't change when tracked changes are accepted
-          view.dispatch({
-            effects: rangesUpdatedEffect.of(null),
-          })
         },
         async rejectChanges(...changes) {
-          const shareDoc = currentDocument.historyOTShareDoc
-
-          const originalLength = shareDoc.snapshot.getStringLength()
-
-          const op = new TextOperation()
-
-          let currentSnapshotPos = 0
-          const specs: TransactionSpec[] = []
-          for (const change of changes) {
-            const { start, end, length } = change.snapshotRange!
-
-            if (start > currentSnapshotPos) {
-              op.retain(start - currentSnapshotPos)
-            }
-
-            currentSnapshotPos = end
-
-            if (isInsertOperation(change.op)) {
-              // reject tracked insertion
-
-              // remove text from snapshot
-              op.remove(length) // NOTE: tracking is removed automatically
-
-              // remove text from editor
-              specs.push({
-                changes: {
-                  from: change.op.p,
-                  to: change.op.p + change.op.i.length,
-                  insert: '',
-                },
-                annotations: [
-                  Transaction.remote.of(true),
-                  // Transaction.addToHistory.of(false), // TODO: is this needed for the undo stack?
-                ],
-              })
-            } else {
-              // reject tracked deletion
-
-              // remove tracking from snapshot
-              op.retain({ r: length }, { tracking: new ClearTrackingProps() }) // TODO: { type: 'none' })
-
-              // re-add text to editor
-              specs.push({
-                changes: {
-                  from: change.op.p,
-                  insert: change.op.d,
-                },
-                selection: EditorSelection.cursor(
-                  change.op.p + change.op.d.length
-                ), // TODO: map selection through changes?
-                annotations: [
-                  Transaction.remote.of(true),
-                  // Transaction.addToHistory.of(false), // TODO: is this needed for the undo stack?
-                ],
-              })
-            }
+          const count = rejectTrackedChanges(view, shareDoc, changes)
+          if (count > 0) {
+            sendEvent('rp-changes-rejected', {
+              count,
+              view: reviewPanelView,
+            })
           }
-
-          if (currentSnapshotPos < originalLength) {
-            op.retain(originalLength - currentSnapshotPos)
-          }
-
-          shareDoc.submitOp([op])
-          sendEvent('rp-changes-rejected', {
-            count: changes.length,
-            view: reviewPanelView,
-          })
-
-          // in case the doc didn't change
-          view.dispatch(...specs, {
-            effects: rangesUpdatedEffect.of(null),
-          })
         },
       } satisfies RangesActions
     } else {

@@ -7,7 +7,6 @@ import {
   restoreDetachedCommentsEffect,
   StoredComment,
 } from './changes/comments'
-import { findDetachedHistoryOTCommentsInChanges } from './history-ot'
 import { invertedEffects } from '@codemirror/commands'
 import { DocumentContainer } from '@/features/ide-react/editor/document-container'
 
@@ -55,15 +54,18 @@ export const trackDetachedComments = ({
   })
 
   return [
-    // attach any comments detached by the transaction as an inverted effect, to be applied on undo
+    // Attach the comments the transaction detached as an inverted effect for
+    // undo (history-OT does this in its own invertedEffects in history-ot.ts).
     invertedEffects.of(transaction => {
       if (
         transaction.docChanged &&
-        !transaction.annotation(Transaction.remote)
+        !transaction.annotation(Transaction.remote) &&
+        !currentDoc.isHistoryOT()
       ) {
-        const detachedComments = currentDoc.isHistoryOT()
-          ? findDetachedHistoryOTCommentsInChanges(transaction)
-          : findDetachedCommentsInChanges(currentDoc, transaction)
+        const detachedComments = findDetachedCommentsInChanges(
+          currentDoc,
+          transaction
+        )
         if (detachedComments.size) {
           return [restoreDetachedCommentsEffect.of(detachedComments)]
         }

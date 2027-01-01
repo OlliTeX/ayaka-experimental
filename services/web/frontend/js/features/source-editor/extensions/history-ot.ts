@@ -5,12 +5,16 @@ import {
   WidgetType,
 } from '@codemirror/view'
 import {
+  Annotation,
+  ChangeSet,
   EditorState,
   Range as CmRange,
   RangeSet,
   StateEffect,
   StateField,
+  Text,
   Transaction,
+  TransactionSpec,
 } from '@codemirror/state'
 import {
   AddCommentOperation,
@@ -18,11 +22,12 @@ import {
   EditOperation,
   Range as OtRange,
   TextOperation,
-  TrackingProps,
+  TextOperationBuilder,
   TrackedChangeList,
 } from '@overleaf/editor-core'
 import { DocumentContainer } from '@/features/ide-react/editor/document-container'
 import { HistoryOTShareDoc } from '../../../../../types/share-doc'
+import { invertedEffects } from '@codemirror/commands'
 import {
   TrackedDeletes,
   trackedDeletesFromState,
@@ -31,6 +36,8 @@ import {
   CommentRangeValue,
   restoreDetachedCommentsEffect,
 } from './changes/comments'
+import { changeSpecsForTextOperation } from '@/features/source-editor/utils/history-ot-change-specs'
+import getMeta from '@/utils/meta'
 
 export const historyOT = (currentDoc: DocumentContainer) => {
   const trackedChanges =
@@ -40,7 +47,8 @@ export const historyOT = (currentDoc: DocumentContainer) => {
     currentDoc.historyOTShareDoc.snapshot.getComments() ?? new CommentList([])
   return [
     updateSender,
-    trackChangesUserIdState,
+    restoreDetachedCommentsOnUndo,
+    trackChangesUserIdState.init(() => currentDoc.track_changes_as),
     cutCommentsState,
     shareDocState.init(() => currentDoc?.doc?._doc ?? null),
     rangesState.init(() => ({
@@ -111,6 +119,37 @@ const trackedChangesTheme = EditorView.baseTheme({
 })
 
 export const rangesUpdatedEffect = StateEffect.define()
+
+// The changes whose op has already been submitted to the share doc.
+// Transaction filters can force re-runs of transaction extenders, so we
+// annotate which changes we've already sent to the server to avoid
+// double-sends.
+const submittedOpAnnotation = Annotation.define<ChangeSet>()
+
+const sameChanges = (a: ChangeSet, b: ChangeSet) => {
+  if (a === b) {
+    return true
+  }
+  if (a.length !== b.length || a.newLength !== b.newLength) {
+    return false
+  }
+  const changesOf = (changes: ChangeSet) => {
+    const list: [number, number, Text][] = []
+    changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
+      list.push([fromA, toA, inserted])
+    })
+    return list
+  }
+  const listA = changesOf(a)
+  const listB = changesOf(b)
+  return (
+    listA.length === listB.length &&
+    listA.every(
+      ([fromA, toA, inserted], i) =>
+        fromA === listB[i][0] && toA === listB[i][1] && inserted.eq(listB[i][2])
+    )
+  )
+}
 
 const buildRangesDecorations = ({
   trackedChanges,
@@ -201,30 +240,23 @@ export const rangesState = StateField.define<{
   },
 
   update(value, transaction) {
-    const shareDoc = transaction.state.field(shareDocState)!
-    const { snapshot } = shareDoc
-
-    if (transaction.docChanged) {
-      const trackedChanges = snapshot.getTrackedChanges()
-      const comments = snapshot.getComments()
-      const decorations = buildRangesDecorations({ trackedChanges, comments })
-      value = { trackedChanges, comments, decorations }
-    } else {
-      for (const effect of transaction.effects) {
-        if (effect.is(rangesUpdatedEffect)) {
-          const trackedChanges = snapshot.getTrackedChanges()
-          const comments = snapshot.getComments()
-          const decorations = buildRangesDecorations({
-            trackedChanges,
-            comments,
-          })
-          value = { trackedChanges, comments, decorations }
-          shareDoc.emit('ranges:dirty')
-        }
-      }
+    const rangesUpdated = transaction.effects.some(effect =>
+      effect.is(rangesUpdatedEffect)
+    )
+    if (!transaction.docChanged && !rangesUpdated) {
+      return value
     }
 
-    return value
+    const shareDoc = transaction.state.field(shareDocState)!
+    const { snapshot } = shareDoc
+    const trackedChanges = snapshot.getTrackedChanges()
+    const comments = snapshot.getComments()
+    const decorations = buildRangesDecorations({ trackedChanges, comments })
+    // a doc change's submitOp or remoteop has already told the review panel
+    if (!transaction.docChanged) {
+      shareDoc.emit('ranges:dirty')
+    }
+    return { trackedChanges, comments, decorations }
   },
 
   provide(field) {
@@ -278,9 +310,9 @@ const cutCommentsState = StateField.define<CutSpan[]>({
   },
 })
 
+// Must run before submitOp, since it applies the op to the snapshot in place and
+// empties the ranges that this reads
 const findCutComments = (tr: Transaction): CutSpan[] => {
-  // Read the comments as they were before the cut. Snapshots are copied on
-  // each edit, so startState's rangesState still holds the pre-cut ranges.
   const { comments, trackedChanges } = tr.startState.field(rangesState)
   const trackedDeletes = new TrackedDeletes(trackedChanges)
   const spans: CutSpan[] = []
@@ -313,19 +345,38 @@ const findCutComments = (tr: Transaction): CutSpan[] => {
   return spans
 }
 
-export const findDetachedHistoryOTCommentsInChanges = (tr: Transaction) => {
-  const { comments, trackedChanges } = tr.startState.field(rangesState)
+// Carries detached-comment data captured before submitOp mutates the snapshot.
+const detachedCommentsBeforeMutationEffect =
+  StateEffect.define<RangeSet<CommentRangeValue>>()
+
+// Reads the pre-mutation capture and stores it as an inverted effect for undo.
+const restoreDetachedCommentsOnUndo = invertedEffects.of(tr => {
+  for (const effect of tr.effects) {
+    if (effect.is(detachedCommentsBeforeMutationEffect)) {
+      return [restoreDetachedCommentsEffect.of(effect.value)]
+    }
+  }
+  return []
+})
+
+// Comments whose text `changes` removes entirely, as they sit in `state`. Must
+// read `state` before submitOp: rangesState holds the snapshot's live lists.
+const findDetachedHistoryOTComments = (
+  state: EditorState,
+  changes: ChangeSet
+) => {
+  const { comments, trackedChanges } = state.field(rangesState)
   const trackedDeletes = new TrackedDeletes(trackedChanges)
   const items: CmRange<CommentRangeValue>[] = []
 
-  tr.changes.iterChanges((fromA, toA) => {
+  changes.iterChanges((fromA, toA) => {
     for (const comment of comments) {
       for (const range of comment.ranges) {
         const from = trackedDeletes.toCodeMirror(range.pos)
         const to = trackedDeletes.toCodeMirror(range.end)
         // Same wholly-inside-the-change capture rule as findCutComments.
         if (from < to && fromA <= from && to <= toA) {
-          const content = tr.startState.sliceDoc(from, to)
+          const content = state.sliceDoc(from, to)
           items.push(
             new CommentRangeValue(content, { id: comment.id }).range(from, to)
           )
@@ -402,208 +453,134 @@ const buildCommentRestoreOps = (
 
   // One op per id: AddCommentOperation replaces the comment entry, so a second
   // op for the same id would drop the first op's ranges, and the replacement
-  // must carry the current resolved state.
-  return Array.from(
-    rangesByCommentId,
-    ([id, ranges]) =>
-      new AddCommentOperation(
-        id,
-        ranges,
-        snapshotComments.getComment(id)?.resolved
-      )
-  )
+  // must carry the current resolved state and creator.
+  return Array.from(rangesByCommentId, ([id, ranges]) => {
+    const existing = snapshotComments.getComment(id)
+    return new AddCommentOperation(
+      id,
+      ranges,
+      existing?.resolved,
+      existing?.createdBy
+    )
+  })
 }
 
+// Turn the transaction's changes into operations on the share doc.
 const updateSender = EditorState.transactionExtender.of(tr => {
   if (!tr.docChanged || tr.annotation(Transaction.remote)) {
     return {}
   }
 
-  const trackingUserId = tr.startState.field(trackChangesUserIdState)
-  const trackedDeletes = trackedDeletesFromState(tr.startState)
-  const startDoc = tr.startState.doc
-  // Seed the builder with the full snapshot length (visible length plus all
-  // tracked deletes). Mapping the CM length through toSnapshot under-counts
-  // when a tracked delete sits at the end of the document.
-  const opBuilder = new OperationBuilder(
-    startDoc.length + trackedDeletes.totalLength
+  const submittedChanges = tr.annotation(submittedOpAnnotation)
+  if (submittedChanges) {
+    if (!sameChanges(submittedChanges, tr.changes)) {
+      tr.startState
+        .field(shareDocState)
+        ?.emit(
+          'error',
+          new Error('transaction changed after its op was submitted')
+        )
+    }
+    return {}
+  }
+
+  // Capture comments BEFORE submitOp, reading after would see empty ranges.
+  const cutEffect = tr.isUserEvent('delete.cut')
+    ? cutCommentsEffect.of(findCutComments(tr))
+    : undefined
+
+  // Same for undo: capture before submitOp for restoreDetachedCommentsOnUndo.
+  const detachedComments = findDetachedHistoryOTComments(
+    tr.startState,
+    tr.changes
   )
 
-  // An insert strictly inside a comment extends it, matching ShareLaTeX
-  // (inserts at either edge are excluded). `pos` is in snapshot coordinates.
-  // Keep the rule in step with getHistoryOpForInsert in document-updater's
-  // RangesManager.
-  const comments = tr.startState.field(rangesState).comments
-  const commentIdsAt = (pos: number) => {
-    const ids = []
-    for (const comment of comments) {
-      if (comment.ranges.some(range => range.pos < pos && pos < range.end)) {
-        ids.push(comment.id)
-      }
-    }
-    return ids.length > 0 ? ids : undefined
-  }
-
-  // Where each insertion lands in the built op's target document, for placing
-  // restored comments in the same update.
-  const insertions: { fromB: number; text: string; targetPos: number }[] = []
-
-  if (trackingUserId == null) {
-    // Not tracking changes
-    tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
-      // insert
-      if (inserted.length > 0) {
-        const pos = trackedDeletes.toSnapshot(fromA)
-        const text = inserted.toString()
-        const targetPos = opBuilder.insert(pos, text, commentIdsAt(pos))
-        insertions.push({ fromB, text, targetPos })
-      }
-
-      // deletion
-      if (toA > fromA) {
-        const start = trackedDeletes.toSnapshot(fromA)
-        const end = trackedDeletes.toSnapshot(toA)
-        opBuilder.delete(start, end - start)
-      }
-    })
-  } else {
-    // Tracking changes
-    const timestamp = new Date()
-    tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
-      // insertion
-      if (inserted.length > 0) {
-        const pos = trackedDeletes.toSnapshot(fromA)
-        const text = inserted.toString()
-        const targetPos = opBuilder.trackedInsert(
-          pos,
-          text,
-          trackingUserId,
-          timestamp,
-          commentIdsAt(pos)
-        )
-        insertions.push({ fromB, text, targetPos })
-      }
-
-      // deletion
-      if (toA > fromA) {
-        const start = trackedDeletes.toSnapshot(fromA)
-        const end = trackedDeletes.toSnapshot(toA)
-        opBuilder.trackedDelete(start, end - start, trackingUserId, timestamp)
-      }
-    })
-  }
+  const effects: StateEffect<any>[] = []
 
   const shareDoc = tr.startState.field(shareDocState)
   if (shareDoc != null) {
-    const ops: EditOperation[] = [opBuilder.finish()]
+    const trackingUserId = tr.startState.field(trackChangesUserIdState)
+    const trackedDeletes = trackedDeletesFromState(tr.startState)
+    // submitOp is synchronous, so the snapshot is still the start document
+    const builder = new TextOperationBuilder(shareDoc.snapshot, {
+      trackingUserId,
+      timestamp: new Date(),
+    })
+    const undo = tr.isUserEvent('undo')
+
+    // Where each insertion lands in the built op's target document, for
+    // placing restored comments in the same update.
+    const insertions: { fromB: number; text: string; targetPos: number }[] = []
+    tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
+      // Each end maps to before a tracked delete there; the builder handles it
+      const pos = trackedDeletes.toSnapshot(fromA)
+      const end = trackedDeletes.toSnapshot(toA)
+      const text = inserted.toString()
+      const targetPos = builder.edit(pos, end - pos, text, { undo })
+      if (targetPos != null) {
+        insertions.push({ fromB, text, targetPos })
+      }
+    })
+
+    const textOp = builder.finish()
+
+    const maxDocLength = getMeta('ol-maxDocLength')
+    if (maxDocLength && textOp.targetLength >= maxDocLength) {
+      shareDoc.emit(
+        'error',
+        new Error('document length is greater than maxDocLength')
+      )
+      return {}
+    }
+
+    const ops: EditOperation[] = [textOp]
     for (const op of buildCommentRestoreOps(tr, shareDoc, insertions)) {
       ops.push(op)
     }
     shareDoc.submitOp(ops)
+    // A transaction filter that read tr.state has already built rangesState
+    // from the snapshot before this op; an effect makes CodeMirror build a new
+    // transaction, so rangesState is computed again from the updated snapshot.
+    effects.push(rangesUpdatedEffect.of(null))
   }
 
-  if (tr.isUserEvent('delete.cut')) {
-    return { effects: cutCommentsEffect.of(findCutComments(tr)) }
+  if (cutEffect) {
+    effects.push(cutEffect)
+  }
+  if (detachedComments.size) {
+    effects.push(detachedCommentsBeforeMutationEffect.of(detachedComments))
   }
 
-  return {}
+  return { effects, annotations: submittedOpAnnotation.of(tr.changes) }
 })
 
-/**
- * Incrementally builds a TextOperation from a series of inserts and deletes.
- *
- * This relies on inserts and deletes being ordered by document position. This
- * is not clear in the documentation, but has been confirmed by Marijn in
- * https://discuss.codemirror.net/t/iterators-can-be-hard-to-work-with-for-beginners/3533/10
- */
-class OperationBuilder {
-  /**
-   * Source document length
-   */
-  private docLength: number
+export type PanelOperationView = {
+  state: EditorState
+  dispatch: (spec: TransactionSpec) => void
+}
 
-  /**
-   * Position in the source document
-   */
-  private pos: number
-
-  /**
-   * Length difference between the target and source documents for the
-   * operations built so far
-   */
-  private delta: number
-
-  /**
-   * Operation built
-   */
-  private op: TextOperation
-
-  constructor(docLength: number) {
-    this.docLength = docLength
-    this.op = new TextOperation()
-    this.pos = 0
-    this.delta = 0
+// Submit an op the review panel built and apply the same change to the editor
+// text. Detached comments are captured before submitOp empties their ranges,
+// so undoing the change can restore them; the annotation stops updateSender
+// sending the op again.
+export const submitPanelOperation = (
+  view: PanelOperationView,
+  shareDoc: HistoryOTShareDoc,
+  operation: TextOperation
+) => {
+  const changes = ChangeSet.of(
+    changeSpecsForTextOperation(operation, shareDoc.snapshot),
+    view.state.doc.length
+  )
+  const detachedComments = findDetachedHistoryOTComments(view.state, changes)
+  shareDoc.submitOp([operation])
+  const effects: StateEffect<any>[] = [rangesUpdatedEffect.of(null)]
+  if (detachedComments.size) {
+    effects.push(detachedCommentsBeforeMutationEffect.of(detachedComments))
   }
-
-  /**
-   * Returns the position of the inserted text in the target document.
-   */
-  insert(pos: number, text: string, commentIds?: string[]) {
-    this.retainUntil(pos)
-    this.op.insert(text, { commentIds })
-    const targetPos = pos + this.delta
-    this.delta += text.length
-    return targetPos
-  }
-
-  delete(pos: number, length: number) {
-    this.retainUntil(pos)
-    this.op.remove(length)
-    this.pos += length
-    this.delta -= length
-  }
-
-  /**
-   * Returns the position of the inserted text in the target document.
-   */
-  trackedInsert(
-    pos: number,
-    text: string,
-    userId: string,
-    timestamp: Date,
-    commentIds?: string[]
-  ) {
-    this.retainUntil(pos)
-    this.op.insert(text, {
-      tracking: new TrackingProps('insert', userId, timestamp),
-      commentIds,
-    })
-    const targetPos = pos + this.delta
-    this.delta += text.length
-    return targetPos
-  }
-
-  trackedDelete(pos: number, length: number, userId: string, timestamp: Date) {
-    this.retainUntil(pos)
-    this.op.retain(length, {
-      tracking: new TrackingProps('delete', userId, timestamp),
-    })
-    this.pos += length
-  }
-
-  retainUntil(pos: number) {
-    if (pos > this.pos) {
-      this.op.retain(pos - this.pos)
-      this.pos = pos
-    } else if (pos < this.pos) {
-      throw Error(
-        `Out of order: position ${pos} comes before current position: ${this.pos}`
-      )
-    }
-  }
-
-  finish() {
-    this.retainUntil(this.docLength)
-    return this.op
-  }
+  view.dispatch({
+    changes,
+    annotations: submittedOpAnnotation.of(changes),
+    effects,
+  })
 }

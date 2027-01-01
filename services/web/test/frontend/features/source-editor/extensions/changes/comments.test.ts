@@ -17,6 +17,8 @@ import {
 import { trackDetachedComments } from '../../../../../../frontend/js/features/source-editor/extensions/track-detached-comments'
 import { historyOTType } from '../../../../../../frontend/js/features/ide-react/editor/share-js-history-ot-type'
 
+let view: EditorView
+
 const setup = (
   content: string,
   comments: {
@@ -81,14 +83,69 @@ const setup = (
       trackDetachedComments({ currentDoc }),
     ],
   })
+  view = new EditorView({ state })
+
+  return { shareDoc }
+}
+
+// Like setup(), but submitOp mutates the snapshot in place, as HistoryOtDoc
+// does with the live StringFileData.
+const setupInPlaceMutation = (
+  content: string,
+  comments: {
+    id: string
+    ranges: { pos: number; length: number }[]
+    resolved?: boolean
+  }[] = []
+) => {
+  let snapshot = new StringFileData(content)
+  for (const comment of comments) {
+    snapshot = historyOTType.apply(snapshot, [
+      new AddCommentOperation(
+        comment.id,
+        comment.ranges.map(range => new Range(range.pos, range.length)),
+        comment.resolved
+      ),
+    ])
+  }
+
+  const shareDoc: any = Object.assign(new EventEmitter(), {
+    otType: 'history-ot',
+    snapshot,
+    getText: () => shareDoc.snapshot.getContent({ filterTrackedDeletes: true }),
+    submitOp: (ops: any[]) => {
+      for (const op of ops) {
+        shareDoc.snapshot.edit(op)
+      }
+    },
+  })
+
+  const currentDoc: any = {
+    isHistoryOT: () => true,
+    historyOTShareDoc: shareDoc,
+    doc: { _doc: shareDoc },
+  }
+
+  const state = EditorState.create({
+    doc: snapshot.getContent({ filterTrackedDeletes: true }),
+    extensions: [
+      history(),
+      historyOT(currentDoc),
+      trackDetachedComments({ currentDoc }),
+    ],
+  })
   const view = new EditorView({ state })
 
   return { view, shareDoc }
 }
 
 describe('historyOT comments', function () {
+  afterEach(function () {
+    view?.destroy()
+  })
+
   it('moves a comment to matching pasted text', function () {
-    const { view, shareDoc } = setup('hello world', [
+    const { shareDoc } = setup('hello world', [
       { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
     ])
     expect(shareDoc.snapshot.getComments().length).to.equal(1)
@@ -112,7 +169,7 @@ describe('historyOT comments', function () {
   })
 
   it('restores a comment when its deletion is undone', function () {
-    const { view, shareDoc } = setup('hello world', [
+    const { shareDoc } = setup('hello world', [
       { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
     ])
 
@@ -129,7 +186,7 @@ describe('historyOT comments', function () {
   })
 
   it('moves multiple comments cut together onto matching pasted text', function () {
-    const { view, shareDoc } = setup('hello world', [
+    const { shareDoc } = setup('hello world', [
       { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
       { id: 'c2', ranges: [{ pos: 6, length: 5 }] },
     ])
@@ -153,7 +210,7 @@ describe('historyOT comments', function () {
   })
 
   it('restores multiple cut segments pasted in a single transaction', function () {
-    const { view, shareDoc } = setup('foo bar', [
+    const { shareDoc } = setup('foo bar', [
       { id: 'c1', ranges: [{ pos: 0, length: 3 }] },
       { id: 'c2', ranges: [{ pos: 4, length: 3 }] },
     ])
@@ -187,7 +244,7 @@ describe('historyOT comments', function () {
   })
 
   it('moves a resolved comment to matching pasted text', function () {
-    const { view, shareDoc } = setup('hello world', [
+    const { shareDoc } = setup('hello world', [
       { id: 'c1', ranges: [{ pos: 0, length: 5 }], resolved: true },
     ])
 
@@ -209,7 +266,7 @@ describe('historyOT comments', function () {
   })
 
   it('does not restore when pasted text does not match a cut comment', function () {
-    const { view, shareDoc } = setup('hello world', [
+    const { shareDoc } = setup('hello world', [
       { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
     ])
 
@@ -227,7 +284,7 @@ describe('historyOT comments', function () {
   it('moves a comment across tracked deletes on cut and paste', function () {
     // 'hello ' is tracked-deleted: hidden in the editor but still in the
     // snapshot, so editor and snapshot coordinates diverge by 6
-    const { view, shareDoc } = setup(
+    const { shareDoc } = setup(
       'aa hello bb cc',
       [{ id: 'c1', ranges: [{ pos: 12, length: 2 }] }],
       [{ pos: 3, length: 6 }]
@@ -250,7 +307,7 @@ describe('historyOT comments', function () {
   })
 
   it('restores a comment at every paste site with track changes enabled', function () {
-    const { view, shareDoc } = setup('hello world', [
+    const { shareDoc } = setup('hello world', [
       { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
     ])
     view.dispatch(setTrackChangesUserId('user-1'))
@@ -280,7 +337,7 @@ describe('historyOT comments', function () {
   })
 
   it('restores a comment at every paste site in a multi-cursor paste', function () {
-    const { view, shareDoc } = setup('hello world', [
+    const { shareDoc } = setup('hello world', [
       { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
     ])
 
@@ -305,7 +362,7 @@ describe('historyOT comments', function () {
   })
 
   it('restores a comment correctly when typing immediately after a paste', function () {
-    const { view, shareDoc } = setup('hello world', [
+    const { shareDoc } = setup('hello world', [
       { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
     ])
 
@@ -327,7 +384,7 @@ describe('historyOT comments', function () {
   })
 
   it('restores a comment correctly when typing immediately after an undo', function () {
-    const { view, shareDoc } = setup('hello world', [
+    const { shareDoc } = setup('hello world', [
       { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
     ])
 
@@ -346,7 +403,7 @@ describe('historyOT comments', function () {
 
   describe('typing in and around a comment', function () {
     it('extends a comment when text is typed inside it', function () {
-      const { view, shareDoc } = setup('hello world', [
+      const { shareDoc } = setup('hello world', [
         { id: 'c1', ranges: [{ pos: 0, length: 11 }] },
       ])
 
@@ -359,7 +416,7 @@ describe('historyOT comments', function () {
     })
 
     it('shifts a comment right when text is typed at its start', function () {
-      const { view, shareDoc } = setup('hello world', [
+      const { shareDoc } = setup('hello world', [
         { id: 'c1', ranges: [{ pos: 6, length: 5 }] },
       ])
 
@@ -372,7 +429,7 @@ describe('historyOT comments', function () {
     })
 
     it('excludes text typed at the end of a comment', function () {
-      const { view, shareDoc } = setup('hello world', [
+      const { shareDoc } = setup('hello world', [
         { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
       ])
 
@@ -385,7 +442,7 @@ describe('historyOT comments', function () {
     })
 
     it('does not re-attach a detached comment', function () {
-      const { view, shareDoc } = setup('hello world', [
+      const { shareDoc } = setup('hello world', [
         { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
       ])
 
@@ -400,7 +457,7 @@ describe('historyOT comments', function () {
   })
 
   it('moves every range of a multi-range comment onto matching pasted text', function () {
-    const { view, shareDoc } = setup('helloX world', [
+    const { shareDoc } = setup('helloX world', [
       {
         id: 'c1',
         ranges: [
@@ -426,7 +483,7 @@ describe('historyOT comments', function () {
   })
 
   it('restores every range of a multi-range comment when its deletion is undone', function () {
-    const { view, shareDoc } = setup('helloX world', [
+    const { shareDoc } = setup('helloX world', [
       {
         id: 'c1',
         ranges: [
@@ -450,7 +507,7 @@ describe('historyOT comments', function () {
   })
 
   it('restores a multi-range comment cut as two separate regions', function () {
-    const { view, shareDoc } = setup('fooX bar', [
+    const { shareDoc } = setup('fooX bar', [
       {
         id: 'c1',
         ranges: [
@@ -486,5 +543,71 @@ describe('historyOT comments', function () {
     expect(comment.ranges[0].length).to.equal(3)
     expect(comment.ranges[1].pos).to.equal(4)
     expect(comment.ranges[1].length).to.equal(4)
+  })
+})
+
+describe('historyOT comments with in-place snapshot mutation', function () {
+  it('moves a comment to matching pasted text', function () {
+    const { view, shareDoc } = setupInPlaceMutation('hello world', [
+      { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
+    ])
+
+    // cut "hello"
+    view.dispatch({ changes: { from: 0, to: 5 }, userEvent: 'delete.cut' })
+
+    // paste "hello" at the end of " world"
+    const end = view.state.doc.length
+    view.dispatch({
+      changes: { from: end, insert: 'hello' },
+      userEvent: 'input.paste',
+    })
+
+    const comments = shareDoc.snapshot.getComments().toArray()
+    expect(comments).to.have.length(1)
+    expect(comments[0].id).to.equal('c1')
+    expect(comments[0].ranges).to.have.length(1)
+    expect(comments[0].ranges[0].pos).to.equal(end)
+    expect(comments[0].ranges[0].length).to.equal(5)
+  })
+
+  it('restores a comment when its deletion is undone', function () {
+    const { view, shareDoc } = setupInPlaceMutation('hello world', [
+      { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
+    ])
+
+    // delete "hello" — the comment detaches
+    view.dispatch({ changes: { from: 0, to: 5 } })
+    expect(shareDoc.snapshot.getComments().toArray()[0].isEmpty()).to.be.true
+
+    undo(view)
+
+    const comment = shareDoc.snapshot.getComments().toArray()[0]
+    expect(comment.isEmpty()).to.be.false
+    expect(comment.ranges[0].pos).to.equal(0)
+    expect(comment.ranges[0].length).to.equal(5)
+  })
+
+  it('moves multiple comments cut together onto matching pasted text', function () {
+    const { view, shareDoc } = setupInPlaceMutation('hello world', [
+      { id: 'c1', ranges: [{ pos: 0, length: 5 }] },
+      { id: 'c2', ranges: [{ pos: 6, length: 5 }] },
+    ])
+
+    // cut the whole "hello world" — both comments detach
+    view.dispatch({ changes: { from: 0, to: 11 }, userEvent: 'delete.cut' })
+
+    // paste it back into the now-empty document
+    view.dispatch({
+      changes: { from: 0, insert: 'hello world' },
+      userEvent: 'input.paste',
+    })
+
+    const comments = shareDoc.snapshot.getComments().toArray()
+    const c1 = comments.find((c: any) => c.id === 'c1')
+    const c2 = comments.find((c: any) => c.id === 'c2')
+    expect(c1.ranges[0].pos).to.equal(0)
+    expect(c1.ranges[0].length).to.equal(5)
+    expect(c2.ranges[0].pos).to.equal(6)
+    expect(c2.ranges[0].length).to.equal(5)
   })
 })

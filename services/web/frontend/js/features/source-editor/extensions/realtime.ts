@@ -20,20 +20,13 @@ import { DocumentContainer } from '@/features/ide-react/editor/document-containe
 import {
   EditOperation,
   TextOperation,
-  InsertOp,
-  RemoveOp,
-  RetainOp,
   AddCommentOperation,
   DeleteCommentOperation,
   SetCommentStateOperation,
   StringFileData,
-  TrackedChangeList,
 } from '@overleaf/editor-core'
 import { rangesUpdatedEffect, setTrackChangesUserId } from './history-ot'
-import {
-  TrackedDeletes,
-  trackedDeletesFromState,
-} from '@/features/source-editor/utils/tracked-deletes'
+import { changeSpecsForTextOperation } from '@/features/source-editor/utils/history-ot-change-specs'
 
 /*
  * Integrate CodeMirror 6 with the real-time system, via ShareJS.
@@ -204,9 +197,14 @@ class ShareLatexOTAdapter {
   // the 'attach_ace' helper)
   attachShareJs() {
     const shareDoc = this.shareDoc
+    // Cancelled on detach: the view goes on to show the next doc.
+    let pending: number | undefined
     const check = () => {
+      // A queued check reads the content when it runs, which covers this update too.
+      if (pending !== undefined) return
       // run in a timeout so it checks the editor content once this update has been applied
-      window.setTimeout(() => {
+      pending = window.setTimeout(() => {
+        pending = undefined
         const editorText = this.editor.getValue()
         const otText = shareDoc.getText()
 
@@ -235,6 +233,7 @@ class ShareLatexOTAdapter {
     shareDoc.on('delete', onDelete)
 
     shareDoc.detach_cm6 = () => {
+      window.clearTimeout(pending)
       shareDoc.removeListener('insert', onInsert)
       shareDoc.removeListener('delete', onDelete)
       delete shareDoc.detach_cm6
@@ -316,6 +315,9 @@ class ShareLatexOTAdapter {
 }
 
 class HistoryOTAdapter {
+  // Cancelled on detach: the view goes on to show the next doc.
+  private pendingCheck: number | undefined
+
   constructor(
     public editor: EditorFacade,
     private shareDoc: HistoryOTShareDoc,
@@ -333,6 +335,8 @@ class HistoryOTAdapter {
     this.shareDoc.on('remoteop', onRemoteOp)
 
     this.shareDoc.detach_cm6 = () => {
+      window.clearTimeout(this.pendingCheck)
+      this.pendingCheck = undefined
       this.shareDoc.removeListener('remoteop', onRemoteOp)
       delete this.shareDoc.detach_cm6
       this.editor.detachShareJs()
@@ -341,21 +345,7 @@ class HistoryOTAdapter {
 
   handleUpdateFromCM(transactions: readonly Transaction[]) {
     for (const transaction of transactions) {
-      // TODO: unlike the sharejs adapter above, this only checks visible
-      // length. When history-ot is enabled, add the retained tracked-deletes
-      // length here too (as #20052 did for sharejs) — otherwise total stored
-      // content (visible + tracked deletes) can exceed the backend cap
-      // (TextOperation.MAX_STRING_LENGTH) and fail with a 422.
-      if (
-        this.maxDocLength &&
-        transaction.changes.newLength >= this.maxDocLength
-      ) {
-        this.shareDoc.emit(
-          'error',
-          new Error('document length is greater than maxDocLength')
-        )
-        return
-      }
+      // Size limit is checked in the updateSender (history-ot.ts), before submitOp.
 
       const origin = chooseOrigin(transaction)
       transaction.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
@@ -366,89 +356,40 @@ class HistoryOTAdapter {
 
   // One dispatch per batch: a per-op dispatch would rebuild rangesState from
   // shareDoc.snapshot (already final) against an intermediate doc.
-  onRemoteOp(operations: EditOperation[], oldSnapshot?: StringFileData) {
+  onRemoteOp(operations: EditOperation[], baseState: StringFileData) {
     const view = this.editor.view
     let composed = ChangeSet.empty(view.state.doc.length)
-    let trackedDeletes = trackedDeletesFromState(view.state)
-    let trackedChanges: TrackedChangeList | null = null
-    let snapshotLength = 0
     let trackedChangesOrCommentsUpdated = false
 
     for (const [index, operation] of operations.entries()) {
-      if (operation instanceof TextOperation) {
-        const specs: ChangeSpec[] = []
-        let cursor = 0
-        for (const op of operation.ops) {
-          if (op instanceof InsertOp) {
-            if (op.tracking?.type !== 'delete') {
-              specs.push({
-                from: trackedDeletes.toCodeMirror(cursor),
-                insert: op.insertion,
-              })
-            }
+      try {
+        if (operation instanceof TextOperation) {
+          if (operation.baseLength !== baseState.getStringLength()) {
+            throw new Error('remote operation does not fit the snapshot')
+          }
+          const specs = changeSpecsForTextOperation(operation, baseState)
+          composed = composed.compose(ChangeSet.of(specs, composed.newLength))
+          if (!operation.isNoop()) {
             trackedChangesOrCommentsUpdated = true
-          } else if (op instanceof RemoveOp) {
-            specs.push({
-              from: trackedDeletes.toCodeMirror(cursor),
-              to: trackedDeletes.toCodeMirror(cursor + op.length),
-            })
-            cursor += op.length
-            trackedChangesOrCommentsUpdated = true
-          } else if (op instanceof RetainOp) {
-            if (op.tracking != null) {
-              if (op.tracking.type === 'delete') {
-                specs.push({
-                  from: trackedDeletes.toCodeMirror(cursor),
-                  to: trackedDeletes.toCodeMirror(cursor + op.length),
-                })
-              }
-              trackedChangesOrCommentsUpdated = true
-            }
-            cursor += op.length
           }
+          // baseState is never the live snapshot (that already has the whole
+          // batch applied), so it can be stepped in place
+          if (index < operations.length - 1) {
+            baseState.edit(operation)
+          }
+        } else if (
+          operation instanceof AddCommentOperation ||
+          operation instanceof DeleteCommentOperation ||
+          operation instanceof SetCommentStateOperation
+        ) {
+          // no text change, but comment state changed — rebuild decorations
+          trackedChangesOrCommentsUpdated = true
         }
-        composed = composed.compose(ChangeSet.of(specs, composed.newLength))
-      } else if (
-        operation instanceof AddCommentOperation ||
-        operation instanceof DeleteCommentOperation ||
-        operation instanceof SetCommentStateOperation
-      ) {
-        // no text change, but comment state changed — rebuild decorations
-        trackedChangesOrCommentsUpdated = true
-      }
-
-      // shareDoc.snapshot is already the post-batch state, so advance our own
-      // copy of oldSnapshot's tracked changes per op, keeping trackedDeletes
-      // correct for the next op. Only the tracked-change list feeds
-      // trackedDeletes, so there's no need to clone/edit the whole snapshot.
-      if (index < operations.length - 1 && oldSnapshot) {
-        try {
-          if (trackedChanges === null) {
-            // clone once so we never mutate oldSnapshot (owned by the sharejs event)
-            trackedChanges = TrackedChangeList.fromRaw(
-              oldSnapshot.getTrackedChanges().toRaw()
-            )
-            snapshotLength = oldSnapshot.getStringLength()
-          }
-          if (operation instanceof TextOperation) {
-            if (operation.baseLength !== snapshotLength) {
-              // op doesn't fit our snapshot — we're out of sync
-              throw new Error('remote operation does not fit the snapshot')
-            }
-            // comment ops don't move tracked ranges
-            trackedChanges.applyTextOperation(operation)
-            snapshotLength = operation.targetLength
-          }
-          trackedDeletes = new TrackedDeletes(trackedChanges)
-        } catch (error) {
-          // out of sync — don't map remaining ops against the wrong state
-          this.shareDoc.emit('error', error)
-          debugConsole.error(
-            'Could not advance snapshot for remote operations',
-            error
-          )
-          return
-        }
+      } catch (error) {
+        // out of sync — don't apply the rest of the batch against the wrong state
+        this.shareDoc.emit('error', error)
+        debugConsole.error('Could not apply remote operations', error)
+        return
       }
     }
 
@@ -496,8 +437,11 @@ class HistoryOTAdapter {
   }
 
   checkContent() {
+    // A queued check reads the content when it runs, which covers this update too.
+    if (this.pendingCheck !== undefined) return
     // run in a timeout so it checks the editor content once this update has been applied
-    window.setTimeout(() => {
+    this.pendingCheck = window.setTimeout(() => {
+      this.pendingCheck = undefined
       const editorText = this.editor.getValue()
       const otText = this.shareDoc.getText()
 

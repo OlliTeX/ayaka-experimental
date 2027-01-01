@@ -5,8 +5,12 @@ import { getJSON } from '@/infrastructure/fetch-json'
 import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
 import { useConnectionContext } from '@/features/ide-react/context/connection-context'
 import getMeta from '@/utils/meta'
-import { buildProjectRangesFromSnapshot } from '@/features/review-panel/utils/snapshot-ranges'
+import {
+  buildProjectRangesFromLiveSnapshot,
+  buildProjectRangesFromSnapshot,
+} from '@/features/review-panel/utils/snapshot-ranges'
 import { HISTORY_DOC_STAGE } from '@/features/ide-react/editor/ot-migration-stages'
+import { useSnapshotContext } from '@/features/ide-react/context/snapshot-context'
 import { MainDocument } from '../../../../../types/project-settings'
 import { debugConsole } from '@/utils/debugging'
 
@@ -36,7 +40,17 @@ export default function useProjectRanges() {
   const fromHistory = rangesFromHistory()
   const { projectSnapshot } = useProjectContext()
 
-  const refreshSnapshot = useCallback(() => {
+  const {
+    historyOt,
+    snapshot: liveSnapshot,
+    snapshotRevision,
+    docContentRevision,
+    commentRevision,
+  } = useSnapshotContext()
+
+  // Surface a failed refresh and stop loading either way, or the panel spins
+  // for the rest of the session.
+  const refreshHistoryOTRanges = useCallback(() => {
     projectSnapshot
       .refresh()
       .then(() => {
@@ -51,8 +65,12 @@ export default function useProjectRanges() {
   }, [projectSnapshot])
 
   useEffect(() => {
-    if (fromHistory) {
-      refreshSnapshot()
+    if (historyOt) {
+      if (!liveSnapshot) return // still loading
+      setProjectRanges(buildProjectRangesFromLiveSnapshot(liveSnapshot))
+      setLoading(false)
+    } else if (fromHistory) {
+      refreshHistoryOTRanges()
     } else {
       setLoading(true)
       getJSON<{ id: string; ranges: Ranges }[]>(`/project/${projectId}/ranges`)
@@ -73,7 +91,18 @@ export default function useProjectRanges() {
         .catch(error => setError(error))
         .finally(() => setLoading(false))
     }
-  }, [projectId, fromHistory, refreshSnapshot])
+    // The snapshot is mutated in place, so the revisions are what signal that
+    // its files, or their content, changed.
+  }, [
+    projectId,
+    fromHistory,
+    historyOt,
+    refreshHistoryOTRanges,
+    liveSnapshot,
+    snapshotRevision,
+    docContentRevision,
+    commentRevision,
+  ])
 
   useSocketListener(
     socket,
@@ -100,16 +129,6 @@ export default function useProjectRanges() {
         return updatedProjectRanges
       })
     }, [])
-  )
-
-  useSocketListener(
-    socket,
-    'new-comment',
-    useCallback(() => {
-      if (fromHistory) {
-        refreshSnapshot()
-      }
-    }, [fromHistory, refreshSnapshot])
   )
 
   return { projectRanges, error, loading }

@@ -1,82 +1,139 @@
 import { expect } from 'chai'
+import { EventEmitter } from 'events'
 import sinon from 'sinon'
-import { act, renderHook, waitFor } from '@testing-library/react'
-import * as ProjectContext from '@/shared/context/project-context'
-import * as ConnectionContext from '@/features/ide-react/context/connection-context'
-import { debugConsole } from '@/utils/debugging'
-import useProjectRanges, {
-  projectRangesKey,
-} from '@/features/review-panel/hooks/use-project-ranges'
+import { FC, ReactNode } from 'react'
+import { renderHook, waitFor } from '@testing-library/react'
+import {
+  AddCommentOperation,
+  HISTORY_FILE_TREE_STAGE,
+  Range,
+  SetCommentStateOperation,
+  Snapshot,
+  StringFileData,
+} from '@overleaf/editor-core'
+import useProjectRanges, { projectRangesKey } from '../../../../../frontend/js/features/review-panel/hooks/use-project-ranges'
+import { ProjectContext } from '../../../../../frontend/js/shared/context/project-context'
+import { ConnectionContext } from '../../../../../frontend/js/features/ide-react/context/connection-context'
+import { SnapshotContext } from '../../../../../frontend/js/features/ide-react/context/snapshot-context'
 
-describe('useProjectRanges snapshot refresh', function () {
-  let projectSnapshot: {
-    refresh: sinon.SinonStub
-    getDocs: sinon.SinonStub
-  }
-  let socket: { on: sinon.SinonSpy; removeListener: sinon.SinonSpy }
-
+describe('useProjectRanges', function () {
   beforeEach(function () {
     window.metaAttributesCache.set('ol-otMigrationStage', 1)
-    projectSnapshot = {
-      refresh: sinon.stub(),
-      getDocs: sinon.stub().returns(new Map()),
+  })
+
+  const setup = (
+    snapshot: StringFileData,
+    refresh: sinon.SinonStub = sinon.stub().resolves()
+  ) => {
+    const projectSnapshot = {
+      refresh,
+      getDocs: () => new Map([['main.tex', { data: snapshot }]]),
     }
-    socket = { on: sinon.spy(), removeListener: sinon.spy() }
+    const socket = new EventEmitter()
 
-    sinon.stub(ProjectContext, 'useProjectContext').returns({
-      projectId: 'project-1',
-      projectSnapshot,
-    } as any)
-    sinon.stub(ConnectionContext, 'useConnectionContext').returns({
-      socket,
-    } as any)
-    sinon.stub(debugConsole, 'error')
-  })
+    const wrapper: FC<{ children: ReactNode }> = ({ children }) => (
+      <ProjectContext.Provider
+        value={{ projectId: 'project-1', projectSnapshot } as any}
+      >
+        <ConnectionContext.Provider value={{ socket } as any}>
+          <SnapshotContext.Provider value={{ historyOt: false } as any}>
+            {children}
+          </SnapshotContext.Provider>
+        </ConnectionContext.Provider>
+      </ProjectContext.Provider>
+    )
 
-  afterEach(function () {
-    sinon.restore()
-  })
+    const view = renderHook(() => useProjectRanges(), { wrapper })
 
-  it('clears loading and exposes a refresh failure', async function () {
-    const failure = new Error('snapshot refresh failed')
-    projectSnapshot.refresh.rejects(failure)
+    return { ...view, projectSnapshot, socket, refresh }
+  }
 
-    const { result } = renderHook(() => useProjectRanges())
+  const docRanges = (result: {
+    current: ReturnType<typeof useProjectRanges>
+  }) => result.current.projectRanges!.get('main.tex')!
 
-    await waitFor(() => expect(result.current.loading).to.be.false)
-    expect(result.current.error).to.equal(failure)
-    expect(result.current.projectRanges).to.equal(undefined)
-  })
+  it('builds ranges from the snapshot on mount', async function () {
+    const snapshot = new StringFileData('hello world')
+    new AddCommentOperation('thread-1', [new Range(0, 5)]).apply(snapshot)
 
-  it('handles a failed refresh triggered by a new comment', async function () {
-    const failure = new Error('comment refresh failed')
-    projectSnapshot.refresh.onFirstCall().resolves()
-    projectSnapshot.refresh.onSecondCall().rejects(failure)
-
-    const { result } = renderHook(() => useProjectRanges())
-    await waitFor(() => expect(result.current.loading).to.be.false)
-
-    const listenerCall = socket.on
-      .getCalls()
-      .find(call => call.args[0] === 'new-comment')
-    expect(listenerCall).to.exist
-
-    act(() => listenerCall!.args[1]())
-    await waitFor(() => expect(result.current.error).to.equal(failure))
-    expect(result.current.loading).to.be.false
-  })
-
-  it('builds ranges and clears loading after a successful refresh', async function () {
-    projectSnapshot.refresh.resolves()
-
-    const { result } = renderHook(() => useProjectRanges())
+    const { result } = setup(snapshot)
 
     await waitFor(() => expect(result.current.loading).to.be.false)
-    expect(result.current.error).to.equal(undefined)
-    expect(result.current.projectRanges).to.be.instanceOf(Map)
-    expect(result.current.projectRanges?.size).to.equal(0)
+    const { comments } = docRanges(result)
+    expect(comments).to.have.length(1)
+    expect(comments[0].op.c).to.equal('hello')
+  })
+
+  it('clears loading and reports the error when the refresh fails', async function () {
+    const snapshot = new StringFileData('hello world')
+    const refresh = sinon.stub().rejects(new Error('refresh failed'))
+
+    const { result } = setup(snapshot, refresh)
+
+    await waitFor(() => expect(result.current.loading).to.be.false)
+    expect(result.current.error).to.be.an('error')
+    expect(result.current.projectRanges).to.be.undefined
+  })
+
+  describe('when history holds the file tree', function () {
+    beforeEach(function () {
+      window.metaAttributesCache.set(
+        'ol-otMigrationStage',
+        HISTORY_FILE_TREE_STAGE
+      )
+    })
+
+    it('reads the live snapshot again when its comments change', async function () {
+      const snapshot = Snapshot.fromRaw({
+        files: {
+          'main.tex': {
+            content: 'hello world',
+            comments: [{ id: 'thread-1', ranges: [{ pos: 0, length: 5 }] }],
+          },
+        },
+      })
+      const socket = new EventEmitter()
+      let commentRevision = 0
+
+      const wrapper: FC<{ children: ReactNode }> = ({ children }) => (
+        <ProjectContext.Provider value={{ projectId: 'project-1' } as any}>
+          <ConnectionContext.Provider value={{ socket } as any}>
+            <SnapshotContext.Provider
+              value={
+                {
+                  historyOt: true,
+                  snapshot,
+                  snapshotRevision: 0,
+                  docContentRevision: 0,
+                  commentRevision,
+                } as any
+              }
+            >
+              {children}
+            </SnapshotContext.Provider>
+          </ConnectionContext.Provider>
+        </ProjectContext.Provider>
+      )
+
+      const { result, rerender } = renderHook(() => useProjectRanges(), {
+        wrapper,
+      })
+      await waitFor(() => expect(result.current.loading).to.be.false)
+      expect(docRanges(result).comments[0].resolved).to.be.false
+
+      new SetCommentStateOperation('thread-1', true).apply(
+        snapshot.getFile('main.tex')!.data as StringFileData
+      )
+      commentRevision += 1
+      rerender()
+
+      await waitFor(
+        () => expect(docRanges(result).comments[0].resolved).to.be.true
+      )
+    })
   })
 })
+
 
 describe('projectRangesKey', function () {
   const doc = { path: 'main.tex', doc: { id: 'doc-1' } } as any

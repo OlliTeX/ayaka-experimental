@@ -2,7 +2,12 @@ import { TrackedDeletes } from '@/features/source-editor/utils/tracked-deletes'
 import { UserId } from '../../../../../types/user'
 import { ThreadId } from '../../../../../types/review-panel/review-panel'
 import { Ranges } from '@/features/review-panel/context/ranges-context'
-import { StringFileData } from '@overleaf/editor-core'
+import {
+  createTrackedChangeIdGenerator,
+  getTrackedChangeReferences,
+  Snapshot,
+  StringFileData,
+} from '@overleaf/editor-core'
 import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
 
 export const buildProjectRangesFromSnapshot = (
@@ -16,13 +21,30 @@ export const buildProjectRangesFromSnapshot = (
   return projectRanges
 }
 
+/**
+ * The ranges of every doc in the snapshot the editor is working on.
+ *
+ * A doc whose content has not been fetched (only a hash and length) and a
+ * binary file have none to read, and are left out. The caller recomputes as
+ * content arrives.
+ */
+export const buildProjectRangesFromLiveSnapshot = (snapshot: Snapshot) => {
+  const projectRanges = new Map()
+  for (const path of snapshot.getFilePathnames()) {
+    const data = snapshot.getFile(path)?.data
+    if (data instanceof StringFileData) {
+      projectRanges.set(path, buildRangesFromSnapshot(data, path))
+    }
+  }
+  return projectRanges
+}
+
 export const buildRangesFromSnapshot = (
   snapshot: StringFileData,
   docId: string
 ) => {
   const comments = snapshot.getComments()
   const trackedChanges = snapshot.getTrackedChanges()
-  const snapshotContent = snapshot.getContent()
   const visibleContent = snapshot.getContent({ filterTrackedDeletes: true })
 
   const trackedDeletes = new TrackedDeletes(trackedChanges)
@@ -33,11 +55,12 @@ export const buildRangesFromSnapshot = (
     comments: [], // TODO: comments, once React components are updated
   }
 
-  for (const trackedChange of trackedChanges) {
-    const { range, tracking } = trackedChange
-    const text = snapshotContent.substring(range.pos, range.end)
+  const getChangeId = createTrackedChangeIdGenerator()
+
+  for (const snapshotReference of getTrackedChangeReferences(snapshot)) {
+    const { range, tracking, text } = snapshotReference
     const pos = trackedDeletes.toCodeMirror(range.pos)
-    const id = `change-${tracking.type}-${pos}`
+    const id = getChangeId(tracking)
 
     const metadata = {
       user_id: tracking.userId as UserId,
@@ -46,7 +69,12 @@ export const buildRangesFromSnapshot = (
 
     const op =
       tracking.type === 'insert' ? { p: pos, i: text } : { p: pos, d: text }
-    ranges.changes.push({ id, metadata, op, snapshotRange: range })
+    ranges.changes.push({
+      id,
+      metadata,
+      op,
+      snapshotReference,
+    })
   }
 
   const seenComments = new Set<string>()
@@ -72,7 +100,7 @@ export const buildRangesFromSnapshot = (
           t: comment.id as ThreadId,
         },
         snapshotRange: range,
-        resolved: Boolean(comment.resolved),
+        resolved: comment.resolved,
       })
     }
   }
