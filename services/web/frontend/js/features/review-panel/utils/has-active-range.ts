@@ -1,5 +1,6 @@
 import { Ranges } from '@/features/review-panel/context/ranges-context'
 import { Threads } from '@/features/review-panel/context/threads-context'
+import { isCommentResolved } from '@/features/review-panel/utils/comment-resolution'
 
 export const hasActiveRange = (
   ranges: Ranges | undefined,
@@ -17,7 +18,7 @@ export const hasActiveRange = (
 
   for (const comment of ranges.comments) {
     const thread = threads[comment.op.t]
-    if (thread && !thread.resolved) {
+    if (thread && !isCommentResolved(comment, thread)) {
       return true
     }
   }
