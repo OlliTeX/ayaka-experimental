@@ -8,6 +8,8 @@ import { useCodeMirrorStateContext } from '@/features/source-editor/components/c
 import EditorSwitch from '@/features/source-editor/components/editor-switch'
 import ReviewModeSwitcher from '@/features/review-panel/components/review-mode-switcher'
 import { ToggleSearchButton } from './toggle-search-button'
+import * as commands from '@/features/source-editor/extensions/toolbar/commands'
+import { searchPanelOpen } from '@codemirror/search'
 import SwitchToPDFButton from '../switch-to-pdf-button'
 import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
@@ -113,7 +115,11 @@ function Right({
           visibility: canSearchInFile ? 'visible' : 'hidden',
         }}
       >
-        <ToggleSearchButton state={state} />
+        <ToggleSearchButton
+          command={commands.toggleSearch}
+          active={searchPanelOpen(state)}
+          shortcut={isMac ? '⌘F' : 'Ctrl+F'}
+        />
       </div>
       <SwitchToPDFButton />
       {children}

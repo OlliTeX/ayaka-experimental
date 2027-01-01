@@ -1,22 +1,25 @@
 import { FC } from 'react'
-import * as commands from '@/features/source-editor/extensions/toolbar/commands'
-import { searchPanelOpen } from '@codemirror/search'
 import { ToolbarButton } from '@/features/source-editor/components/toolbar/toolbar-button'
-import { EditorState } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
 import { useTranslation } from 'react-i18next'
-import { isMac } from '@/shared/utils/os'
 
-export const ToggleSearchButton: FC<{ state: EditorState }> = ({ state }) => {
+export const ToggleSearchButton: FC<{
+  command: (view: EditorView) => void
+  active: boolean
+  shortcut?: string
+  focusEditorAfterCommand?: boolean
+}> = ({ command, active, shortcut, focusEditorAfterCommand = true }) => {
   const { t } = useTranslation()
 
   return (
     <ToolbarButton
       id="toolbar-toggle-search"
       label={t('toolbar_search_file')}
-      command={commands.toggleSearch}
-      active={searchPanelOpen(state)}
+      command={command}
+      active={active}
+      focusEditorAfterCommand={focusEditorAfterCommand}
       icon="search"
-      shortcut={isMac ? '⌘F' : 'Ctrl+F'}
+      shortcut={shortcut}
     />
   )
 }
