@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { FileNameInput } from './file-name-input'
-import { File } from '../../utils/file'
+import { File, ROOT_FOLDER_NAME } from '../../utils/file'
 import { Select } from '../../../../shared/components/select'
 import { useCurrentProjectFolders } from '../../hooks/use-current-project-folders'
 import { useTranslation } from 'react-i18next'
@@ -64,7 +64,7 @@ export const FileRelocator = ({
         <Select
           items={folders || []}
           itemToString={item => {
-            if (item?.path === '' && item?.name === 'rootFolder') {
+            if (item?.path === '' && item?.name === ROOT_FOLDER_NAME) {
               return t('no_folder')
             }
             if (item) {

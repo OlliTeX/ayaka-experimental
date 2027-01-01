@@ -1,11 +1,26 @@
 import { expect } from 'chai'
 import {
+  ROOT_FOLDER_NAME,
+  filterFiles,
   getFileExtension,
   hasImageExtension,
   isSvgFile,
 } from '../../../../../frontend/js/features/source-editor/utils/file'
 
 describe('file utilities', function () {
+  it('uses the shared root folder name without changing root-child paths', function () {
+    const tree = {
+      name: ROOT_FOLDER_NAME,
+      id: 'root',
+      type: 'folder' as const,
+      children: [{ name: 'main.tex', id: 'doc', type: 'file' as const }],
+    }
+
+    expect(filterFiles(tree)).to.deep.equal([
+      { path: '', id: 'doc', name: 'main.tex' },
+    ])
+  })
+
   describe('getFileExtension', function () {
     ;[
       ['image.png', 'png'],

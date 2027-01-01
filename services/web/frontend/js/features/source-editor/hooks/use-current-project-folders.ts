@@ -1,5 +1,10 @@
 import { useMemo } from 'react'
-import { File, FileOrDirectory, filterFolders } from '../utils/file'
+import {
+  File,
+  FileOrDirectory,
+  filterFolders,
+  ROOT_FOLDER_NAME,
+} from '../utils/file'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { Folder } from '../../../../../types/folder'
 import { Doc } from '../../../../../types/doc'
@@ -43,7 +48,10 @@ export const useCurrentProjectFolders: () => {
   const { fileTreeData } = useFileTreeData()
 
   return useMemo(() => {
-    const rootFolder = folderAdapter(fileTreeData)
+    const rootFolder = {
+      ...folderAdapter(fileTreeData),
+      name: ROOT_FOLDER_NAME,
+    }
     const rootFile = { ...rootFolder, path: '' }
     const folders = filterFolders(rootFolder)
     return { folders, rootFile, rootFolder }

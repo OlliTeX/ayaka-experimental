@@ -14,6 +14,17 @@ export type File = {
   id: string
 }
 
+/**
+ * The name the root folder carries in this model of the file tree.
+ *
+ * The root is a folder like any other here, and its name is what marks it as the root:
+ * it is the prefix the paths below it hang off rather than a folder of its own, and it
+ * is offered as "no folder" wherever one is picked. The name is the mongo file tree's,
+ * where the root folder is a real entity called this; a tree built from history has no
+ * name for it, so `useCurrentProjectFolders` gives it this one.
+ */
+export const ROOT_FOLDER_NAME = 'rootFolder'
+
 function filterByType(type: 'file' | 'doc' | 'folder') {
   return (
     tree: FileOrDirectory,
@@ -26,7 +37,7 @@ function filterByType(type: 'file' | 'doc' | 'folder') {
     if (list === undefined) {
       list = []
     }
-    const isRootFolder = tree.name === 'rootFolder' && path === ''
+    const isRootFolder = tree.name === ROOT_FOLDER_NAME && path === ''
     if (tree.children) {
       for (const child of tree.children) {
         filterByType(type)(
