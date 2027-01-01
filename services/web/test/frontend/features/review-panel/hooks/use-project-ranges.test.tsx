@@ -4,7 +4,9 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import * as ProjectContext from '@/shared/context/project-context'
 import * as ConnectionContext from '@/features/ide-react/context/connection-context'
 import { debugConsole } from '@/utils/debugging'
-import useProjectRanges from '@/features/review-panel/hooks/use-project-ranges'
+import useProjectRanges, {
+  projectRangesKey,
+} from '@/features/review-panel/hooks/use-project-ranges'
 
 describe('useProjectRanges snapshot refresh', function () {
   let projectSnapshot: {
@@ -73,5 +75,22 @@ describe('useProjectRanges snapshot refresh', function () {
     expect(result.current.error).to.equal(undefined)
     expect(result.current.projectRanges).to.be.instanceOf(Map)
     expect(result.current.projectRanges?.size).to.equal(0)
+  })
+})
+
+describe('projectRangesKey', function () {
+  const doc = { path: 'main.tex', doc: { id: 'doc-1' } } as any
+
+  it('uses the pathname in history and the mongo id below it', function () {
+    window.metaAttributesCache.set('ol-otMigrationStage', 1)
+    expect(projectRangesKey(doc)).to.equal('main.tex')
+
+    window.metaAttributesCache.set('ol-otMigrationStage', 0)
+    expect(projectRangesKey(doc)).to.equal('doc-1')
+  })
+
+  it('keeps using the pathname at later history stages', function () {
+    window.metaAttributesCache.set('ol-otMigrationStage', 11)
+    expect(projectRangesKey(doc)).to.equal('main.tex')
   })
 })

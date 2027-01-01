@@ -4,8 +4,7 @@ import { Ranges, useRangesContext } from '../context/ranges-context'
 import { useTranslation } from 'react-i18next'
 import { ReviewPanelOverviewFile } from './review-panel-overview-file'
 import ReviewPanelEmptyState from './review-panel-empty-state'
-import useProjectRanges from '../hooks/use-project-ranges'
-import getMeta from '@/utils/meta'
+import useProjectRanges, { projectRangesKey } from '../hooks/use-project-ranges'
 
 export const ReviewPanelOverview: FC = () => {
   const { t } = useTranslation()
@@ -17,13 +16,12 @@ export const ReviewPanelOverview: FC = () => {
   const rangesForDocs = useMemo(() => {
     if (docs && docRanges && projectRanges) {
       const rangesForDocs = new Map<string, Ranges>()
-      const otMigrationStage = getMeta('ol-otMigrationStage')
 
       for (const doc of docs) {
         const ranges =
           doc.doc.id === docRanges.docId
             ? docRanges
-            : projectRanges.get(otMigrationStage === 1 ? doc.path : doc.doc.id)
+            : projectRanges.get(projectRangesKey(doc))
 
         if (ranges) {
           rangesForDocs.set(doc.doc.id, ranges)
@@ -52,6 +50,7 @@ export const ReviewPanelOverview: FC = () => {
   return (
     <div
       className="review-panel-overview"
+      role="tabpanel"
       id="review-panel-overview"
       aria-labelledby="review-panel-tab-button-overview"
     >

@@ -1,3 +1,4 @@
+import { isCommentResolved } from '@/features/review-panel/utils/comment-resolution'
 import { useCallback, useEffect, useRef } from 'react'
 import { useDeepLinkContext } from '@/features/ide-react/context/deep-link-context'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
@@ -133,7 +134,7 @@ export default function DeepLink() {
     // the review panel renders no entry for a resolved comment, so nothing
     // would select and nothing would explain why. Scroll to the comment anyway
     // so the panel shows the right part of the doc, then say it is not there.
-    if (comment.resolved || thread.resolved) {
+    if (isCommentResolved(comment, thread)) {
       reportDeepLinkedThreadNotFound()
     }
   }, [

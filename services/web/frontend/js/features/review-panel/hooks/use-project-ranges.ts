@@ -6,7 +6,26 @@ import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
 import { useConnectionContext } from '@/features/ide-react/context/connection-context'
 import getMeta from '@/utils/meta'
 import { buildProjectRangesFromSnapshot } from '@/features/review-panel/utils/snapshot-ranges'
+import { HISTORY_DOC_STAGE } from '@/features/ide-react/editor/ot-migration-stages'
+import { MainDocument } from '../../../../../types/project-settings'
 import { debugConsole } from '@/utils/debugging'
+
+/**
+ * Whether the project's ranges come from its history rather than from the
+ * endpoint that serves them out of mongo.
+ */
+function rangesFromHistory() {
+  return getMeta('ol-otMigrationStage') >= HISTORY_DOC_STAGE
+}
+
+/**
+ * The key a doc's ranges are stored under in the map below: its pathname once they
+ * come from history, which is how the snapshot addresses a file, and its mongo doc
+ * id while they come from the ranges endpoint.
+ */
+export function projectRangesKey(doc: MainDocument) {
+  return rangesFromHistory() ? doc.path : doc.doc.id
+}
 
 export default function useProjectRanges() {
   const { projectId } = useProjectContext()
@@ -14,7 +33,7 @@ export default function useProjectRanges() {
   const [projectRanges, setProjectRanges] = useState<Map<string, Ranges>>()
   const [loading, setLoading] = useState(true)
   const { socket } = useConnectionContext()
-  const otMigrationStage = getMeta('ol-otMigrationStage')
+  const fromHistory = rangesFromHistory()
   const { projectSnapshot } = useProjectContext()
 
   const refreshSnapshot = useCallback(() => {
@@ -32,7 +51,7 @@ export default function useProjectRanges() {
   }, [projectSnapshot])
 
   useEffect(() => {
-    if (otMigrationStage === 1) {
+    if (fromHistory) {
       refreshSnapshot()
     } else {
       setLoading(true)
@@ -54,7 +73,7 @@ export default function useProjectRanges() {
         .catch(error => setError(error))
         .finally(() => setLoading(false))
     }
-  }, [projectId, otMigrationStage, refreshSnapshot])
+  }, [projectId, fromHistory, refreshSnapshot])
 
   useSocketListener(
     socket,
@@ -87,10 +106,10 @@ export default function useProjectRanges() {
     socket,
     'new-comment',
     useCallback(() => {
-      if (otMigrationStage === 1) {
+      if (fromHistory) {
         refreshSnapshot()
       }
-    }, [otMigrationStage, refreshSnapshot])
+    }, [fromHistory, refreshSnapshot])
   )
 
   return { projectRanges, error, loading }

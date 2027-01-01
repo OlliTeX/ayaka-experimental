@@ -1,3 +1,4 @@
+import { isCommentResolved } from '@/features/review-panel/utils/comment-resolution'
 import {
   FC,
   memo,
@@ -12,7 +13,6 @@ import { ReviewPanelChange } from './review-panel-change'
 import { ReviewPanelComment } from './review-panel-comment'
 import {
   Change,
-  CommentOperation,
   DeleteOperation,
   EditOperation,
 } from '../../../../../types/change'
@@ -20,7 +20,7 @@ import {
   useCodeMirrorStateContext,
   useCodeMirrorViewContext,
 } from '@/features/source-editor/components/codemirror-context'
-import { useRangesContext } from '../context/ranges-context'
+import { Ranges, useRangesContext } from '../context/ranges-context'
 import { useThreadsContext } from '../context/threads-context'
 import { isDeleteChange, isInsertChange } from '@/utils/operations'
 import { positionItems } from '../utils/position-items'
@@ -36,7 +36,7 @@ import { debounce } from 'lodash'
 
 type AggregatedRanges = {
   changes: Change<EditOperation>[]
-  comments: Change<CommentOperation>[]
+  comments: Ranges['comments']
   aggregates: Map<string, Change<DeleteOperation>>
 }
 
@@ -92,11 +92,8 @@ const ReviewPanelCurrentFile: FC = () => {
 
       if (threads) {
         for (const comment of ranges.comments) {
-          if (
-            !comment.resolved &&
-            threads[comment.op.t] &&
-            !threads[comment.op.t]?.resolved
-          ) {
+          const thread = threads[comment.op.t]
+          if (thread && !isCommentResolved(comment, thread)) {
             output.comments.push(comment)
           }
         }
