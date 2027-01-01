@@ -36,3 +36,7 @@ export const useGlobalAlertsContainer = () => {
 
   return context
 }
+
+/** As `useGlobalAlertsContainer`, but `null` outside the editor page, where there are none. */
+export const useGlobalAlertsContainerIfAny = () =>
+  useContext(GlobalAlertsContext) ?? null
