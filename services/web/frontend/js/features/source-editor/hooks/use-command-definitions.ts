@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useProjectContext } from '@/shared/context/project-context'
+import { useProjectFiles } from '@/features/ide-react/hooks/use-project-files'
 import { debugConsole } from '@/utils/debugging'
 import { CommandDefinition } from '../utils/command-definitions/command-definition'
 import { getCommandDefinitionIndexer } from '../utils/command-definitions/command-definition-indexer'
@@ -14,33 +14,34 @@ import { contextMenuStateField } from '../extensions/context-menu'
  * is disabled until the worker responds.
  *
  * Pass `name` null when the menu was not opened on a command, to avoid
- * refreshing the snapshot (a project-history flush) and parsing on every
+ * refreshing the project's files and parsing on every
  * right-click. `lookupKey` should change on each open (e.g. the tooltip object)
  * so the lookup reruns even if the menu component stays mounted across reopens.
  */
 function useCommandDefinition(name: string | null, lookupKey: unknown) {
-  const { projectSnapshot } = useProjectContext()
+  const { files, refresh } = useProjectFiles()
 
   const [definition, setDefinition] = useState<CommandDefinition | null>(null)
 
   useEffect(() => {
     // Reset while the new lookup runs so a stale definition isn't shown.
     setDefinition(null)
-    if (!name) {
+    if (!name || !files) {
       return
     }
-    let cancelled = false
+    const abortController = new AbortController()
+    const { signal } = abortController
     ;(async () => {
       try {
-        await projectSnapshot.refresh()
-        if (cancelled) {
+        await refresh(signal)
+        if (signal.aborted) {
           return
         }
         const found = await getCommandDefinitionIndexer().findDefinition(
-          projectSnapshot,
+          files,
           name
         )
-        if (!cancelled) {
+        if (!signal.aborted) {
           setDefinition(found)
         }
       } catch (error) {
@@ -48,9 +49,9 @@ function useCommandDefinition(name: string | null, lookupKey: unknown) {
       }
     })()
     return () => {
-      cancelled = true
+      abortController.abort()
     }
-  }, [projectSnapshot, name, lookupKey])
+  }, [files, refresh, name, lookupKey])
 
   return definition
 }
