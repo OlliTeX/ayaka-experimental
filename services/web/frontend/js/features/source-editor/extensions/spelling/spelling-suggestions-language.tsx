@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
 import { OLDropdownItem } from '@/shared/components/ol/ol-dropdown-menu'
 import MaterialIcon from '@/shared/components/material-icon'
+import DropdownListItem from '@/shared/components/dropdown/dropdown-list-item'
 
 export const SpellingSuggestionsLanguage = memo<{
   language: { name: string }
@@ -23,12 +24,12 @@ export const SpellingSuggestionsLanguage = memo<{
   }, [handleClose])
 
   return (
-    <OLTooltip
-      id="spell-check-client-tooltip"
-      description={t('change_language')}
-      overlayProps={{ placement: 'right', delay: 100 }}
-    >
-      <span>
+    <DropdownListItem>
+      <OLTooltip
+        id="spell-check-client-tooltip"
+        description={t('change_language')}
+        overlayProps={{ placement: 'right', delay: 100 }}
+      >
         <OLDropdownItem
           className="d-flex gap-2 align-items-center"
           onClick={handleClick}
@@ -36,8 +37,8 @@ export const SpellingSuggestionsLanguage = memo<{
           <MaterialIcon type="settings" />
           <span>{language.name}</span>
         </OLDropdownItem>
-      </span>
-    </OLTooltip>
+      </OLTooltip>
+    </DropdownListItem>
   )
 })
 SpellingSuggestionsLanguage.displayName = 'SpellingSuggestionsLanguage'
