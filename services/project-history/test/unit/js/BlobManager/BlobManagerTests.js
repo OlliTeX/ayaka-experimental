@@ -13,7 +13,7 @@ describe('BlobManager', function () {
       createBlobForUpdate: sinon.stub(),
     }
     this.UpdateTranslator = {
-      isAddUpdate: sinon.stub().returns(false),
+      isAddDocUpdate: sinon.stub().returns(false),
     }
     this.BlobManager = await esmock(MODULE_PATH, {
       '../../../../app/js/HistoryStoreManager.js': this.HistoryStoreManager,
@@ -51,7 +51,7 @@ describe('BlobManager', function () {
 
     describe('when there are blobs to create', function () {
       beforeEach(function (done) {
-        this.UpdateTranslator.isAddUpdate.returns(true)
+        this.UpdateTranslator.isAddDocUpdate.returns(true)
         this.blobHash = 'test hash'
         this.HistoryStoreManager.createBlobForUpdate.yields(null, {
           file: this.blobHash,
@@ -89,7 +89,7 @@ describe('BlobManager', function () {
 
     describe('when there are blobs to create and there is a single network error', function () {
       beforeEach(function (done) {
-        this.UpdateTranslator.isAddUpdate.returns(true)
+        this.UpdateTranslator.isAddDocUpdate.returns(true)
         this.blobHash = 'test hash'
         this.HistoryStoreManager.createBlobForUpdate
           .onFirstCall()
@@ -130,7 +130,7 @@ describe('BlobManager', function () {
 
     describe('when there are blobs to create and there are multiple network errors', function () {
       beforeEach(function (done) {
-        this.UpdateTranslator.isAddUpdate.returns(true)
+        this.UpdateTranslator.isAddDocUpdate.returns(true)
         this.blobHash = 'test hash'
         this.error = new Error('random failure')
         this.HistoryStoreManager.createBlobForUpdate.yields(this.error)

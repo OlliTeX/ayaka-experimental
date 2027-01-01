@@ -10,6 +10,7 @@ import { isInsert, isRetain, isDelete, isComment } from './Utils.js'
  * @import { AddDocUpdate, AddFileUpdate, DeleteCommentUpdate, HistoryOTEditOperationUpdate, Op, RawScanOp } from './types'
  * @import { RenameUpdate, TextUpdate, TrackingDirective, TrackingProps } from './types'
  * @import { SetCommentStateUpdate, SetFileMetadataOperation, Update, UpdateWithBlob } from './types'
+ * @import { RawV2DocVersions } from '@overleaf/editor-core/lib/types'
  */
 
 /**
@@ -35,6 +36,7 @@ function _convertToChange(projectId, updateWithBlob) {
   const { update } = updateWithBlob
 
   let projectVersion = null
+  /** @type {RawV2DocVersions} */
   const v2DocVersions = {}
 
   if (_isRenameUpdate(update)) {
@@ -48,14 +50,14 @@ function _convertToChange(projectId, updateWithBlob) {
   } else if (isAddUpdate(update)) {
     const op = {
       pathname: _convertPathname(update.pathname),
-      file: {
-        hash: updateWithBlob.blobHashes.file,
-      },
+      file: {},
     }
-    if (_isAddDocUpdate(update)) {
+    if (isAddDocUpdate(update)) {
+      op.file.hash = updateWithBlob.blobHashes.file
       op.file.rangesHash = updateWithBlob.blobHashes.ranges
     }
     if (_isAddFileUpdate(update)) {
+      op.file.hash = update.hash
       op.file.metadata = update.metadata
     }
     operations = [op]
@@ -134,8 +136,10 @@ function _convertToChange(projectId, updateWithBlob) {
     operations,
     v2Authors,
     timestamp: new Date(update.meta.ts).toISOString(),
-    projectVersion,
-    v2DocVersions: Object.keys(v2DocVersions).length ? v2DocVersions : null,
+    projectVersion: projectVersion ?? undefined,
+    v2DocVersions: Object.keys(v2DocVersions).length
+      ? v2DocVersions
+      : undefined,
   }
   if (update.meta.origin) {
     rawChange.origin = update.meta.origin
@@ -165,7 +169,7 @@ function _isRenameUpdate(update) {
  * @param {Update} update
  * @returns {update is AddDocUpdate}
  */
-function _isAddDocUpdate(update) {
+export function isAddDocUpdate(update) {
   return (
     'doc' in update &&
     update.doc != null &&
@@ -179,12 +183,7 @@ function _isAddDocUpdate(update) {
  * @returns {update is AddFileUpdate}
  */
 function _isAddFileUpdate(update) {
-  return (
-    'file' in update &&
-    update.file != null &&
-    (('createdBlob' in update && update.createdBlob) ||
-      ('url' in update && update.url != null))
-  )
+  return 'file' in update && update.file != null && !_isRenameUpdate(update)
 }
 
 /**
@@ -229,7 +228,7 @@ export function isProjectStructureUpdate(update) {
  * @returns {update is AddDocUpdate | AddFileUpdate}
  */
 export function isAddUpdate(update) {
-  return _isAddDocUpdate(update) || _isAddFileUpdate(update)
+  return isAddDocUpdate(update) || _isAddFileUpdate(update)
 }
 
 /**
@@ -449,7 +448,7 @@ class OperationsBuilder {
    * @param {TrackingDirective} [opts.tracking]
    */
   retain(length, opts = {}) {
-    // A zero-length retain is a no-op, they are dropped in @overleaf/editor-core.
+    // A zero-length retain is a no-op, they are dropped in editor-core.
     if (length === 0) {
       return
     }
@@ -482,6 +481,10 @@ class OperationsBuilder {
    * @param {object} opts
    */
   delete(length, opts = {}) {
+    // A zero-length delete is a no-op, they are dropped in editor-core.
+    if (length === 0) {
+      return
+    }
     this.textOperation.push(-length)
     this.docLength -= length
   }

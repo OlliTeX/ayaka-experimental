@@ -65,14 +65,13 @@ describe('UpdateTranslator', function () {
         {
           update: {
             file: this.file_id,
+            hash: this.mockBlobHash,
             pathname: '/test.png',
-            url: 'filestore.example.com/test.png',
             meta: {
               user_id: this.user_id,
               ts: this.timestamp,
             },
           },
-          blobHashes: { file: this.mockBlobHash },
         },
       ]
 
@@ -185,14 +184,13 @@ describe('UpdateTranslator', function () {
         {
           update: {
             file: this.file_id,
+            hash: this.mockBlobHash,
             pathname: '/test.png',
-            url: 'filestore.example.com/test.png',
             meta: {
               user_id: this.user_id,
               ts: this.timestamp,
             },
           },
-          blobHashes: { file: this.mockBlobHash },
         },
       ]
 
@@ -284,14 +282,13 @@ describe('UpdateTranslator', function () {
         {
           update: {
             file: this.file_id,
+            hash: this.mockBlobHash,
             pathname: '/test*test.png',
             meta: {
               user_id: this.user_id,
               ts: this.timestamp,
             },
-            url: 'filestore.example.com/test*test.png',
           },
-          blobHashes: { file: this.mockBlobHash },
         },
       ]
 
@@ -322,14 +319,13 @@ describe('UpdateTranslator', function () {
         {
           update: {
             file: this.file_id,
+            hash: this.mockBlobHash,
             pathname: '/ test.png',
             meta: {
               user_id: this.user_id,
               ts: this.timestamp,
             },
-            url: 'filestore.example.com/test.png',
           },
-          blobHashes: { file: this.mockBlobHash },
         },
       ]
 
@@ -360,14 +356,13 @@ describe('UpdateTranslator', function () {
         {
           update: {
             file: this.file_id,
+            hash: this.mockBlobHash,
             pathname: '/folder/ test.png',
             meta: {
               user_id: this.user_id,
               ts: this.timestamp,
             },
-            url: 'filestore.example.com/folder/test.png',
           },
-          blobHashes: { file: this.mockBlobHash },
         },
       ]
 
@@ -711,6 +706,58 @@ describe('UpdateTranslator', function () {
               {
                 pathname: 'main.tex',
                 textOperation: [20],
+              },
+            ],
+            v2Authors: [this.user_id],
+            timestamp: this.timestamp,
+            v2DocVersions: {
+              '59bfd450e3028c4d40a1e9ab': {
+                pathname: 'main.tex',
+                v: 0,
+              },
+            },
+          },
+        ])
+      })
+
+      it('drops zero-length deletes spanning a zero-length tracked insert', function () {
+        // A tracked insert of length 0 inside a delete would emit a zero-length delete
+        const updates = [
+          {
+            update: {
+              doc: this.doc_id,
+              op: [
+                {
+                  p: 3,
+                  d: '\n\n',
+                  trackedChanges: [{ type: 'insert', offset: 1, length: 0 }],
+                },
+              ],
+              v: this.version,
+              meta: {
+                user_id: this.user_id,
+                ts: new Date(this.timestamp).getTime(),
+                pathname: '/main.tex',
+                doc_length: 20,
+              },
+            },
+          },
+        ]
+
+        const changes = this.UpdateTranslator.convertToChanges(
+          this.project_id,
+          updates
+        ).map(change => change.toRaw())
+
+        // The zero-length delete is dropped, leaving the two real deletes
+        // either side of it merged into one.
+        expect(changes).to.deep.equal([
+          {
+            authors: [],
+            operations: [
+              {
+                pathname: 'main.tex',
+                textOperation: [3, -2, 15],
               },
             ],
             v2Authors: [this.user_id],
@@ -1263,6 +1310,38 @@ describe('UpdateTranslator', function () {
           },
         ])
       })
+    })
+  })
+
+  describe('isAddUpdate', function () {
+    it('is true for a file add', function () {
+      expect(
+        this.UpdateTranslator.isAddUpdate({
+          file: this.file_id,
+          pathname: '/a.png',
+          hash: this.mockBlobHash,
+        })
+      ).to.equal(true)
+    })
+
+    it('is false for a file rename', function () {
+      expect(
+        this.UpdateTranslator.isAddUpdate({
+          file: this.file_id,
+          pathname: '/a.png',
+          new_pathname: '/b.png',
+        })
+      ).to.equal(false)
+    })
+
+    it('is false for a file delete', function () {
+      expect(
+        this.UpdateTranslator.isAddUpdate({
+          file: this.file_id,
+          pathname: '/a.png',
+          new_pathname: '',
+        })
+      ).to.equal(false)
     })
   })
 })

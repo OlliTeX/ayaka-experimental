@@ -26,12 +26,9 @@ export function createBlobsForUpdates(
   let firstBlobCreationError = null
 
   function createBlobForUpdate(update, cb) {
-    // For file additions we need to first create a blob in the history-store
-    // with the contents of the file. Then we can create a change containing a
-    // file addition operation which references the blob.
-    //
-    // To do this we decorate file creation updates with a blobHash
-    if (!UpdateTranslator.isAddUpdate(update)) {
+    // A doc addition references blobs of its content and ranges, which we
+    // create here. A file addition references the blob that web uploaded.
+    if (!UpdateTranslator.isAddDocUpdate(update)) {
       return async.setImmediate(() => cb(null, { update }))
     }
 
@@ -52,20 +49,12 @@ export function createBlobsForUpdates(
               err: lastErr,
               projectId,
               historyId,
-              update: _.pick(
-                update,
-                'doc',
-                'file',
-                'hash',
-                'createdBlob',
-                'url'
-              ),
+              update: _.pick(update, 'doc'),
               attempts,
             },
             'previous createBlob attempt failed, retrying'
           )
         }
-        // extend the lock for each file because large files may take a long time
         extendLock(err => {
           if (err) {
             lastErr = OError.tag(err)
@@ -80,7 +69,6 @@ export function createBlobsForUpdates(
                 lastErr = OError.tag(err, 'retry: error creating blob', {
                   projectId,
                   doc: update.doc,
-                  file: update.file,
                 })
                 _cb(lastErr)
               } else {
