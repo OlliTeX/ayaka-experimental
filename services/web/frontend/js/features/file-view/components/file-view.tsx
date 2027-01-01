@@ -56,11 +56,7 @@ export default function FileView({ file }: { file: BinaryFile }) {
         <FileViewText file={file} onLoad={handleLoad} onError={handleError} />
       )}
       {isPdfFile && (
-        <FileViewPdf
-          fileId={file.id}
-          onLoad={handleLoad}
-          onError={handleError}
-        />
+        <FileViewPdf file={file} onLoad={handleLoad} onError={handleError} />
       )}
     </>
   )
