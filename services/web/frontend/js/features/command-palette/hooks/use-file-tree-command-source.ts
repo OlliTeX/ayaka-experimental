@@ -2,11 +2,11 @@ import { useCallback, useMemo } from 'react'
 import { CommandPaletteSearchResult, CommandPaletteSource } from '../types'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { Folder } from '@ol-types/folder'
-import MiniSearch from 'minisearch'
 import { findInTree } from '@/features/file-tree/util/find-in-tree'
 import { debugConsole } from '@/utils/debugging'
 import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
+import { rankByQuery } from '../utils/rank-by-query'
 
 type FlatFileTree = { path: string; name: string; id: string }[]
 
@@ -20,10 +20,6 @@ const useFileTreeCommandSource = (): CommandPaletteSource => {
   const flatFileTree = useMemo(
     () => flattenFileTree(fileTreeData),
     [fileTreeData]
-  )
-  const index = useMemo(
-    () => flatFileTree && indexFromFlatFileTree(flatFileTree),
-    [flatFileTree]
   )
 
   const onSelect = useCallback(
@@ -81,7 +77,7 @@ const useFileTreeCommandSource = (): CommandPaletteSource => {
         if (networkStalled) {
           return []
         }
-        if (!index) {
+        if (!flatFileTree) {
           return []
         }
         const fileLocationMatch = query.match(FILE_POSITION_REGEX)
@@ -95,12 +91,12 @@ const useFileTreeCommandSource = (): CommandPaletteSource => {
           query = query.slice(0, fileLocationMatch.index)
         }
 
-        const result = index.search(query, {
-          prefix: true,
-          fuzzy: term => (term.length > 3 ? 0.2 : false),
-        })
+        const result = rankByQuery(flatFileTree, query, [
+          file => file.name,
+          file => file.path,
+        ])
 
-        return result.map(({ path, name, id, score }) => ({
+        return result.map(({ item: { path, name, id }, score }) => ({
           title: name,
           description:
             path === name ? undefined : path.split('/').slice(0, -1).join('/'),
@@ -111,7 +107,7 @@ const useFileTreeCommandSource = (): CommandPaletteSource => {
       },
       defaults,
     }),
-    [index, onSelect, defaults, networkStalled]
+    [flatFileTree, onSelect, defaults, networkStalled]
   )
   return source
 }
@@ -143,19 +139,4 @@ const flattenFileTree = (
     .filter(x => x !== null)
 
   return [...docs, ...files, ...subFolders]
-}
-
-function indexFromFlatFileTree(flatFileTree: FlatFileTree): MiniSearch {
-  const miniSearch = new MiniSearch({
-    fields: ['path', 'name'],
-    storeFields: ['path', 'name'],
-  })
-
-  if (!flatFileTree) {
-    return miniSearch
-  }
-
-  miniSearch.addAll(flatFileTree)
-
-  return miniSearch
 }

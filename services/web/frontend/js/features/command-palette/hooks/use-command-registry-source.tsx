@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
-import MiniSearch from 'minisearch'
 import { CommandPaletteSearchResult, CommandPaletteSource } from '../types'
+import { rankByQuery } from '../utils/rank-by-query'
 import {
   Command,
   useCommandRegistry,
@@ -94,41 +94,23 @@ const useCommandRegistrySource = (): CommandPaletteSource => {
     }))
   }, [commands])
 
-  const index = useMemo(() => {
-    const miniSearch = new MiniSearch<Command>({
-      fields: ['label'],
-      storeFields: ['id', 'label'],
-      idField: 'id',
-    })
-    miniSearch.addAll(commands)
-    return miniSearch
-  }, [commands])
-
   return useMemo<CommandPaletteSource>(
     () => ({
       id: 'command-registry',
       prefix: '>',
       search(query) {
-        const results = index.search(query, {
-          prefix: true,
-          fuzzy: term => (term.length > 3 ? 0.2 : false),
-        })
-        return results.flatMap(({ id, label, score }) => {
-          const command = registry.get(id)
-          if (!command?.handler) return []
-          return [
-            {
-              title: label,
-              onSelect: () => command.handler!({ location: 'command-palette' }),
-              score,
-              eventSegmentation: { source: 'command-registry', item: id },
-            },
-          ]
-        })
+        return rankByQuery(commands, query, [command => command.label]).map(
+          ({ item: command, score }) => ({
+            title: command.label,
+            onSelect: () => command.handler!({ location: 'command-palette' }),
+            score,
+            eventSegmentation: { source: 'command-registry', item: command.id },
+          })
+        )
       },
       defaults,
     }),
-    [index, registry, defaults]
+    [commands, defaults]
   )
 }
 
