@@ -18,14 +18,16 @@ export const drawSelection = () => {
 
 const canHidePrimary = !browser.ios
 
+// Firefox 153 ignores a fully transparent ::selection background and draws the
+// native selection: https://bugzilla.mozilla.org/show_bug.cgi?id=2058134
+const selectionBg =
+  browser.gecko && browser.gecko_version === 153 ? '#ffffff01' : 'transparent'
+
 const hideNativeSelection = EditorView.theme({
   '.cm-line': {
     'caret-color': canHidePrimary ? 'transparent !important' : null,
-    '& ::selection': {
-      backgroundColor: 'transparent !important',
-    },
-    '&::selection': {
-      backgroundColor: 'transparent !important',
+    '& ::selection, &::selection': {
+      backgroundColor: `${selectionBg} !important`,
     },
   },
 })
