@@ -37,14 +37,12 @@ export const FullProjectSearchButton = ({ query }: { query: SearchQuery }) => {
     <>
       <OLTooltip
         id="open-full-project-search"
+        type="label"
         overlayProps={{ placement: 'top' }}
         description={t('search_all_project_files')}
       >
         <OLButton variant="ghost" size="sm" onClick={onClick}>
-          <MaterialIcon
-            type="manage_search"
-            accessibilityLabel={t('search_all_project_files')}
-          />
+          <MaterialIcon type="manage_search" />
         </OLButton>
       </OLTooltip>
     </>
