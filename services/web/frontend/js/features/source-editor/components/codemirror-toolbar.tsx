@@ -3,6 +3,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -67,6 +68,31 @@ const Toolbar = memo(function Toolbar() {
   const visual = isVisual(view)
 
   const listDepth = minimumListDepthForSelection(state)
+
+  const overflowedItems = overflowedItemsRef.current
+
+  const toolbarItems = useMemo(
+    () => (
+      <ToolbarItems
+        languageName={languageName}
+        visual={visual}
+        listDepth={listDepth}
+      />
+    ),
+    [languageName, visual, listDepth]
+  )
+
+  const overflowToolbarItems = useMemo(
+    () => (
+      <ToolbarItems
+        overflowed={overflowedItems}
+        languageName={languageName}
+        visual={visual}
+        listDepth={listDepth}
+      />
+    ),
+    [overflowedItems, languageName, visual, listDepth]
+  )
 
   const { showHeader: showReviewPanelHeader } = useReviewPanelLayout()
 
@@ -190,14 +216,7 @@ const Toolbar = memo(function Toolbar() {
             canEdit={!state.readOnly}
             showActions={showActions}
           >
-            {showActions && (
-              <ToolbarItems
-                state={state}
-                languageName={languageName}
-                visual={visual}
-                listDepth={listDepth}
-              />
-            )}
+            {showActions && toolbarItems}
           </ToolbarLayout.Left>
           <div className="ol-cm-toolbar-button-group ol-cm-toolbar-stretch">
             {showActions && (
@@ -207,13 +226,7 @@ const Toolbar = memo(function Toolbar() {
                 setOverflowOpen={setOverflowOpen}
                 overflowRef={overflowRef}
               >
-                <ToolbarItems
-                  state={state}
-                  overflowed={overflowedItemsRef.current}
-                  languageName={languageName}
-                  visual={visual}
-                  listDepth={listDepth}
-                />
+                {overflowToolbarItems}
               </ToolbarOverflow>
             )}
           </div>

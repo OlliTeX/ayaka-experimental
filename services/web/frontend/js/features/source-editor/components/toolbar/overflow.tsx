@@ -1,4 +1,4 @@
-import { FC, useCallback, useEffect, useRef } from 'react'
+import { FC, memo, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import classnames from 'classnames'
 import MaterialIcon from '@/shared/components/material-icon'
@@ -14,14 +14,14 @@ export const ToolbarOverflow: FC<
     overflowRef?: React.Ref<HTMLDivElement>
     popoverClassName?: string
   }>
-> = ({
+> = memo(function ToolbarOverflow({
   overflowed,
   overflowOpen,
   setOverflowOpen,
   overflowRef,
   popoverClassName,
   children,
-}) => {
+}) {
   const { t } = useTranslation()
   const buttonRef = useRef<HTMLButtonElement>(null)
   const keyboardInputRef = useRef(false)
@@ -121,4 +121,4 @@ export const ToolbarOverflow: FC<
       </OLOverlay>
     </>
   )
-}
+})

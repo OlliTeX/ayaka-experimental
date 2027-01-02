@@ -1,5 +1,4 @@
 import { ComponentType, FC, memo } from 'react'
-import { EditorState } from '@codemirror/state'
 import { useEditorContext } from '../../../../shared/context/editor-context'
 import { ToolbarButton } from './toolbar-button'
 import * as commands from '../../extensions/toolbar/commands'
@@ -16,6 +15,7 @@ import { isMac } from '@/shared/utils/os'
 import { useProjectContext } from '@/shared/context/project-context'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { isCursorOnEmptyLine } from '@/features/source-editor/utils/is-cursor-on-empty-line'
+import { useCodeMirrorStateContext } from '../codemirror-context'
 import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 
 const sourceEditorToolbarButtonGroups = importOverleafModules(
@@ -28,19 +28,18 @@ const sourceEditorToolbarButtonGroups = importOverleafModules(
 const addCommentFromToolbar = () => commands.addComment('toolbar')
 
 export const ToolbarItems: FC<{
-  state: EditorState
   overflowed?: Set<string>
   languageName?: string
   visual: boolean
   listDepth: number
 }> = memo(function ToolbarItems({
-  state,
   overflowed,
   languageName,
   visual,
   listDepth,
 }) {
   const { t } = useTranslation()
+  const state = useCodeMirrorStateContext()
   const { writefullInstance } = useEditorContext()
   const { features } = useProjectContext()
   const permissions = usePermissionsContext()
