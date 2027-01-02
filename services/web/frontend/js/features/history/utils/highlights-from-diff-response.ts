@@ -2,7 +2,7 @@ import moment from 'moment/moment'
 import { DocDiffChunk, Highlight } from '../services/types/doc'
 import { TFunction } from 'i18next'
 import displayNameForUser from './display-name-for-user'
-import { getHueForUserId } from '@/shared/utils/colors'
+import { getUserColorClassName } from '@/shared/utils/user-colors'
 
 export function highlightsFromDiffResponse(
   chunks: DocDiffChunk[],
@@ -31,13 +31,16 @@ export function highlightsFromDiffResponse(
       const user = meta.users?.[0]
       const name = displayNameForUser(user)
       const date = moment(meta.end_ts).format('Do MMM YYYY, h:mm a')
+      const colorClassName = getUserColorClassName(user?.id, {
+        expression: 'editor-theme',
+      })
       if (isInsertion) {
         highlights.push({
           type: 'addition',
           // There doesn't seem to be a convenient way to make this translatable
           label: t('added_by_on', { name, date }),
           range,
-          hue: getHueForUserId(user?.id),
+          colorClassName,
         })
       } else if (isDeletion) {
         highlights.push({
@@ -45,7 +48,7 @@ export function highlightsFromDiffResponse(
           // There doesn't seem to be a convenient way to make this translatable
           label: t('deleted_by_on', { name, date }),
           range,
-          hue: getHueForUserId(user?.id),
+          colorClassName,
         })
       }
     }

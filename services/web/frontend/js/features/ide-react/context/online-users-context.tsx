@@ -12,12 +12,13 @@ import { useConnectionContext } from '@/features/ide-react/context/connection-co
 import { CursorPosition } from '@/features/ide-react/types/cursor-position'
 import { omit } from 'lodash'
 import { Doc } from '../../../../../types/doc'
+import { Highlight } from '../../../../../types/highlight'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { findDocEntityById } from '@/features/ide-react/util/find-doc-entity-by-id'
 import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
 import useEventListener from '@/shared/hooks/use-event-listener'
 import { debugConsole } from '@/utils/debugging'
-import { getHueForUserId } from '@/shared/utils/colors'
+import { getUserColorClassName } from '@/shared/utils/user-colors'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 
 export type OnlineUser = {
@@ -45,18 +46,9 @@ type ConnectedUser = {
   }
 }
 
-type CursorHighlight = {
-  label: string
-  cursor: {
-    row: number
-    column: number
-  }
-  hue: number
-}
-
 type OnlineUsersContextValue = {
   onlineUsers: Record<string, OnlineUser>
-  onlineUserCursorHighlights: Record<string, CursorHighlight[]>
+  onlineUserCursorHighlights: Record<string, Highlight[]>
   onlineUsersArray: OnlineUser[]
   onlineUsersCount: number
 }
@@ -75,7 +67,7 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
 
   const [onlineUsers, setOnlineUsers] = useState<Record<string, OnlineUser>>({})
   const [onlineUserCursorHighlights, setOnlineUserCursorHighlights] = useState<
-    Record<string, CursorHighlight[]>
+    Record<string, Highlight[]>
   >({})
   const [onlineUsersArray, setOnlineUsersArray] = useState<OnlineUser[]>([])
   const [onlineUsersCount, setOnlineUsersCount] = useState(0)
@@ -120,12 +112,14 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
           onlineUserCursorHighlights[docId] = []
         }
         onlineUserCursorHighlights[docId].push({
-          label: user.name,
+          label: decoratedUser.name,
           cursor: {
             row: user.row,
             column: user.column,
           },
-          hue: getHueForUserId(user.user_id),
+          colorClassName: getUserColorClassName(user.user_id, {
+            expression: 'editor-theme',
+          }),
         })
       }
 
@@ -204,7 +198,15 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
     useCallback((event: CustomEvent<CursorPosition>) => {
       const position = event.detail
       if (position) {
-        setCurrentPosition(position)
+        // The editor also sends a position on every doc change, so that a
+        // cursor pushed along by someone else's edit is announced. Keep the
+        // current one when it hasn't moved, so that the effect below doesn't
+        // resend it after every edit in the project.
+        setCurrentPosition(current =>
+          current?.row === position.row && current?.column === position.column
+            ? current
+            : position
+        )
       }
     }, [])
   )

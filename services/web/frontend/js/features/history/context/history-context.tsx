@@ -27,7 +27,6 @@ import {
 import { Selection } from '../services/types/selection'
 import { useErrorBoundary } from 'react-error-boundary'
 import { getUpdateForVersion } from '../utils/history-details'
-import { getHueForUserId } from '@/shared/utils/colors'
 
 // Allow testing of infinite scrolling by providing query string parameters to
 // limit the number of updates returned in a batch and apply a delay
@@ -115,11 +114,6 @@ function useHistory() {
 
       const loadedUpdates: LoadedUpdate[] = cloneDeep(updatesData)
       for (const [index, update] of loadedUpdates.entries()) {
-        for (const user of update.meta.users) {
-          if (user) {
-            user.hue = getHueForUserId(user.id)
-          }
-        }
         if (
           !previousUpdate ||
           !moment(previousUpdate.meta.end_ts).isSame(update.meta.end_ts, 'day')

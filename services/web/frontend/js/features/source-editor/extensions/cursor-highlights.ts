@@ -18,6 +18,7 @@ import { findValidPosition } from '../utils/position'
 import { Highlight } from '../../../../../types/highlight'
 import { fullHeightCoordsAtPos, getBase } from '../utils/layer'
 import { debugConsole } from '@/utils/debugging'
+import { userColorsTheme } from './user-colors'
 
 /**
  * A custom extension that displays collaborator cursors in a separate layer.
@@ -27,6 +28,7 @@ export const cursorHighlights = () => {
     cursorHighlightsState,
     cursorHighlightsLayer,
     cursorHighlightsTheme,
+    userColorsTheme,
     hoverTooltip(cursorTooltip, {
       hoverTime: 1,
     }),
@@ -40,8 +42,8 @@ const cursorHighlightsTheme = EditorView.theme({
     pointerEvents: 'none',
   },
   '.ol-cm-cursorHighlight': {
-    color: 'hsl(var(--hue), 70%, 50%)',
-    borderLeft: '2px solid hsl(var(--hue), 70%, 50%)',
+    color: 'var(--user-color-bg)',
+    borderLeft: '2px solid var(--user-color-bg)',
     display: 'inline-block',
     height: '1.6em',
     position: 'absolute',
@@ -60,11 +62,11 @@ const cursorHighlightsTheme = EditorView.theme({
   },
   '.ol-cm-cursorHighlightLabel': {
     lineHeight: 1,
-    backgroundColor: 'hsl(var(--hue), 70%, 50%)',
+    backgroundColor: 'var(--user-color-bg)',
     padding: '1em 1em',
     fontSize: '0.8rem',
     fontFamily: 'Lato, sans-serif',
-    color: 'white',
+    color: 'var(--user-color-text)',
     fontWeight: 700,
     whiteSpace: 'nowrap',
     pointerEvents: 'none',
@@ -112,8 +114,15 @@ const cursorHighlightsState = StateField.define<RangeSet<HighlightRangeValue>>({
       }
     }
 
-    if (tr.docChanged && !tr.annotation(Transaction.remote)) {
-      value = value.map(tr.changes)
+    if (tr.docChanged) {
+      if (tr.annotation(Transaction.remote)) {
+        // Hide cursors now past the end of the document until their new
+        // position arrives
+        const length = tr.newDoc.length
+        value = value.update({ filter: from => from <= length })
+      } else {
+        value = value.map(tr.changes)
+      }
     }
 
     return value
@@ -143,8 +152,7 @@ const cursorTooltip = (view: EditorView, pos: number): Tooltip | null => {
 
       for (const highlight of highlights) {
         const label = document.createElement('div')
-        label.classList.add('ol-cm-cursorHighlightLabel')
-        label.style.setProperty('--hue', String(highlight.hue))
+        label.className = `ol-cm-cursorHighlightLabel ${highlight.colorClassName}`
         label.textContent = highlight.label
         dom.appendChild(label)
       }
@@ -164,37 +172,6 @@ export const setCursorHighlights = (
   }
 }
 
-class CursorMarker extends RectangleMarker {
-  constructor(
-    public highlight: Highlight,
-    className: string,
-    left: number,
-    top: number,
-    width: number | null,
-    height: number
-  ) {
-    super(className, left, top, width, height)
-  }
-
-  draw(): HTMLDivElement {
-    const element = super.draw()
-    element.style.setProperty('--hue', String(this.highlight.hue))
-    return element
-  }
-
-  update(element: HTMLDivElement, prev: CursorMarker) {
-    if (!super.update(element, prev)) {
-      return false
-    }
-    element.style.setProperty('--hue', String(this.highlight.hue))
-    return true
-  }
-
-  eq(other: CursorMarker) {
-    return super.eq(other) && this.highlight.hue === other.highlight.hue
-  }
-}
-
 // draw the collaborator cursors in a separate layer, so they don't affect word wrapping
 const cursorHighlightsLayer = layer({
   above: true,
@@ -209,7 +186,7 @@ const cursorHighlightsLayer = layer({
     )
   },
   markers(view) {
-    const markers: CursorMarker[] = []
+    const markers: RectangleMarker[] = []
     const highlightRanges = view.state.field(cursorHighlightsState)
     const base = getBase(view)
     const { from, to } = view.viewport
@@ -217,9 +194,8 @@ const cursorHighlightsLayer = layer({
       const pos = fullHeightCoordsAtPos(view, from)
       if (pos) {
         markers.push(
-          new CursorMarker(
-            highlight,
-            'ol-cm-cursorHighlight',
+          new RectangleMarker(
+            `ol-cm-cursorHighlight ${highlight.colorClassName}`,
             pos.left - base.left,
             pos.top - base.top,
             null,

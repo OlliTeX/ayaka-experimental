@@ -10,7 +10,11 @@ import {
 import { Completion, CompletionContext } from '@codemirror/autocomplete'
 import { projectMembersInfo } from './project-members-info'
 import { MENTION_REGEX } from '@/shared/utils/parse-mentions'
-import { getBackgroundColorForUserId } from '@/shared/utils/colors'
+import { createUserAvatarElement } from '@/shared/components/user-avatars'
+
+// A completion option for a project member, carrying their id through to
+// renderMentionAvatar
+type MentionCompletion = Completion & { mentionId: string }
 
 class MentionsWidget extends WidgetType {
   constructor(
@@ -51,14 +55,14 @@ export function mentionCompletions(context: CompletionContext) {
     return null
   }
   const members = context.state.field(projectMembersInfo)
-  const options = Array.from(members.entries()).map(([id, info]) => ({
-    label: info.name,
-    detail: info.email,
-    apply: `[${id}]`,
-    // Carried through to renderMentionAvatar, which colours the avatar circle
-    // by user id.
-    mentionId: id,
-  }))
+  const options = Array.from(members.entries()).map(
+    ([id, info]): MentionCompletion => ({
+      label: info.name,
+      detail: info.email,
+      apply: `[${id}]`,
+      mentionId: id,
+    })
+  )
   return {
     from: before ? before.from + 1 : context.pos,
     options,
@@ -75,21 +79,16 @@ export function mentionCompletions(context: CompletionContext) {
 // editor is mounted.
 export const MENTIONS_TOOLTIP_CLASS = 'ol-cm-mentions-autocomplete'
 
-// Renders a project member's avatar circle for the autocomplete option. The
-// background uses the same per-user hue as the rest of the editor's
-// collaborator colours (via getHueForUserId), so a user looks consistent
-// across mentions, cursors, and the review panel. The colour is set inline
-// per-user rather than generated as a theme, keeping the styling static (see
-// `no-generated-editor-themes`). Wired in via the `addToOptions` option in
-// mentions-input.tsx;
+// The member's avatar beside each autocomplete option. Wired in via the
+// `addToOptions` option in mentions-input.tsx.
 export function renderMentionAvatar(completion: Completion) {
-  const id = (completion as Completion & { mentionId?: string }).mentionId
-  const avatar = document.createElement('span')
-  avatar.className = 'ol-cm-mention-avatar'
-  avatar.style.backgroundColor = getBackgroundColorForUserId(id)
-  const label = completion.displayLabel ?? completion.label
-  avatar.textContent = label.trim().charAt(0)
-  return avatar
+  const { mentionId, label } = completion as MentionCompletion
+  return createUserAvatarElement({
+    userId: mentionId,
+    name: label,
+    size: 28,
+    className: 'ol-cm-mention-avatar',
+  })
 }
 
 /**

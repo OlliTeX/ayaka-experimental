@@ -2269,6 +2269,8 @@
   "please_wait": "Please wait",
   "plus_additional_collaborators_and_more": "(plus additional collaborators, higher AI allowance, track changes, and more).",
   "plus_more": "plus more",
+  "plus_n_collaborators": "+__count__ collaborator",
+  "plus_n_collaborators_plural": "+__count__ collaborators",
   "plus_x_additional_licenses_for_a_total_of_y_licenses": "Plus <0>__additionalLicenses__</0> additional license(s) for a total of <1>__count__ licenses</1>",
   "po_number": "PO Number",
   "po_number_can_include_digits_and_letters_only": "PO number can include digits and letters only",

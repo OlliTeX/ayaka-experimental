@@ -19,6 +19,7 @@ import {
   WidgetType,
 } from '@codemirror/view'
 import { Highlight, HighlightType } from '../services/types/doc'
+import { userColorsTheme } from '@/features/source-editor/extensions/user-colors'
 
 export const setHighlightsEffect = StateEffect.define<Highlight[]>()
 const ADDITION_MARKER_CLASS = 'ol-cm-addition-marker'
@@ -32,10 +33,7 @@ function highlightToMarker(highlight: Highlight) {
   const { from, to } = highlight.range
 
   return Decoration.mark({
-    class: className,
-    attributes: {
-      style: `--hue: ${highlight.hue}`,
-    },
+    class: `${className} ${highlight.colorClassName}`,
   }).range(from, to)
 }
 
@@ -84,21 +82,25 @@ const tooltipTheme = EditorView.theme({
   },
 })
 
+// Added text is shaded with the pastel expression of its author's colour, with
+// its paired text colour: pastels stay light on a dark surface too. Everything else that marks a change uses the expression
+// their colour class chose for the editor (see userColorsTheme).
 const theme = EditorView.baseTheme({
   ['.' + ADDITION_MARKER_CLASS]: {
     paddingTop: 'var(--half-leading)',
     paddingBottom: 'var(--half-leading)',
-    backgroundColor: 'hsl(var(--hue), 70%, 85%)',
+    backgroundColor: 'var(--user-color-pastel-bg)',
+    color: 'var(--user-color-pastel-text)',
   },
   ['.' + DELETION_MARKER_CLASS]: {
     textDecoration: 'line-through',
-    color: 'hsl(var(--hue), 70%, 40%)',
+    color: 'var(--user-color-bg)',
   },
   '.cm-tooltip.ol-cm-highlight-tooltip': {
-    backgroundColor: 'hsl(var(--hue), 70%, 50%)',
+    backgroundColor: 'var(--user-color-bg)',
     borderRadius: '4px',
     padding: '4px',
-    color: '#fff',
+    color: 'var(--user-color-text)',
   },
   '.ol-cm-empty-line-addition-marker': {
     padding: 'var(--half-leading) 2px',
@@ -111,11 +113,14 @@ const theme = EditorView.baseTheme({
     paddingLeft: '1px',
   },
   '.ol-cm-changed-line-gutter': {
-    backgroundColor: 'hsl(var(--hue), 70%, 40%)',
+    backgroundColor: 'var(--user-color-bg)',
     height: '100%',
   },
   '.ol-cm-highlighted-line-gutter': {
     backgroundColor: 'rgba(0, 0, 0, 0.03)',
+  },
+  '&dark .ol-cm-changed-line, &dark .ol-cm-highlighted-line-gutter': {
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
   },
 })
 
@@ -125,8 +130,7 @@ function createHighlightTooltip(pos: number, highlight: Highlight) {
     above: true,
     create: () => {
       const dom = document.createElement('div')
-      dom.classList.add('ol-cm-highlight-tooltip')
-      dom.style.setProperty('--hue', String(highlight.hue))
+      dom.className = `ol-cm-highlight-tooltip ${highlight.colorClassName}`
       dom.textContent = highlight.label
 
       return { dom }
@@ -165,7 +169,6 @@ const highlightTooltipPlugin = ViewPlugin.fromClass(
   class {
     private lastTooltipPos: number | null = null
 
-     
     constructor(readonly view: EditorView) {}
 
     setHighlightTooltip(tooltip: Tooltip | null) {
@@ -233,36 +236,30 @@ const highlightTooltipPlugin = ViewPlugin.fromClass(
   }
 )
 
-class EmptyLineAdditionMarkerWidget extends WidgetType {
-  constructor(readonly hue: number) {
+class EmptyLineMarkerWidget extends WidgetType {
+  constructor(readonly highlight: Highlight) {
     super()
   }
 
-  toDOM(): HTMLElement {
-    const element = document.createElement('span')
-    element.classList.add(
-      'ol-cm-empty-line-addition-marker',
-      ADDITION_MARKER_CLASS
+  eq(other: EmptyLineMarkerWidget) {
+    return (
+      other.highlight.type === this.highlight.type &&
+      other.highlight.colorClassName === this.highlight.colorClassName
     )
-    element.style.setProperty('--hue', this.hue.toString())
-
-    return element
-  }
-}
-
-class EmptyLineDeletionMarkerWidget extends WidgetType {
-  constructor(readonly hue: number) {
-    super()
   }
 
   toDOM(): HTMLElement {
+    const { type, colorClassName } = this.highlight
+    const markerClassName =
+      type === 'addition'
+        ? `ol-cm-empty-line-addition-marker ${ADDITION_MARKER_CLASS}`
+        : `ol-cm-empty-line-deletion-marker ${DELETION_MARKER_CLASS}`
+
     const element = document.createElement('span')
-    element.classList.add(
-      'ol-cm-empty-line-deletion-marker',
-      DELETION_MARKER_CLASS
-    )
-    element.style.setProperty('--hue', this.hue.toString())
-    element.textContent = ' '
+    element.className = `${markerClassName} ${colorClassName}`
+    if (type === 'deletion') {
+      element.textContent = ' '
+    }
 
     return element
   }
@@ -276,11 +273,7 @@ function createEmptyLineHighlightMarkers(lineStatuses: LineStatuses) {
   const markers: Range<Decoration>[] = []
   for (const lineStatus of lineStatuses.values()) {
     if (lineStatus.line.length === 0) {
-      const highlight = lineStatus.highlights[0]
-      const widget =
-        highlight.type === 'addition'
-          ? new EmptyLineAdditionMarkerWidget(highlight.hue)
-          : new EmptyLineDeletionMarkerWidget(highlight.hue)
+      const widget = new EmptyLineMarkerWidget(lineStatus.highlights[0])
 
       markers.push(
         Decoration.widget({
@@ -293,14 +286,17 @@ function createEmptyLineHighlightMarkers(lineStatuses: LineStatuses) {
 }
 
 class ChangeGutterMarker extends GutterMarker {
-  constructor(readonly hue: number) {
+  constructor(readonly colorClassName: string) {
     super()
+  }
+
+  eq(other: ChangeGutterMarker) {
+    return other.colorClassName === this.colorClassName
   }
 
   toDOM() {
     const el = document.createElement('div')
-    el.className = 'ol-cm-changed-line-gutter'
-    el.style.setProperty('--hue', this.hue.toString())
+    el.className = `ol-cm-changed-line-gutter ${this.colorClassName}`
 
     return el
   }
@@ -310,7 +306,7 @@ function createGutterMarkers(lineStatuses: LineStatuses) {
   const gutterMarkers: Range<GutterMarker>[] = []
   for (const lineStatus of lineStatuses.values()) {
     gutterMarkers.push(
-      new ChangeGutterMarker(lineStatus.highlights[0].hue).range(
+      new ChangeGutterMarker(lineStatus.highlights[0].colorClassName).range(
         lineStatus.line.from
       )
     )
@@ -392,6 +388,7 @@ export const highlightDecorationsField =
       ),
       EditorView.decorations.from(field, value => value.lineHighlights),
       theme,
+      userColorsTheme,
       tooltipTheme,
       highlightTooltipPlugin,
     ],

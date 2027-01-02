@@ -21,6 +21,7 @@ export interface Meta {
           | 'git-bridge'
           | 'github'
           | 'nextcloud'
+          | 'mcp'
           | 'history-resync'
           | 'history-migration'
       }
@@ -32,6 +33,12 @@ export interface Meta {
       }
     | {
         kind: 'project-restore'
+        timestamp: number
+        version: number
+      }
+    | {
+        // Added beside what's already there, nothing reverted, so this reads as an addition.
+        kind: 'restore'
         timestamp: number
         version: number
       }

@@ -105,9 +105,29 @@
       "$value": "#195936",
       "$primitive": null
     },
+    "green-80": {
+      "$type": "color",
+      "$value": "#14472b",
+      "$primitive": null
+    },
+    "green-85": {
+      "$type": "color",
+      "$value": "#123e26",
+      "$primitive": null
+    },
+    "green-90": {
+      "$type": "color",
+      "$value": "#0b2818",
+      "$primitive": null
+    },
     "blue-10": {
       "$type": "color",
       "$value": "#f1f4f9",
+      "$primitive": null
+    },
+    "blue-15": {
+      "$type": "color",
+      "$value": "#e2e8f2",
       "$primitive": null
     },
     "blue-20": {
@@ -135,14 +155,39 @@
       "$value": "#28518f",
       "$primitive": null
     },
+    "blue-65": {
+      "$type": "color",
+      "$value": "#254b82",
+      "$primitive": null
+    },
     "blue-70": {
       "$type": "color",
       "$value": "#214475",
       "$primitive": null
     },
+    "blue-80": {
+      "$type": "color",
+      "$value": "#1a375b",
+      "$primitive": null
+    },
+    "blue-85": {
+      "$type": "color",
+      "$value": "#17314e",
+      "$primitive": null
+    },
+    "blue-90": {
+      "$type": "color",
+      "$value": "#0f2033",
+      "$primitive": null
+    },
     "red-10": {
       "$type": "color",
       "$value": "#f9f1f1",
+      "$primitive": null
+    },
+    "red-15": {
+      "$type": "color",
+      "$value": "#f8e0df",
       "$primitive": null
     },
     "red-20": {
@@ -170,14 +215,39 @@
       "$value": "#942f2a",
       "$primitive": null
     },
+    "red-65": {
+      "$type": "color",
+      "$value": "#862b26",
+      "$primitive": null
+    },
     "red-70": {
       "$type": "color",
       "$value": "#782722",
       "$primitive": null
     },
+    "red-80": {
+      "$type": "color",
+      "$value": "#5c1f1a",
+      "$primitive": null
+    },
+    "red-85": {
+      "$type": "color",
+      "$value": "#4e1b16",
+      "$primitive": null
+    },
+    "red-90": {
+      "$type": "color",
+      "$value": "#280e0b",
+      "$primitive": null
+    },
     "yellow-10": {
       "$type": "color",
       "$value": "#fcf1e3",
+      "$primitive": null
+    },
+    "yellow-15": {
+      "$type": "color",
+      "$value": "#fce2c3",
       "$primitive": null
     },
     "yellow-20": {
@@ -205,9 +275,29 @@
       "$value": "#7a4304",
       "$primitive": null
     },
+    "yellow-65": {
+      "$type": "color",
+      "$value": "#6f3f08",
+      "$primitive": null
+    },
     "yellow-70": {
       "$type": "color",
       "$value": "#633a0b",
+      "$primitive": null
+    },
+    "yellow-80": {
+      "$type": "color",
+      "$value": "#4c3112",
+      "$primitive": null
+    },
+    "yellow-85": {
+      "$type": "color",
+      "$value": "#412d16",
+      "$primitive": null
+    },
+    "yellow-90": {
+      "$type": "color",
+      "$value": "#2e1b05",
       "$primitive": null
     }
   },

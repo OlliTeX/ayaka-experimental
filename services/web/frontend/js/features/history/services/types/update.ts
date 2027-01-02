@@ -1,6 +1,5 @@
-import { Meta, User } from './shared'
+import { Meta } from './shared'
 import { Label } from './label'
-import { Nullable } from '../../../../../../types/utils'
 
 export type Version = number
 
@@ -27,15 +26,8 @@ export interface Update {
   project_ops: ProjectOp[]
 }
 
-export interface LoadedUpdateMetaUser extends User {
-  hue?: number
-}
-
-export type LoadedUpdateMetaUsers = Nullable<LoadedUpdateMetaUser>[]
-
 interface LoadedUpdateMeta extends Meta {
   first_in_day?: true
-  users: LoadedUpdateMetaUsers
 }
 
 export interface LoadedUpdate extends Update {

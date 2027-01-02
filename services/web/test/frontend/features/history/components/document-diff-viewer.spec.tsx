@@ -2,6 +2,7 @@ import DocumentDiffViewer from '../../../../../frontend/js/features/history/comp
 import { Highlight } from '../../../../../frontend/js/features/history/services/types/doc'
 import { FC } from 'react'
 import { EditorProviders } from '../../../helpers/editor-providers'
+import { cssColor } from '../../../helpers/css-color'
 
 const doc = `\\documentclass{article}
 
@@ -42,19 +43,19 @@ const highlights: Highlight[] = [
   {
     type: 'addition',
     range: { from: 15, to: 22 },
-    hue: 200,
+    colorClassName: 'user-color-2 user-color-follows-editor-theme',
     label: 'Added by Wombat on Monday',
   },
   {
     type: 'deletion',
     range: { from: 27, to: 35 },
-    hue: 200,
+    colorClassName: 'user-color-2 user-color-follows-editor-theme',
     label: 'Deleted by Wombat on Tuesday',
   },
   {
     type: 'addition',
     range: { from: doc.length - 9, to: doc.length - 1 },
-    hue: 200,
+    colorClassName: 'user-color-2 user-color-follows-editor-theme',
     label: 'Added by Wombat on Wednesday',
   },
 ]
@@ -94,6 +95,21 @@ describe('document diff viewer', function () {
     cy.get('.ol-cm-deletion-marker').first().as('deletion')
     cy.get('@deletion').should('have.text', 'Language')
 
+    // Added text is shaded with its author's pastel colour, and deleted text
+    // is in their saturated one, as the history editor is light
+    cy.get('@addition').should($addition => {
+      const style = getComputedStyle($addition[0])
+      expect(style.backgroundColor).to.equal(
+        cssColor(style.getPropertyValue('--user-color-pastel-bg'))
+      )
+    })
+    cy.get('@deletion').should($deletion => {
+      const style = getComputedStyle($deletion[0])
+      expect(style.color).to.equal(
+        cssColor(style.getPropertyValue('--user-color-saturated-bg'))
+      )
+    })
+
     // Check hover tooltips
     cy.get('@addition').trigger('mouseover')
     cy.get('.ol-cm-highlight-tooltip').should('have.length', 1)
@@ -125,13 +141,13 @@ End
       {
         type: 'addition',
         range: { from: 2, to: 16 },
-        hue: 200,
+        colorClassName: 'user-color-2 user-color-follows-editor-theme',
         label: 'Added by Wombat on Monday',
       },
       {
         type: 'deletion',
         range: { from: 19, to: 32 },
-        hue: 200,
+        colorClassName: 'user-color-2 user-color-follows-editor-theme',
         label: 'Deleted by Wombat on Tuesday',
       },
     ]

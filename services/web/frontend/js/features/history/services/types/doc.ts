@@ -22,7 +22,7 @@ export type HighlightType = 'addition' | 'deletion'
 
 export interface Highlight {
   label: string
-  hue: number
+  colorClassName: string
   range: Range
   type: HighlightType
 }
