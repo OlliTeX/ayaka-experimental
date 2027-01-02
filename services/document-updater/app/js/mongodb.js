@@ -18,13 +18,6 @@ const db = {
   projects: mongoDb.collection('projects'),
 }
 
-async function healthCheck() {
-  const res = await mongoDb.command({ ping: 1 })
-  if (!res.ok) {
-    throw new Error('failed mongo ping')
-  }
-}
-
 Metrics.mongodb.monitor(mongoClient)
 
 async function cleanupTestDatabase() {
@@ -35,7 +28,6 @@ module.exports = {
   db,
   ObjectId,
   mongoClient,
-  healthCheck: require('node:util').callbackify(healthCheck),
   cleanupTestDatabase,
   READ_PREFERENCE_SECONDARY,
 }
