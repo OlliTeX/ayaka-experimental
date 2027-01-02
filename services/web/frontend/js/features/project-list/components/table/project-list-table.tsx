@@ -5,6 +5,7 @@ import { useProjectListContext } from '../../context/project-list-context'
 import useSort from '../../hooks/use-sort'
 import withContent, { SortBtnProps } from '../sort/with-content'
 import OLTable from '@/shared/components/ol/ol-table'
+import { useDismissableRowActions } from '@/features/project-list/hooks/use-dismissable-row-actions'
 import OLFormCheckbox from '@/shared/components/ol/ol-form-checkbox'
 import MaterialIcon from '@/shared/components/material-icon'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
@@ -24,6 +25,10 @@ function SortBtn({ onClick, text, iconType, screenReaderText }: SortBtnProps) {
 
 const SortByButton = withContent(SortBtn)
 
+// Checkbox, title, owner, last modified and actions: the columns shown from md
+// up. Below md each row is a flex column, where colSpan has no effect.
+const DESKTOP_COLUMN_COUNT = 5
+
 function ProjectListTable() {
   const { t } = useTranslation()
   const {
@@ -36,6 +41,8 @@ function ProjectListTable() {
   const isSharedWorkspaceEnabled = useFeatureFlag('shared-workspace')
   const { handleSort } = useSort()
   const checkAllRef = useRef<HTMLInputElement>(null)
+
+  useDismissableRowActions()
 
   const handleAllProjectsCheckboxChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -152,7 +159,7 @@ function ProjectListTable() {
           ))
         ) : (
           <tr className="no-projects">
-            <td className="text-center" colSpan={5}>
+            <td className="text-center" colSpan={DESKTOP_COLUMN_COUNT}>
               {isSharedWorkspaceEnabled && searchText
                 ? t('no_projects_match_query', { query: searchText })
                 : t('no_projects')}
