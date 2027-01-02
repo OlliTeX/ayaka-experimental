@@ -105,7 +105,8 @@ describe('<UnlinkCommonsSSOModal/>', function () {
     fireEvent.click(unlinkButton)
 
     await screen.findByText('Unlinking')
-    expect(unlinkButton).to.have.property('disabled', true)
+    expect(unlinkButton.disabled).to.be.false
+    expect(unlinkButton.getAttribute('aria-disabled')).to.equal('true')
     expect(cancelButton).to.have.property('disabled', true)
 
     resolveRequest()

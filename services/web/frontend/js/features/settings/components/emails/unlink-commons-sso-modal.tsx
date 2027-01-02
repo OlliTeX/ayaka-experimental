@@ -86,7 +86,6 @@ export default function UnlinkCommonsSSOModal({
           {t('cancel')}
         </OLButton>
         <OLButton
-          disabled={isLoading}
           variant="danger"
           onClick={handleUnlinkSSO}
           isLoading={isLoading}
