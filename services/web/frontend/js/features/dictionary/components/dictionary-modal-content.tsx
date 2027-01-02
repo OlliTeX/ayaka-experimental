@@ -9,7 +9,6 @@ import {
   OLModalHeader,
   OLModalTitle,
 } from '@/shared/components/ol/ol-modal'
-import OLTooltip from '@/shared/components/ol/ol-tooltip'
 import Notification from '@/shared/components/notification'
 import OLButton from '@/shared/components/ol/ol-button'
 import OLIconButton from '@/shared/components/ol/ol-icon-button'
@@ -72,19 +71,14 @@ export default function DictionaryModalContent({
                 <span className="dictionary-entry-name" translate="no">
                   {learnedWord}
                 </span>
-                <OLTooltip
-                  id={`tooltip-remove-learned-word-${learnedWord}`}
-                  description={t('edit_dictionary_remove')}
-                  overlayProps={{ delay: 0 }}
-                >
-                  <OLIconButton
-                    variant="danger"
-                    size="sm"
-                    onClick={() => handleRemove(learnedWord)}
-                    icon="delete"
-                    accessibilityLabel={t('edit_dictionary_remove')}
-                  />
-                </OLTooltip>
+                <OLIconButton
+                  variant="danger"
+                  size="sm"
+                  onClick={() => handleRemove(learnedWord)}
+                  icon="delete"
+                  accessibilityLabel={t('edit_dictionary_remove')}
+                  tooltip={{ overlayProps: { delay: 0 } }}
+                />
               </li>
             ))}
           </ul>
