@@ -3,6 +3,7 @@ import OLBadge from '@/shared/components/ol/ol-badge'
 type RailIndicatorProps = {
   type: 'danger' | 'warning' | 'info' | 'success'
   count: number
+  accessibilityLabel?: string
 }
 
 function formatNumber(num: number) {
@@ -12,6 +13,21 @@ function formatNumber(num: number) {
   return Math.floor(num).toString()
 }
 
-export const RailIndicator = ({ count, type }: RailIndicatorProps) => {
-  return <OLBadge bg={type}>{formatNumber(count)}</OLBadge>
+export const RailIndicator = ({
+  count,
+  type,
+  accessibilityLabel,
+}: RailIndicatorProps) => {
+  return (
+    <OLBadge bg={type}>
+      {accessibilityLabel ? (
+        <>
+          <span aria-hidden="true">{formatNumber(count)}</span>
+          <span className="visually-hidden">{accessibilityLabel}</span>
+        </>
+      ) : (
+        formatNumber(count)
+      )}
+    </OLBadge>
+  )
 }

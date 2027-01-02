@@ -3,7 +3,7 @@ import { RailTabKey } from '../context/rail-context'
 import { FC, ReactElement } from 'react'
 import RailTab from '@/features/ide-react/components/rail/rail-tab'
 
-export type CustomRailTabIcon = FC<{ open: boolean; title: string }>
+export type CustomRailTabIcon = FC<{ open: boolean }>
 
 export type RailElement = {
   icon: AvailableUnfilledIcon | CustomRailTabIcon

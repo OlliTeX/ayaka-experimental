@@ -1,7 +1,7 @@
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
 import MaterialIcon from '@/shared/components/material-icon'
 import classNames from 'classnames'
-import { ComponentProps, forwardRef, ReactElement } from 'react'
+import { ComponentProps, forwardRef, ReactElement, useId } from 'react'
 import { NavLink } from 'react-bootstrap'
 import { RailElement } from '@/features/ide-react/util/rail-types'
 
@@ -15,14 +15,21 @@ const RailTab = forwardRef<
     title: string
   } & ComponentProps<'button'>
 >(({ icon, className, eventKey, open, indicator, title, ...props }, ref) => {
+  const indicatorId = useId()
+  const ariaDescribedBy = indicator
+    ? [props['aria-describedby'], indicatorId].filter(Boolean).join(' ')
+    : props['aria-describedby']
+
   return (
     <OLTooltip
       id={`rail-tab-tooltip-${eventKey}`}
+      type="label"
       description={title}
       overlayProps={{ delay: 0, placement: 'right' }}
     >
       <NavLink
         {...props}
+        aria-describedby={ariaDescribedBy}
         ref={ref}
         eventKey={eventKey}
         className={classNames('ide-rail-tab-link', className, {
@@ -30,8 +37,8 @@ const RailTab = forwardRef<
         })}
         as="button"
       >
-        <RailTabIcon icon={icon} title={title} open={open} />
-        {indicator}
+        <RailTabIcon icon={icon} open={open} />
+        {indicator && <span id={indicatorId}>{indicator}</span>}
       </NavLink>
     </OLTooltip>
   )
@@ -39,31 +46,20 @@ const RailTab = forwardRef<
 
 const RailTabIcon = ({
   icon,
-  title,
   open,
 }: {
   icon: RailElement['icon']
-  title: string
   open: boolean
 }) => {
   if (typeof icon === 'string') {
     return open ? (
-      <MaterialIcon
-        type={icon}
-        className="ide-rail-tab-link-icon"
-        accessibilityLabel={title}
-      />
+      <MaterialIcon type={icon} className="ide-rail-tab-link-icon" />
     ) : (
-      <MaterialIcon
-        type={icon}
-        className="ide-rail-tab-link-icon"
-        unfilled
-        accessibilityLabel={title}
-      />
+      <MaterialIcon type={icon} className="ide-rail-tab-link-icon" unfilled />
     )
   } else {
     const Component = icon
-    return <Component open={open} title={title} />
+    return <Component open={open} />
   }
 }
 

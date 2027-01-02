@@ -4152,6 +4152,8 @@
   "thinking": "Thinking...",
   "tokens": "tokens",
   "try_asking": "Try asking",
+  "unread_chat_messages_count": "__count__ unread chat message",
+  "unread_chat_messages_count_plural": "__count__ unread chat messages",
   "unselect_all": "Unselect all",
   "dropbox_pull_failed": "Failed to import from Dropbox: __fallback__",
   "dropbox_push_failed": "Failed to export to Dropbox: __fallback__",

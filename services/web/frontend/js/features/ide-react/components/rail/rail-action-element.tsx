@@ -72,6 +72,7 @@ const RailActionElement = forwardRef<HTMLButtonElement, { action: RailAction }>(
       return (
         <OLTooltip
           id={`rail-tab-tooltip-${action.key}`}
+          type="label"
           description={action.title}
           overlayProps={{ delay: 0, placement: 'right' }}
         >
@@ -79,7 +80,6 @@ const RailActionElement = forwardRef<HTMLButtonElement, { action: RailAction }>(
             ref={ref}
             onClick={onActionClick}
             className="ide-rail-tab-link ide-rail-tab-button"
-            aria-label={action.title}
           >
             <RailActionIcon type={action.icon} indicator={action.indicator} />
           </button>
