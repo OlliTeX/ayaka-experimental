@@ -408,7 +408,10 @@ function NewProjectButton({
               <>
                 <OLDropdownDivider />
                 <li className="add-affiliation-mobile-wrapper">
-                  <AddAffiliation className="is-mobile" />
+                  <AddAffiliation
+                    location="new-project-menu"
+                    className="is-mobile"
+                  />
                 </li>
               </>
             ) : null}

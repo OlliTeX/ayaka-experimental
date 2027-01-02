@@ -240,6 +240,7 @@
   "archived_projects": "Archived projects",
   "archiving_projects_wont_affect_collaborators": "Archiving projects won’t affect your collaborators.",
   "are_you_affiliated_with_an_institution": "Are you affiliated with an institution?",
+  "are_you_at_an_institution": "Are you at an institution?",
   "are_you_getting_an_undefined_control_sequence_error": "Are you getting an Undefined Control Sequence error? If you are, make sure you’ve loaded the graphicx package—<0>\\usepackage{graphicx}</0>—in the preamble (first section of code) in your document. <1>Learn more</1>",
   "are_you_still_at": "Are you still at <0>__institutionName__</0>?",
   "are_you_sure_you_want_to_cancel": "Are you sure you want to cancel?",

@@ -95,7 +95,7 @@ function SidebarDsNav({
         >
           <SidebarFilters activePage={activePage} trashNode={trashItem} />
           {showAddAffiliationWidget && <hr />}
-          <AddAffiliation />
+          <AddAffiliation location="dashboard" />
         </div>
       </nav>
       <div

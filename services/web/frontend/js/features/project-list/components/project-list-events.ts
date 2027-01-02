@@ -1,6 +1,8 @@
 import { useCallback } from 'react'
 import { sendMB } from '@/infrastructure/event-tracking'
 
+export type AddAffiliationLocation = 'dashboard' | 'new-project-menu'
+
 export type ExtraSegmentations = {
   'menu-expand': {
     item: 'help' | 'account' | 'features' | 'admin'
@@ -34,6 +36,12 @@ export type ExtraSegmentations = {
       | 'all-templates'
       | (string & {})
     destinationURL?: string
+  }
+  'affiliation-widget-view': {
+    location: AddAffiliationLocation
+  }
+  'affiliation-widget-click': {
+    location: AddAffiliationLocation
   }
 }
 

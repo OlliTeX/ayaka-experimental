@@ -154,7 +154,7 @@ describe('<SidebarDsNav />', function () {
 
       await renderSidebar({ activePage: 'library' })
 
-      await screen.findByText(/are you affiliated with an institution/i)
+      await screen.findByText(/are you at an institution/i)
     })
 
     it('shows the widget on the projects page when the user has no affiliations', async function () {
@@ -162,7 +162,7 @@ describe('<SidebarDsNav />', function () {
 
       await renderSidebar({ activePage: 'projects' })
 
-      await screen.findByText(/are you affiliated with an institution/i)
+      await screen.findByText(/are you at an institution/i)
     })
 
     it('hides the widget on the library page when the user has affiliations', async function () {
@@ -170,8 +170,7 @@ describe('<SidebarDsNav />', function () {
 
       await renderSidebar({ activePage: 'library' })
 
-      expect(screen.queryByText(/are you affiliated with an institution/i)).to
-        .be.null
+      expect(screen.queryByText(/are you at an institution/i)).to.be.null
     })
 
     it('hides the widget on the projects page when the user has affiliations', async function () {
@@ -179,8 +178,7 @@ describe('<SidebarDsNav />', function () {
 
       await renderSidebar({ activePage: 'projects' })
 
-      expect(screen.queryByText(/are you affiliated with an institution/i)).to
-        .be.null
+      expect(screen.queryByText(/are you at an institution/i)).to.be.null
     })
   })
 })
