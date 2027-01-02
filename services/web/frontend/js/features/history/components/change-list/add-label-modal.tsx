@@ -120,7 +120,7 @@ function AddLabelModal({ show, setShow, version }: AddLabelModalProps) {
           <OLButton
             type="submit"
             variant="primary"
-            disabled={isLoading || !comment.length}
+            disabled={!comment.length}
             isLoading={isLoading}
             loadingLabel={t('adding')}
           >
