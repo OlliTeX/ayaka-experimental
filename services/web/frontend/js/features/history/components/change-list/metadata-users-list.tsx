@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { LoadedUpdate } from '../../services/types/update'
 import UserNameWithColoredBadge from './user-name-with-colored-badge'
-import { getBackgroundColorForUserId } from '@/shared/utils/colors'
+import { UserColorDot } from '@/shared/components/user-avatars'
 
 type MetadataUsersListProps = {
   currentUserId: string
@@ -26,10 +26,7 @@ function MetadataUsersList({
       ))}
       {!users.length && (
         <li>
-          <span
-            className="history-version-user-badge-color"
-            style={{ backgroundColor: getBackgroundColorForUserId() }}
-          />
+          <UserColorDot className="me-1" />
           {origin?.kind === 'history-resync' ||
           origin?.kind === 'history-migration'
             ? t('overleaf_history_system')

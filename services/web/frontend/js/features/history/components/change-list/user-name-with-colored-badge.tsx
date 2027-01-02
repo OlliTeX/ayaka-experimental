@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { formatUserName } from '../../utils/history-details'
 import { User } from '../../services/types/shared'
 import { Nullable } from '../../../../../../types/utils'
-import { getBackgroundColorForUserId } from '@/shared/utils/colors'
+import { UserColorDot } from '@/shared/components/user-avatars'
 
 type UserNameWithColoredBadgeProps = {
   currentUserId: string
@@ -31,10 +31,7 @@ function UserNameWithColoredBadge({
 
   return (
     <>
-      <span
-        className="history-version-user-badge-color"
-        style={{ backgroundColor: getBackgroundColorForUserId(user?.id) }}
-      />
+      <UserColorDot userId={user?.id} className="me-1" />
       <span
         className="history-version-user-badge-text"
         translate={allowBrowserTranslate ? 'yes' : 'no'}
