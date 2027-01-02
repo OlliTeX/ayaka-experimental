@@ -245,6 +245,7 @@ export const ChatContext = createContext<
       initialMessagesLoaded: boolean
       atEnd: boolean
       unreadMessageCount: number
+      chatIsOpen: boolean
       idOfMessageBeingEdited: State['idOfMessageBeingEdited']
       loadInitialMessages: () => void
       loadMoreMessages: () => void
@@ -550,6 +551,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
       initialMessagesLoaded: state.initialMessagesLoaded,
       atEnd: state.atEnd,
       unreadMessageCount: state.unreadMessageCount,
+      chatIsOpen,
       idOfMessageBeingEdited: state.idOfMessageBeingEdited,
       loadInitialMessages,
       loadMoreMessages,
@@ -579,6 +581,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
       state.status,
       state.unreadMessageCount,
       state.idOfMessageBeingEdited,
+      chatIsOpen,
     ]
   )
 

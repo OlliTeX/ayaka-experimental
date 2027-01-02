@@ -15,6 +15,7 @@ import { SocketIOMock } from '@/ide/connection/SocketIoShim'
 import {
   EditorProviders,
   EditorProvidersProps,
+  PROJECT_ID,
 } from '../../../helpers/editor-providers'
 import { User, UserId } from '@ol-types/user'
 import { Socket } from '@/features/ide-react/connection/types/socket'
@@ -702,6 +703,41 @@ describe('ChatContext', function () {
       result.current.markMessagesAsRead()
 
       expect(result.current.unreadMessageCount).to.equal(0)
+    })
+  })
+
+  describe('chat open state', function () {
+    afterEach(function () {
+      window.localStorage.removeItem(`selected-rail-tab-${PROJECT_ID}`)
+      window.localStorage.removeItem(`rail-is-open-${PROJECT_ID}`)
+    })
+
+    it('exposes whether the chat rail is open', function () {
+      window.localStorage.setItem(
+        `selected-rail-tab-${PROJECT_ID}`,
+        JSON.stringify('chat')
+      )
+      window.localStorage.setItem(
+        `rail-is-open-${PROJECT_ID}`,
+        JSON.stringify(true)
+      )
+
+      const { result } = renderChatContextHook({})
+      expect(result.current.chatIsOpen).to.equal(true)
+    })
+
+    it('exposes false when the rail is closed', function () {
+      window.localStorage.setItem(
+        `selected-rail-tab-${PROJECT_ID}`,
+        JSON.stringify('chat')
+      )
+      window.localStorage.setItem(
+        `rail-is-open-${PROJECT_ID}`,
+        JSON.stringify(false)
+      )
+
+      const { result } = renderChatContextHook({})
+      expect(result.current.chatIsOpen).to.equal(false)
     })
   })
 })
