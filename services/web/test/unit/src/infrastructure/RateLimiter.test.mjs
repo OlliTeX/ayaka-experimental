@@ -63,6 +63,39 @@ describe('RateLimiter', function () {
     })
   })
 
+  describe('get and reward', function () {
+    it('reads current usage without consuming points', async function (ctx) {
+      const limiter = new ctx.RateLimiter.RateLimiter('some-limit')
+      limiter._rateLimiter.get = sinon.stub().resolves({ remainingPoints: 7 })
+
+      const result = await limiter.get('user:1')
+
+      expect(result).to.deep.equal({ remainingPoints: 7 })
+      sinon.assert.calledWith(limiter._rateLimiter.get, 'user:1')
+    })
+
+    it('returns points to the current window', async function (ctx) {
+      const limiter = new ctx.RateLimiter.RateLimiter('some-limit')
+      limiter._rateLimiter.reward = sinon.stub().resolves()
+
+      await limiter.reward('user:1', 3)
+
+      sinon.assert.calledWith(limiter._rateLimiter.reward, 'user:1', 3)
+    })
+
+    it('does not access the backing limiter when limits are disabled', async function (ctx) {
+      ctx.Settings.disableRateLimits = true
+      const limiter = new ctx.RateLimiter.RateLimiter('some-limit')
+      limiter._rateLimiter.get = sinon.stub()
+      limiter._rateLimiter.reward = sinon.stub()
+
+      expect(await limiter.get('user:1')).to.be.null
+      expect(await limiter.reward('user:1', 3)).to.be.undefined
+      sinon.assert.notCalled(limiter._rateLimiter.get)
+      sinon.assert.notCalled(limiter._rateLimiter.reward)
+    })
+  })
+
   describe('_subnetRateLimiter', function () {
     it('should be defined by default', function (ctx) {
       const rateLimiter = new ctx.RateLimiter.RateLimiter('some-limit', {

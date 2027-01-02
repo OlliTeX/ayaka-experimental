@@ -113,6 +113,27 @@ export class RateLimiter {
     return ip.split('.').slice(0, 3).join('.')
   }
 
+  /**
+   * The key's usage in the current window, without consuming any points, or
+   * null if it has none.
+   */
+  async get(key) {
+    if (Settings.disableRateLimits) {
+      return null
+    }
+    return await this._rateLimiter.get(key)
+  }
+
+  /**
+   * Give back points the key consumed in the current window.
+   */
+  async reward(key, points = 1) {
+    if (Settings.disableRateLimits) {
+      return
+    }
+    await this._rateLimiter.reward(key, points)
+  }
+
   async delete(key) {
     return await this._rateLimiter.delete(key)
   }
