@@ -9,6 +9,7 @@ function Origin({ origin }: Pick<LoadedUpdate['meta'], 'origin'>) {
   if (origin?.kind === 'upload') result = t('history_entry_origin_upload')
   if (origin?.kind === 'git-bridge') result = t('history_entry_origin_git')
   if (origin?.kind === 'github') result = t('history_entry_origin_github')
+  if (origin?.kind === 'mcp') result = t('history_entry_origin_mcp')
   if (origin?.kind === 'nextcloud') result = t('history_entry_origin_nextcloud')
 
   if (result) {

@@ -4192,6 +4192,7 @@
   "drawio_new_file": "Diagram (draw.io)",
   "drawio_convert_done": "Created __name__",
   "drawio_convert_failed": "Sorry, the diagram could not be converted.",
+  "history_entry_origin_mcp": "via MCP",
   "history_entry_origin_nextcloud": "via Nextcloud",
   "nextcloud_account_needed": "Connect your Nextcloud account.",
   "nextcloud_account_settings": "Account settings",
