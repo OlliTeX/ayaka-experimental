@@ -1,36 +1,34 @@
 import type { Message } from '@/features/chat/context/chat-context'
 import { User } from '../../../../../types/user'
-import {
-  getBackgroundColorForUserId,
-  hslStringToLuminance,
-} from '@/shared/utils/colors'
 import MessageContent from '@/features/chat/components/message-content'
 import classNames from 'classnames'
 import MaterialIcon from '@/shared/components/material-icon'
 import MessageDropdown from '@/features/chat/components/message-dropdown'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
-import firstCharacter from '@/shared/utils/first-character'
+import { UserAvatarCircle } from '@/shared/components/user-avatars'
+import { getChatUserName } from '@/features/chat/utils/chat-user-name'
 
-function getAvatarStyle(user?: User) {
-  if (!user?.id) {
-    // Deleted user
-    return {
-      backgroundColor: 'var(--bg-light-disabled)',
-      borderColor: 'var(--bg-light-disabled)',
-      color: 'var(--content-disabled)',
-    }
+function MessageAvatar({ user }: { user?: User }) {
+  const name = getChatUserName(user)
+
+  if (!name) {
+    return (
+      <UserAvatarCircle className="message-avatar">
+        <MaterialIcon
+          type="delete"
+          className="message-avatar-deleted-user-icon"
+        />
+      </UserAvatarCircle>
+    )
   }
 
-  const backgroundColor = getBackgroundColorForUserId(user.id)
-
-  return {
-    borderColor: backgroundColor,
-    backgroundColor,
-    color:
-      hslStringToLuminance(backgroundColor) < 0.5
-        ? 'var(--content-primary-dark)'
-        : 'var(--content-primary)',
-  }
+  return (
+    <UserAvatarCircle
+      className="message-avatar"
+      userId={user?.id}
+      name={name}
+    />
+  )
 }
 
 export function MessageAndDropdown({
@@ -49,18 +47,7 @@ export function MessageAndDropdown({
   return (
     <div className="message-row">
       {!fromSelf && isLast ? (
-        <div className="message-avatar">
-          <div className="avatar" style={getAvatarStyle(message.user)}>
-            {message.user?.id && message.user.email ? (
-              firstCharacter(message.user.first_name || message.user.email)
-            ) : (
-              <MaterialIcon
-                type="delete"
-                className="message-avatar-deleted-user-icon"
-              />
-            )}
-          </div>
-        </div>
+        <MessageAvatar user={message.user} />
       ) : (
         <div className="message-avatar-placeholder" />
       )}

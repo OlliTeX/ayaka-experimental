@@ -2,6 +2,9 @@ import { MessageAndDropdown } from './message-and-dropdown'
 import { useTranslation } from 'react-i18next'
 import type { Message as MessageType } from '@/features/chat/context/chat-context'
 import { User } from '../../../../../types/user'
+import { getChatUserName } from '@/features/chat/utils/chat-user-name'
+import { userAvatarSizeClassName } from '@/shared/components/user-avatars'
+import classNames from 'classnames'
 
 export interface MessageGroupProps {
   messages: MessageType[]
@@ -13,17 +16,13 @@ function MessageGroup({ messages, user, fromSelf }: MessageGroupProps) {
   const { t } = useTranslation()
 
   return (
-    <div className="chat-message">
+    <div className={classNames('chat-message', userAvatarSizeClassName(28))}>
       <div>
         <div className="message-row">
           <div className="message-avatar-placeholder" />
           {!fromSelf && (
             <div className="message-author">
-              <span>
-                {user?.id && user.email
-                  ? user.first_name || user.email
-                  : t('deleted_user')}
-              </span>
+              <span>{getChatUserName(user) ?? t('deleted_user')}</span>
             </div>
           )}
         </div>

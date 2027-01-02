@@ -11,6 +11,7 @@ import {
 import { UserProvider } from '@/shared/context/user-context'
 import { ModalsContextProvider } from '@/features/ide-react/context/modals-context'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { getUserColorClassName } from '@/shared/utils/user-colors'
 
 describe('<MessageGroup />', function () {
   function ChatProviders({
@@ -186,8 +187,8 @@ describe('<MessageGroup />', function () {
       timestamp: new Date('2025-01-01T00:00:00.000Z').getTime(),
     }
 
-    it('does not render the user name nor the email', function () {
-      render(
+    it('does not render the user name, the email nor an avatar', function () {
+      const { container } = render(
         <ChatProviders>
           <MessageGroup messages={[message]} fromSelf />
         </ChatProviders>
@@ -195,6 +196,7 @@ describe('<MessageGroup />', function () {
 
       expect(screen.queryByText(currentUser.first_name!)).to.not.exist
       expect(screen.queryByText(currentUser.email)).to.not.exist
+      expect(container.querySelector('.user-avatar-circle')).to.be.null
     })
   })
 
@@ -245,6 +247,37 @@ describe('<MessageGroup />', function () {
 
       expect(screen.queryByText(otherUser.first_name!)).to.not.exist
       screen.getByText(msg.user!.email)
+    })
+
+    it('shows the initial of the other user in their colour', function () {
+      render(
+        <ChatProviders>
+          <MessageGroup
+            messages={[message]}
+            user={otherUser}
+            fromSelf={false}
+          />
+        </ChatProviders>
+      )
+
+      const circle = screen.getByText('o')
+      expect(circle.className).to.include(getUserColorClassName(otherUser.id))
+    })
+
+    it('shows a neutral avatar with an icon for a deleted user', function () {
+      const msg: MessageType = { ...message, user: undefined }
+
+      const { container } = render(
+        <ChatProviders>
+          <MessageGroup messages={[msg]} fromSelf={false} />
+        </ChatProviders>
+      )
+
+      screen.getByText('Deleted user')
+      const circle = container.querySelector('.user-avatar-circle')
+      expect(circle?.classList.contains('user-color-neutral')).to.equal(true)
+      expect(circle?.querySelector('.message-avatar-deleted-user-icon')).to
+        .exist
     })
   })
 })
