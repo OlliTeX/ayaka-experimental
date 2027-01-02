@@ -53,12 +53,22 @@ const removeByPrefix = function (prefix: string) {
   keys.forEach(key => sessionStorage.removeItem(key))
 }
 
+const hasAnyWithPrefix = function (prefix: string): boolean {
+  for (let i = 0; i < sessionStorage.length; i++) {
+    const key = sessionStorage.key(i)
+    if (key !== null && key.startsWith(prefix)) return true
+  }
+  return false
+}
+
 const customSessionStorage = {
   getItem: (key: string) => callSafe(getItem, key),
   setItem: (key: string, value: any) => callSafe(setItem, key, value),
   clear: () => callSafe(clear),
   removeItem: (key: string) => callSafe(removeItem, key),
   removeByPrefix: (prefix: string) => callSafe(removeByPrefix, prefix),
+  hasAnyWithPrefix: (prefix: string) =>
+    Boolean(callSafe(hasAnyWithPrefix, prefix)),
 }
 
 export default customSessionStorage
