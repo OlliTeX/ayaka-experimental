@@ -136,7 +136,7 @@ export function ManageTagModal({
           variant="danger"
           onClick={() => runDeleteTag(tag._id)}
           className="me-auto"
-          disabled={isDeleteLoading || isUpdateLoading}
+          disabled={isUpdateLoading}
           isLoading={isDeleteLoading}
           loadingLabel={t('deleting')}
         >
@@ -153,7 +153,6 @@ export function ManageTagModal({
           variant="primary"
           onClick={() => runUpdateTag(tag._id)}
           disabled={Boolean(
-            isUpdateLoading ||
             isDeleteLoading ||
             !newTagName?.length ||
             (newTagName === tag?.name && selectedColor === getTagColor(tag))

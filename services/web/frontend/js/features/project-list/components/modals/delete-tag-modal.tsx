@@ -80,7 +80,6 @@ export default function DeleteTagModal({
         <OLButton
           onClick={() => runDeleteTag(tag._id)}
           variant="danger"
-          disabled={isLoading}
           isLoading={isLoading}
           loadingLabel={t('deleting')}
         >

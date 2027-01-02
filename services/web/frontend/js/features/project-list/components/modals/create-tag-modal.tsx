@@ -42,7 +42,7 @@ export default function CreateTagModal({
   const { tags } = useProjectListContext()
   const { selectedColor } = useSelectColor()
   const { t } = useTranslation()
-  const { isLoading, isError, runAsync, status } = useAsync<Tag>()
+  const { isLoading, isError, runAsync } = useAsync<Tag>()
   const { autoFocusedRef } = useRefWithAutoFocus<HTMLInputElement>()
   const themed = useFeatureFlag('themed-modals')
 
@@ -126,19 +126,13 @@ export default function CreateTagModal({
       </OLModalBody>
 
       <OLModalFooter>
-        <OLButton
-          variant="secondary"
-          onClick={onClose}
-          disabled={status === 'pending'}
-        >
+        <OLButton variant="secondary" onClick={onClose} disabled={isLoading}>
           {t('cancel')}
         </OLButton>
         <OLButton
           onClick={() => runCreateTag()}
           variant="primary"
-          disabled={
-            status === 'pending' || !tagName?.length || !!validationError
-          }
+          disabled={!tagName?.length || !!validationError}
           isLoading={isLoading}
           loadingLabel={t('creating')}
         >

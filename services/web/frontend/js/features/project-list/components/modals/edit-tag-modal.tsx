@@ -34,7 +34,7 @@ type EditTagModalProps = {
 export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
   const { tags } = useProjectListContext()
   const { t } = useTranslation()
-  const { isLoading, isError, runAsync, status } = useAsync()
+  const { isLoading, isError, runAsync } = useAsync()
   const { autoFocusedRef } = useRefWithAutoFocus<HTMLInputElement>()
   const themed = useFeatureFlag('themed-modals')
 
@@ -143,8 +143,6 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
           onClick={() => runEditTag(tag._id)}
           variant="primary"
           disabled={
-            isLoading ||
-            status === 'pending' ||
             !newTagName?.length ||
             (newTagName === tag?.name && selectedColor === getTagColor(tag)) ||
             !!validationError
