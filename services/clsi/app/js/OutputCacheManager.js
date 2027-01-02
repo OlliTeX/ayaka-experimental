@@ -17,72 +17,6 @@ import * as CompileState from './CompileState.js'
 
 const PENDING_PROJECT_ACTIONS = new Map()
 
-// Fork delta (re-applied over upstream 6.4.1): output-dir expiry sweep state.
-const OLDEST_BUILD_DIR = new Map()
-
-function init() {
-  doInit().catch(err => {
-    logger.fatal({ err }, 'low level error setting up cleanup of output dir')
-    // consider shutting down?
-  })
-}
-
-async function doInit() {
-  await fillCache()
-  const oldestTimestamp = await runBulkCleanup()
-  scheduleBulkCleanup(oldestTimestamp)
-}
-
-function scheduleBulkCleanup(oldestTimestamp) {
-  const delay =
-    Math.max(OutputCacheManager.CACHE_AGE + oldestTimestamp - Date.now(), 0) +
-    60 * 1000
-  setTimeout(async function () {
-    const oldestTimestamp = await runBulkCleanup()
-    scheduleBulkCleanup(oldestTimestamp)
-  }, delay)
-}
-
-async function fillCache() {
-  const handle = await fs.promises.opendir(Settings.path.outputDir)
-  try {
-    for await (const { name: projectIdAndUserId } of handle) {
-      OLDEST_BUILD_DIR.set(
-        Path.join(Settings.path.outputDir, projectIdAndUserId),
-        // Queue them for cleanup in the next hour.
-        Date.now() - Math.random() * OutputCacheManager.CACHE_AGE
-      )
-    }
-  } finally {
-    try {
-      await handle.close()
-    } catch (_e) { /* empty */}
-  }
-}
-
-async function runBulkCleanup() {
-  const cleanupThreshold = Date.now() - OutputCacheManager.CACHE_AGE
-  let oldestTimestamp = Date.now()
-  for (const [dir, timeStamp] of OLDEST_BUILD_DIR.entries()) {
-    if (timeStamp < cleanupThreshold) {
-      await cleanupDirectory(dir, { limit: OutputCacheManager.CACHE_LIMIT })
-    } else if (timeStamp < oldestTimestamp) {
-      oldestTimestamp = timeStamp
-    }
-  }
-  return oldestTimestamp
-}
-
-async function cleanupDirectory(dir, options) {
-  return await queueDirOperation(dir, async () => {
-    try {
-      await OutputCacheManager.promises.expireOutputFiles(dir, options)
-    } catch (err) {
-      logger.err({ dir, err }, 'cleanup of output directory failed')
-    }
-  })
-}
-
 /**
  * @template T
  *
@@ -636,9 +570,6 @@ const OutputCacheManager = {
     }
     callback(null, false)
   },
-  // Fork delta (re-applied over upstream 6.4.1): output-dir expiry sweep state.
-  init,
-  CACHE_AGE: 90 * 60 * 1000, // up to 90 minutes old
 }
 
 OutputCacheManager.promises = {

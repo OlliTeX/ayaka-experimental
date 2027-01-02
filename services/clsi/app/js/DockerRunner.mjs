@@ -145,8 +145,9 @@ const DockerRunner = {
     container.kill(error => {
       if (
         error != null &&
-        error.message != null &&
-        error.message.match(/Cannot kill container .* is not running/)
+        (error.statusCode === 404 ||
+          (error.message != null &&
+            error.message.match(/Cannot kill container .* is not running/)))
       ) {
         logger.warn(
           { err: error, containerId },

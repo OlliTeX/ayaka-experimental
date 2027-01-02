@@ -2,6 +2,9 @@ import Path from 'node:path'
 import fs from 'node:fs'
 import { callbackifyMultiResult } from '@overleaf/promise-utils'
 
+const ASYNC_ANSWER_FILE = 'overleaf.async.json'
+const ASYNC_MARKER_FILE = 'overleaf.async.first'
+
 async function walkFolder(compileDir, d, files, allEntries) {
   const dirents = await fs.promises.readdir(Path.join(compileDir, d), {
     withFileTypes: true,
@@ -31,6 +34,8 @@ async function findOutputFiles(resources, directory) {
   for (const path of files) {
     if (incomingResources.has(path)) continue
     if (path === '.project-sync-state') continue
+    // a LaTeX run must not forge the answer of an async compile or its marker
+    if (path === ASYNC_ANSWER_FILE || path === ASYNC_MARKER_FILE) continue
     outputFiles.push({
       path,
       type: Path.extname(path).replace(/^\./, '') || undefined,
@@ -43,6 +48,8 @@ async function findOutputFiles(resources, directory) {
 }
 
 export default {
+  ASYNC_ANSWER_FILE,
+  ASYNC_MARKER_FILE,
   findOutputFiles: callbackifyMultiResult(findOutputFiles, [
     'outputFiles',
     'allEntries',

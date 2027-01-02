@@ -2,6 +2,7 @@
 import '@overleaf/metrics/initialize.js'
 
 import CompileController from './app/js/CompileController.js'
+import CompileManager from './app/js/CompileManager.js'
 import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import LoggerSerializers from './app/js/LoggerSerializers.js'
@@ -9,15 +10,17 @@ import LoggerSerializers from './app/js/LoggerSerializers.js'
 import Metrics from '@overleaf/metrics'
 import smokeTest from './test/smoke/js/SmokeTests.js'
 import Errors from './app/js/Errors.js'
+import ClsiMetrics from './app/js/Metrics.js'
+import HostMetrics from './app/js/HostMetrics.js'
 import OutputController from './app/js/OutputController.js'
 
-import ProjectPersistenceManager from './app/js/ProjectPersistenceManager.js'
-import OutputCacheManager from './app/js/OutputCacheManager.js'
+import * as DiskCleanup from './app/js/DiskCleanup.js'
+import * as LoadAgent from './app/js/LoadAgent.js'
+import Modules from './app/js/Modules.js'
 
 import express from 'express'
 
 import net from 'node:net'
-import os from 'node:os'
 import ConversionController from './app/js/ConversionController.js'
 import FileUploadMiddleware from './app/js/FileUploadMiddleware.js'
 import { handleValidationError } from '@overleaf/validation-tools'
@@ -27,9 +30,10 @@ logger.logger.serializers.clsiRequest = LoggerSerializers.clsiRequest
 Metrics.open_sockets.monitor(true)
 Metrics.memory.monitor(logger)
 Metrics.leaked_sockets.monitor(logger)
+HostMetrics.monitor()
 
-ProjectPersistenceManager.init()
-OutputCacheManager.init()
+DiskCleanup.init()
+Modules.notify('init')
 const app = express()
 
 Metrics.injectMetricsRoute(app)
@@ -52,6 +56,10 @@ app.post(
   CompileController.compile
 )
 app.post('/project/:project_id/compile/stop', CompileController.stopCompile)
+app.get(
+  '/project/:project_id/build/:build_id/wait-for-compile',
+  CompileController.waitForCompile
+)
 app.delete('/project/:project_id', CompileController.clearCache)
 
 app.get('/project/:project_id/sync/code', CompileController.syncFromCode)
@@ -74,6 +82,10 @@ app.post(
 app.post(
   '/project/:project_id/user/:user_id/compile/stop',
   CompileController.stopCompile
+)
+app.get(
+  '/project/:project_id/user/:user_id/build/:build_id/wait-for-compile',
+  CompileController.waitForCompile
 )
 app.delete('/project/:project_id/user/:user_id', CompileController.clearCache)
 
@@ -141,7 +153,7 @@ if (process.env.NODE_ENV === 'development' && global.__coverage__) {
     for (const [key, value] of Object.entries(global.__coverage__)) {
       coverage[key] = {
         ...value,
-        path: value.path.replace('/overleaf/', '/workspace/'),
+        path: value.path.replace('/overleaf/', ''),
       }
     }
     res.json({ coverage })
@@ -154,14 +166,13 @@ Settings.processTooOld = false
 if (Settings.processLifespanLimitMs) {
   // Pre-emp instances have a maximum lifespan of 24h after which they will be
   //  shutdown, with a 30s grace period.
-  // Spread cycling of VMs by up-to 2.4h _before_ their limit to avoid large
+  // Spread cycling of VMs by up-to 4.8h _before_ their limit to avoid large
   //  numbers of VMs that are temporarily unavailable (while they reboot).
   Settings.processLifespanLimitMs -=
-    Settings.processLifespanLimitMs * (Math.random() / 10)
-  logger.info(
-    { target: new Date(Date.now() + Settings.processLifespanLimitMs) },
-    'Lifespan limited'
-  )
+    Settings.processLifespanLimitMs * (Math.random() / 5)
+  const target = new Date(Date.now() + Settings.processLifespanLimitMs)
+  ClsiMetrics.lifespanTargetTimestampSeconds.set(target.getTime() / 1000)
+  logger.info({ target }, 'Lifespan limited')
 
   setTimeout(() => {
     logger.info({}, 'shutting down, process is too old')
@@ -174,7 +185,7 @@ function runSmokeTest() {
   const INTERVAL = 30 * 1000
   if (
     smokeTest.lastRunSuccessful() &&
-    CompileController.timeSinceLastSuccessfulCompile() < INTERVAL / 2
+    CompileManager.timeSinceLastSuccessfulCompile() < INTERVAL / 2
   ) {
     logger.debug('skipping smoke tests, got recent successful user compile')
     return setTimeout(runSmokeTest, INTERVAL / 2)
@@ -188,11 +199,19 @@ function runSmokeTest() {
 
 app.get('/health_check', function (req, res) {
   if (Settings.processTooOld) {
+    ClsiMetrics.setHealthCheckStatus('processTooOld')
+    // HAProxy shows the reason phrase of a failed check on its stats page.
+    res.statusMessage = 'Lifespan limit reached'
     return res.status(500).json({ processTooOld: true })
   }
-  if (ProjectPersistenceManager.isAnyDiskCriticalLow()) {
+  if (DiskCleanup.isAnyDiskCriticalLow()) {
+    ClsiMetrics.setHealthCheckStatus('diskCritical')
+    res.statusMessage = 'Disk critically low'
     return res.status(500).json({ diskCritical: true })
   }
+  ClsiMetrics.setHealthCheckStatus(
+    smokeTest.lastRunSuccessful() ? 'ok' : 'smokeTest'
+  )
   smokeTest.sendLastResult(res)
 })
 
@@ -231,42 +250,7 @@ const loadTcpServer = net.createServer(function (socket) {
   })
 
   if (STATE === 'up' && Settings.internal.load_balancer_agent.report_load) {
-    let availableWorkingCpus
-    const currentLoad = os.loadavg()[0]
-
-    // staging clis's have 1 cpu core only
-    if (os.cpus().length === 1) {
-      availableWorkingCpus = 1
-    } else {
-      availableWorkingCpus = os.cpus().length - 1
-    }
-
-    const freeLoad = availableWorkingCpus - currentLoad
-    let freeLoadPercentage = Math.round((freeLoad / availableWorkingCpus) * 100)
-    if (ProjectPersistenceManager.isAnyDiskCriticalLow()) {
-      freeLoadPercentage = 0
-    }
-    if (ProjectPersistenceManager.isAnyDiskLow()) {
-      freeLoadPercentage = freeLoadPercentage / 2
-    }
-
-    if (
-      Settings.internal.load_balancer_agent.allow_maintenance &&
-      freeLoadPercentage <= 0
-    ) {
-      // When its 0 the server is set to drain implicitly.
-      // Drain will move new projects to different servers.
-      // Drain will keep existing projects assigned to the same server.
-      // Maint will more existing and new projects to different servers.
-      socket.write(`maint, 0%\n`, 'ASCII')
-    } else {
-      // Ready will cancel the maint state.
-      socket.write(`up, ready, ${Math.max(freeLoadPercentage, 1)}%\n`, 'ASCII')
-      if (freeLoadPercentage <= 0) {
-        // This metric records how often we would have gone into maintenance mode.
-        Metrics.inc('clsi-prevented-maint')
-      }
-    }
+    socket.write(`${LoadAgent.getReply()}\n`, 'ASCII')
     socket.end()
   } else {
     socket.write(`${STATE}\n`, 'ASCII')
@@ -283,7 +267,9 @@ loadHttpServer.post('/state/up', function (req, res, next) {
 })
 
 loadHttpServer.post('/state/down', function (req, res, next) {
-  STATE = 'down'
+  // Only the VM shutdown script calls this. HAProxy shows the text after the
+  // '#' next to the DOWN state on its stats page. The '#' must start a word.
+  STATE = 'down #shutting down'
   logger.debug('getting message to set server to down')
   res.sendStatus(204)
 })
@@ -311,28 +297,36 @@ if (import.meta.main) {
     )
   }
 
-  app.listen(port, host, error => {
-    if (error) {
-      logger.fatal({ error }, `Error starting CLSI on ${host}:${port}`)
-    } else {
-      logger.debug(`CLSI starting up, listening on ${host}:${port}`)
-      if (Settings.smokeTest) {
-        runSmokeTest()
-      }
+  const server = app.listen(port, host, () => {
+    logger.debug(`CLSI starting up, listening on ${host}:${port}`)
+    if (Settings.smokeTest) {
+      runSmokeTest()
     }
   })
+  server.on('error', error => {
+    logger.fatal({ err: error }, `Error starting CLSI on ${host}:${port}`)
+    process.exit(1)
+  })
 
-  loadTcpServer.listen(loadTcpPort, host, function (error) {
-    if (error != null) {
-      throw error
-    }
+  loadTcpServer.on('error', error => {
+    logger.fatal(
+      { err: error },
+      `Error starting load tcp server on ${loadTcpPort}`
+    )
+    process.exit(1)
+  })
+  loadTcpServer.listen(loadTcpPort, host, function () {
     logger.debug(`Load tcp agent listening on load port ${loadTcpPort}`)
   })
 
-  loadHttpServer.listen(loadHttpPort, host, function (error) {
-    if (error != null) {
-      throw error
-    }
+  loadHttpServer.on('error', error => {
+    logger.fatal(
+      { err: error },
+      `Error starting load http server on ${loadHttpPort}`
+    )
+    process.exit(1)
+  })
+  loadHttpServer.listen(loadHttpPort, host, function () {
     logger.debug(`Load http agent listening on load port ${loadHttpPort}`)
   })
 }

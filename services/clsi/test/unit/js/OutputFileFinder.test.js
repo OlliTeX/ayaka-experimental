@@ -79,5 +79,20 @@ describe('OutputFileFinder', function () {
         'sneaky-file',
       ])
     })
+
+    it('should not take files named like the answer of an async compile', async function (ctx) {
+      createTree(ctx.directory, {
+        'overleaf.async.json': '{"status":"success"}',
+        'overleaf.async.first': '',
+      })
+      const { outputFiles } =
+        await ctx.OutputFileFinder.promises.findOutputFiles(
+          ctx.resources,
+          ctx.directory
+        )
+      expect(outputFiles.map(file => file.path)).to.have.members(
+        ctx.output_paths
+      )
+    })
   })
 })

@@ -1,23 +1,14 @@
 import OError from '@overleaf/o-error'
-import Path from 'node:path'
 import RequestParser from './RequestParser.js'
 import CompileManager from './CompileManager.js'
 import Settings from '@overleaf/settings'
 import Metrics from '@overleaf/metrics'
-import ProjectPersistenceManager from './ProjectPersistenceManager.js'
+import * as DiskCleanup from './DiskCleanup.js'
+import * as CompileState from './CompileState.js'
 import logger from '@overleaf/logger'
 import Errors from './Errors.js'
-import CLSICacheHandler from './CLSICacheHandler.js'
 import { parseReq, z, zz } from '@overleaf/validation-tools'
 import { compileRequestBodySchema } from './schemas.js'
-
-const { notifyCLSICacheAboutBuild } = CLSICacheHandler
-
-let lastSuccessfulCompileTimestamp = 0
-
-function timeSinceLastSuccessfulCompile() {
-  return Date.now() - lastSuccessfulCompileTimestamp
-}
 
 // project_id is a Mongo ObjectId in the common case, but this service is also
 // hit directly by clsi-perf and by v1 submission/export flows using a bare
@@ -40,12 +31,28 @@ const clsiRoutingQueryFields = {
   clsiserverid: zz.clsiServerId().optional(),
 }
 
+// a status that is not answered with a 200
+const STATUS_CODES = {
+  'compile-in-progress': 423, // Locked
+  conflict: 409,
+  'missing-updates': 409,
+  unavailable: 503,
+  error: 500,
+}
+
 const compileSchema = z.object({
   params: projectOrUserParamsSchema,
   body: compileRequestBodySchema,
 })
 
 function compile(req, res, next) {
+  const persisted = req.get('X-Persisted-CLSI-Server-Id')
+  if (persisted && persisted !== Settings.apis.clsi.clsiServerId) {
+    // haproxy routed away from the persisted server, e.g. it is load-shedding or gone.
+    // web persists this server and retries here, so a stop request finds the compile.
+    Metrics.inc('compile-request-misdirected')
+    return res.status(421).end() // 421 Misdirected Request
+  }
   const { params, body } = parseReq(req, compileSchema, { logOnly: true })
   const timer = new Metrics.Timer('compile-request')
   RequestParser.parse(body, function (error, request) {
@@ -57,153 +64,78 @@ function compile(req, res, next) {
     if (params.user_id != null) {
       request.user_id = params.user_id
     }
-    ProjectPersistenceManager.markProjectAsJustAccessed(
-      request.project_id,
-      function (error) {
-        if (error) {
-          return next(error)
+    CompileState.recordUse(
+      CompileState.getCompileName(request.project_id, request.user_id)
+    )
+    const stats = {}
+    const timings = {}
+    const caller = new AbortController()
+    res.once('close', () => caller.abort())
+    CompileManager.doCompileWithLock(
+      request,
+      stats,
+      timings,
+      caller.signal,
+      (error, result) => {
+        let {
+          status,
+          error: compileError = null,
+          buildId,
+          outputFiles,
+          baseHistoryVersion,
+          clsiCacheShard,
+          first,
+          asyncContext,
+          stateVersion,
+        } = result || {}
+        if (outputFiles == null) {
+          outputFiles = []
         }
-        const stats = {}
-        const timings = {}
-        CompileManager.doCompileWithLock(
-          request,
-          stats,
-          timings,
-          (error, result) => {
-            let { buildId, outputFiles, baseHistoryVersion } = result || {}
-            let code, status
-            if (outputFiles == null) {
-              outputFiles = []
-            }
-            if (error instanceof Errors.AlreadyCompilingError) {
-              code = 423 // Http 423 Locked
-              status = 'compile-in-progress'
-            } else if (error instanceof Errors.FilesOutOfSyncError) {
-              code = 409 // Http 409 Conflict
-              status = 'conflict'
-              logger.warn(
-                {
-                  projectId: request.project_id,
-                  userId: request.user_id,
-                },
-                'files out of sync, please retry'
-              )
-            } else if (error instanceof Errors.MissingUpdatesError) {
-              code = 409
-              status = 'missing-updates'
-              baseHistoryVersion = error.info.baseHistoryVersion
-            } else if (
-              error?.code === 'EPIPE' ||
-              error instanceof Errors.TooManyCompileRequestsError
-            ) {
-              // docker returns EPIPE when shutting down
-              code = 503 // send 503 Unavailable response
-              status = 'unavailable'
-            } else if (error?.terminated) {
-              status = 'terminated'
-            } else if (error?.validate) {
-              status = `validation-${error.validate}`
-            } else if (error?.timedout) {
-              status = 'timedout'
-              logger.debug(
-                { err: error, projectId: request.project_id },
-                'timeout running compile'
-              )
-            } else if (error) {
-              status = 'error'
-              code = 500
-              logger.error(
-                { err: error, projectId: request.project_id },
-                'error running compile'
-              )
-            } else {
-              if (
-                outputFiles.some(
-                  file => file.path === 'output.pdf' && file.size > 0
-                )
-              ) {
-                status = 'success'
-                lastSuccessfulCompileTimestamp = Date.now()
-              } else if (request.stopOnFirstError) {
-                status = 'stopped-on-first-error'
-              } else {
-                status = 'failure'
-                logger.warn(
-                  { projectId: request.project_id, outputFiles },
-                  'project failed to compile successfully, no output.pdf generated'
-                )
-              }
+        if (error instanceof Errors.AlreadyCompilingError) {
+          status = 'compile-in-progress'
+        } else if (error instanceof Errors.FilesOutOfSyncError) {
+          status = 'conflict'
+          logger.warn(
+            {
+              projectId: request.project_id,
+              userId: request.user_id,
+            },
+            'files out of sync, please retry'
+          )
+        } else if (error instanceof Errors.MissingUpdatesError) {
+          status = 'missing-updates'
+          baseHistoryVersion = error.info.baseHistoryVersion
+        } else if (error instanceof Errors.TooManyCompileRequestsError) {
+          status = 'unavailable'
+        } else if (error) {
+          status = 'error'
+          logger.error(
+            { err: error, projectId: request.project_id },
+            'error running compile'
+          )
+        }
 
-              // log an error if any core files are found
-              if (outputFiles.some(file => file.path === 'core')) {
-                logger.error(
-                  { projectId: request.project_id, req, outputFiles },
-                  'core file found in output'
-                )
-              }
-            }
-
-            if (error) {
-              outputFiles = error.outputFiles || []
-              buildId = error.buildId
-            }
-
-            let clsiCacheShard
-            if (
-              status === 'success' &&
-              request.editorId &&
-              request.populateClsiCache
-            ) {
-              clsiCacheShard = notifyCLSICacheAboutBuild({
-                projectId: request.project_id,
-                userId: request.user_id,
-                buildId: outputFiles[0].build,
-                editorId: request.editorId,
-                outputFiles,
-                compileGroup: request.compileGroup,
-                stats,
-                timings,
-                options: {
-                  compiler: request.compiler,
-                  draft: request.draft,
-                  png2pdf: request.png2pdf,
-                  imageName: request.imageName
-                    ? Path.basename(request.imageName)
-                    : undefined,
-                  rootResourcePath: request.rootResourcePath,
-                  stopOnFirstError: request.stopOnFirstError,
-                },
-                metricsOpts: request.metricsOpts,
-              })
-            }
-
-            timer.done()
-            res.status(code || 200).send({
-              compile: {
-                status,
-                error: error?.message || error,
-                baseHistoryVersion,
-                stats,
-                timings,
-                buildId,
-                clsiCacheShard,
-                instanceType: Settings.apis.clsi.instanceType,
-                zone: Settings.apis.clsi.zone,
-                isSpotInstance: Settings.apis.clsi.isSpotInstance,
-                outputUrlPrefix: Settings.apis.clsi.outputUrlPrefix,
-                outputFiles: outputFiles.map(file => ({
-                  url:
-                    `${Settings.apis.clsi.downloadHost}/project/${request.project_id}` +
-                    (request.user_id != null
-                      ? `/user/${request.user_id}`
-                      : '') +
-                    `/build/${file.build}/output/${file.path}`,
-                  ...file,
-                })),
-              },
-            })
-          }
-        )
+        timer.done({ async: request.async ? 'true' : 'false' })
+        const resp = {
+          compile: {
+            status,
+            error: error?.message || error || compileError,
+            baseHistoryVersion,
+            stats,
+            timings,
+            buildId,
+            clsiCacheShard,
+            first,
+            asyncContext,
+            instanceType: Settings.apis.clsi.instanceType,
+            zone: Settings.apis.clsi.zone,
+            isSpotInstance: Settings.apis.clsi.isSpotInstance,
+            outputUrlPrefix: Settings.apis.clsi.outputUrlPrefix,
+            outputFiles,
+            stateVersion,
+          },
+        }
+        res.status(STATUS_CODES[status] ?? 200).send(resp)
       }
     )
   })
@@ -226,6 +158,38 @@ function stopCompile(req, res, next) {
   })
 }
 
+const waitForCompileSchema = z.object({
+  params: projectOrUserParamsSchema.extend({
+    build_id: zz.buildId(),
+  }),
+  query: z.strictObject({
+    timeoutMs: z.coerce.number().int().positive(),
+    // the state of the build that the caller saw
+    stateVersion: z.coerce.number().int().nonnegative().optional(),
+    ...clsiRoutingQueryFields,
+  }),
+})
+
+function waitForCompile(req, res, next) {
+  const { params, query } = parseReq(req, waitForCompileSchema)
+  const { project_id: projectId, user_id: userId, build_id: buildId } = params
+  const { timeoutMs, stateVersion } = query
+  const caller = new AbortController()
+  res.once('close', () => caller.abort())
+  CompileManager.waitForCompile(
+    projectId,
+    userId,
+    buildId,
+    AbortSignal.any([caller.signal, AbortSignal.timeout(timeoutMs)]),
+    stateVersion,
+    (error, body) => {
+      if (caller.signal.aborted) return
+      if (error) return next(error)
+      res.json(body)
+    }
+  )
+}
+
 function clearCache(req, res, next) {
   const { params } = parseReq(req, projectOrUserOnlyParamsSchema, {
     logOnly: true,
@@ -233,10 +197,14 @@ function clearCache(req, res, next) {
   const { project_id: projectId, user_id: userId } = params
   CompileManager.stopCompile(projectId, userId, error => {
     if (error) return next(OError.tag(error, 'stop compile'))
-    ProjectPersistenceManager.clearProject(projectId, userId, error => {
-      if (error) return next(OError.tag(error, 'clear project'))
-      res.sendStatus(204)
-    })
+    DiskCleanup.removeCompile(
+      CompileState.getCompileName(projectId, userId),
+      'cleared'
+    ).then(
+      // 423 when a compile took the lock after the stop.
+      removed => res.sendStatus(removed ? 204 : 423),
+      error => next(OError.tag(error, 'clear project'))
+    )
   })
 }
 
@@ -396,6 +364,8 @@ function wordcount(req, res, next) {
   const { project_id: projectId, user_id: userId } = params
   logger.debug({ image, file, projectId }, 'word count request')
 
+  // The compile dir may be recreated, track it for the disk cleanup.
+  CompileState.recordUse(CompileState.getCompileName(projectId, userId))
   CompileManager.wordcount(
     projectId,
     userId,
@@ -437,38 +407,31 @@ function wordcountWithSync(req, res, next) {
     if (userId != null) {
       request.user_id = userId
     }
-    ProjectPersistenceManager.markProjectAsJustAccessed(
+    CompileState.recordUse(CompileState.getCompileName(projectId, userId))
+    CompileManager.wordcount(
       projectId,
-      function (error) {
+      userId,
+      file,
+      image,
+      request,
+      function (error, result) {
+        if (error instanceof Errors.MissingUpdatesError) {
+          return res.status(409).json({
+            baseHistoryVersion: error.info.baseHistoryVersion,
+          })
+        }
+        if (error instanceof Errors.AlreadyCompilingError) {
+          return res.status(423).send('compile in progress') // Http 423 Locked
+        }
+        if (error instanceof Errors.TooManyCompileRequestsError) {
+          return res.status(503).send('too many concurrent requests')
+        }
         if (error) {
           return next(error)
         }
-        CompileManager.wordcount(
-          projectId,
-          userId,
-          file,
-          image,
-          request,
-          function (error, result) {
-            if (error instanceof Errors.MissingUpdatesError) {
-              return res.status(409).json({
-                baseHistoryVersion: error.info.baseHistoryVersion,
-              })
-            }
-            if (error instanceof Errors.AlreadyCompilingError) {
-              return res.status(423).send('compile in progress') // Http 423 Locked
-            }
-            if (error instanceof Errors.TooManyCompileRequestsError) {
-              return res.status(503).send('too many concurrent requests')
-            }
-            if (error) {
-              return next(error)
-            }
-            res.json({
-              texcount: result,
-            })
-          }
-        )
+        res.json({
+          texcount: result,
+        })
       }
     )
   })
@@ -481,11 +444,11 @@ function status(req, res, next) {
 export default {
   compile,
   stopCompile,
+  waitForCompile,
   clearCache,
   syncFromCode,
   syncFromPdf,
   wordcount,
   wordcountWithSync,
   status,
-  timeSinceLastSuccessfulCompile,
 }

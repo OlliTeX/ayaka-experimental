@@ -1264,6 +1264,29 @@ describe('DockerRunner', () => {
       })
     })
 
+    describe('when the container no longer exists', () => {
+      beforeEach(ctx => {
+        ctx.fakeError = new Error('No such container')
+        ctx.fakeError.statusCode = 404
+        ctx.fakeContainer = {
+          kill: sinon.stub().callsArgWith(0, ctx.fakeError),
+        }
+        ctx.Docker.prototype.getContainer = sinon
+          .stub()
+          .returns(ctx.fakeContainer)
+      })
+
+      it('should treat the missing container as already stopped', async ctx => {
+        await new Promise((resolve, reject) => {
+          ctx.DockerRunner.kill(ctx.containerId, err => {
+            if (err) return reject(err)
+            expect(err).to.equal(undefined)
+            resolve()
+          })
+        })
+      })
+    })
+
     describe('when container.kill produces a legitimate error', () => {
       beforeEach(ctx => {
         ctx.fakeError = new Error('woops')
