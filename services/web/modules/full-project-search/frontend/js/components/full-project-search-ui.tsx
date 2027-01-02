@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { useLayoutContext } from '@/shared/context/layout-context'
 import { useProjectContext } from '@/shared/context/project-context'
 import {
+  historySnapshotDocs,
   MatchedFile as MatchedFileType,
   searchSnapshot,
 } from '../util/search-snapshot'
@@ -36,11 +37,13 @@ import { FullProjectSearchResults } from './full-project-search-results'
 import { signalWithTimeout } from '@/utils/abort-signal'
 import RailPanelHeader from '@/features/ide-react/components/rail/rail-panel-header'
 import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
+import { useSnapshotContext } from '@/features/ide-react/context/snapshot-context'
 
 const FullProjectSearchUI: FC = () => {
   const { t } = useTranslation()
   const { setProjectSearchIsOpen } = useLayoutContext()
   const { projectSnapshot } = useProjectContext()
+  const { historyOt, snapshot } = useSnapshotContext()
   const { openDocs } = useEditorManagerContext()
   const { pathInFolder } = useFileTreePathContext()
 
@@ -59,12 +62,28 @@ const FullProjectSearchUI: FC = () => {
 
   const abortControllerRef = useRef<AbortController | null>(null)
 
+  // The docs to search, where the editor is already holding them: a project whose files
+  // history owns is searched in the snapshot the editor works on, which is the project as
+  // this session has it. Read on submit rather than remembered, the snapshot being
+  // changed in place.
+  const localDocs = historyOt && snapshot ? historySnapshotDocs(snapshot) : null
+
+  // Nothing to search yet, rather than something else to search: on a project whose
+  // files history owns, the docs are the editor's snapshot and it has not bootstrapped.
+  // `projectSnapshot` is not a stand-in for it -- it answers with what history holds
+  // rather than what this session has, which is why the effect below never refreshes
+  // it here -- so the search waits for the snapshot instead of taking that path.
+  const notReady = historyOt && !snapshot
+
   // start fetching the snapshot when the project search UI opens
   useEffect(() => {
+    // Not where the editor holds the docs already: there is nothing to fetch, and a
+    // fetch would answer with what history holds rather than what this session has.
+    if (historyOt) return
     projectSnapshot.refresh().catch(error => {
       debugConsole.error(error)
     })
-  }, [projectSnapshot])
+  }, [historyOt, projectSnapshot])
 
   const currentDocPath = useMemo(() => {
     return currentDoc && pathInFolder(currentDoc.doc_id)
@@ -102,13 +121,23 @@ const FullProjectSearchUI: FC = () => {
       setLoading(true)
       setError(undefined)
       try {
-        await openDocs.awaitBufferedOps(
-          signalWithTimeout(abortControllerRef.current.signal, 5000)
-        )
+        if (notReady) {
+          return
+        }
+        if (!localDocs) {
+          // The docs are the server's to hold, so what is being edited here has to reach
+          // it and come back before there is anything current to search.
+          await openDocs.awaitBufferedOps(
+            signalWithTimeout(abortControllerRef.current.signal, 5000)
+          )
 
-        await projectSnapshot.refresh()
+          await projectSnapshot.refresh()
+        }
         if (!abortControllerRef.current.signal.aborted) {
-          const results = await searchSnapshot(projectSnapshot, searchQuery)
+          const results = await searchSnapshot(
+            localDocs ?? projectSnapshot,
+            searchQuery
+          )
           setMatchedFiles(results)
         }
       } catch (error) {
@@ -118,7 +147,7 @@ const FullProjectSearchUI: FC = () => {
         setLoading(false)
       }
     },
-    [openDocs, projectSnapshot, t]
+    [localDocs, notReady, openDocs, projectSnapshot, t]
   )
 
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -213,11 +242,17 @@ const FullProjectSearchUI: FC = () => {
                 autoComplete="off"
                 ref={searchInputRef}
                 onInput={handleInput}
+                disabled={notReady}
                 placeholder={`${t('search_all_project_files')}…`}
               />
             </Col>
             <Col className="col-auto">
-              <OLButton type="submit" className="btn btn-primary" size="sm">
+              <OLButton
+                type="submit"
+                className="btn btn-primary"
+                size="sm"
+                disabled={notReady}
+              >
                 {t('search')}
               </OLButton>
             </Col>

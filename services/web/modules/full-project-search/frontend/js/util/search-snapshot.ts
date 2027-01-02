@@ -1,6 +1,6 @@
 import { Text } from '@codemirror/state'
 import { RegExpCursor, SearchCursor, SearchQuery } from '@codemirror/search'
-import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
+import { Snapshot } from '@overleaf/editor-core'
 import { categorizer, regexpWordTest, stringWordTest } from './search'
 import { sendSearchEvent } from '@/features/event-tracking/search-events'
 import { populateEditorRedesignSegmentation } from '@/shared/hooks/use-editor-analytics'
@@ -17,10 +17,36 @@ export type MatchedFile = {
   hits: Hit[]
 }
 
+/**
+ * The docs of a project, as a search reads them.
+ */
+export type SearchableDocs = {
+  getDocPaths(): string[]
+  getDocContents(path: string): string | null
+}
+
+/**
+ * The editable docs of the snapshot the editor works on, including changes
+ * history has not stored yet, so a search needs nothing flushed or fetched. A
+ * doc the session never loaded has no content here; loading it is
+ * `HistoryOtDocs.preloadDocs`'s job.
+ */
+export function historySnapshotDocs(snapshot: Snapshot): SearchableDocs {
+  return {
+    getDocPaths: () =>
+      snapshot
+        .getFilePathnames()
+        .filter(path => snapshot.getFile(path)?.isEditable()),
+    getDocContents: path =>
+      snapshot.getFile(path)?.getContent({ filterTrackedDeletes: true }) ??
+      null,
+  }
+}
+
 const toLowerCase = (string: string) => string.toLowerCase()
 
 export const searchSnapshot = async (
-  projectSnapshot: ProjectSnapshot,
+  docs: SearchableDocs,
   searchQuery: SearchQuery
 ) => {
   if (!searchQuery.search.trim().length) {
@@ -47,10 +73,10 @@ export const searchSnapshot = async (
     )
   }
 
-  const docPaths = projectSnapshot.getDocPaths()
+  const docPaths = docs.getDocPaths()
 
   for (const path of docPaths) {
-    const content = projectSnapshot.getDocContents(path)
+    const content = docs.getDocContents(path)
     if (content) {
       const lines = content.split('\n')
       const text = Text.of(lines)
