@@ -124,7 +124,6 @@ const ChangeTag = forwardRef<HTMLElement, TagProps>(
               </OLButton>
               <OLButton
                 variant="danger"
-                disabled={isLoading}
                 isLoading={isLoading}
                 loadingLabel={t('deleting')}
                 onClick={localDeleteHandler}
