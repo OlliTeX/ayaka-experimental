@@ -1,4 +1,4 @@
-import { formatTime } from '@/features/utils/format-date'
+import { formatTime } from '@/shared/utils/format-date'
 import { useTranslation } from 'react-i18next'
 import { LoadedUpdate } from '../../services/types/update'
 

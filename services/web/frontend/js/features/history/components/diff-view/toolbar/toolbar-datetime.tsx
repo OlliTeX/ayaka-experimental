@@ -1,5 +1,5 @@
 import { Trans } from 'react-i18next'
-import { formatTime } from '../../../../utils/format-date'
+import { formatTime } from '@/shared/utils/format-date'
 import type { HistoryContextValue } from '../../../context/types/history-context-value'
 
 type ToolbarDatetimeProps = {

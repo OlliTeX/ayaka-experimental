@@ -1,4 +1,4 @@
-import { formatDate, fromNowDate } from '../../../../../utils/dates'
+import { formatDate, fromNowDate } from '@/shared/utils/format-date'
 import { Project } from '../../../../../../../types/project/dashboard/api'
 import { LastUpdatedBy } from '@/features/project-list/components/table/cells/last-updated-by'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'

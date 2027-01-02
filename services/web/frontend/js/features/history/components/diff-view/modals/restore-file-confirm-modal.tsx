@@ -1,4 +1,4 @@
-import { formatTime } from '@/features/utils/format-date'
+import { formatTime } from '@/shared/utils/format-date'
 import { useMemo } from 'react'
 import {
   OLModal,
