@@ -23,13 +23,15 @@ export type ButtonProps = {
   active?: boolean
   trailingIcon?: string | React.ReactNode
   type?: 'button' | 'reset' | 'submit'
-  variant?:
-    | 'primary'
-    | 'secondary'
-    | 'ghost'
-    | 'danger'
-    | 'danger-ghost'
-    | 'premium'
-    | 'premium-secondary'
-    | 'link'
+  variant?: ButtonVariants
 }
+
+export type ButtonVariants =
+  | 'primary'
+  | 'secondary'
+  | 'ghost'
+  | 'danger'
+  | 'danger-ghost'
+  | 'premium'
+  | 'premium-secondary'
+  | 'link'
