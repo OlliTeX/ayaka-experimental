@@ -7,6 +7,16 @@ export const trackedDeletesFromState = (state: EditorState) =>
 
 type OffsetTable = { pos: number; map: (pos: number) => number }[]
 
+// Adjacent tracked deletes produce entries at the same position; the later
+// one (which accounts for both deletes) must win.
+const addEntry = (table: OffsetTable, entry: OffsetTable[number]) => {
+  if (table[table.length - 1].pos === entry.pos) {
+    table[table.length - 1] = entry
+  } else {
+    table.push(entry)
+  }
+}
+
 export class TrackedDeletes {
   private offsets: {
     toCM6: OffsetTable
@@ -33,15 +43,15 @@ export class TrackedDeletes {
         const deletePos = change.range.pos
         const oldOffset = offset
         const newOffset = offset + deleteLength
-        this.offsets.toSnapshot.push({
+        addEntry(this.offsets.toSnapshot, {
           pos: change.range.pos - offset + 1,
           map: pos => pos + newOffset,
         })
-        this.offsets.toCM6.push({
+        addEntry(this.offsets.toCM6, {
           pos: change.range.pos,
           map: () => deletePos - oldOffset,
         })
-        this.offsets.toCM6.push({
+        addEntry(this.offsets.toCM6, {
           pos: change.range.pos + deleteLength,
           map: pos => pos - newOffset,
         })
