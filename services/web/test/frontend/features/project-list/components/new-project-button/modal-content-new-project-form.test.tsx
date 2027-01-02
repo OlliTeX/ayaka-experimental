@@ -57,6 +57,37 @@ describe('<ModalContentNewProjectForm />', function () {
     sinon.assert.calledWith(assignStub, `/project/${projectId}`)
   })
 
+  it('does not allow duplicate project creation while loading', async function () {
+    fetchMock.post('/project/new', new Promise(() => {}), {
+      name: 'create-project',
+    })
+
+    render(
+      <SplitTestProvider>
+        <ModalContentNewProjectForm onCancel={() => {}} />
+      </SplitTestProvider>
+    )
+
+    fireEvent.change(screen.getByLabelText('Project name'), {
+      target: { value: 'Test Name' },
+    })
+
+    const createButton = screen.getByRole('button', { name: 'Create' })
+    expect((createButton as HTMLButtonElement).disabled).to.equal(false)
+
+    fireEvent.click(createButton)
+    await waitFor(() =>
+      expect(createButton.getAttribute('data-ol-loading')).to.equal('true')
+    )
+    expect((createButton as HTMLButtonElement).disabled).to.equal(false)
+    expect(createButton.getAttribute('aria-disabled')).to.equal('true')
+
+    fireEvent.click(createButton)
+    await waitFor(() =>
+      expect(fetchMock.callHistory.calls('create-project')).to.have.length(1)
+    )
+  })
+
   it('redirects even when adding tags fails', async function () {
     const projectId = 'ab123'
 

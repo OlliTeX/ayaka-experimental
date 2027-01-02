@@ -61,6 +61,9 @@ function ModalContentNewProjectForm({
   }, [])
 
   const createNewProject = () => {
+    if (isLoading || redirecting) {
+      return
+    }
     runAsync(
       postJSON('/project/new', {
         body: {
@@ -146,7 +149,7 @@ function ModalContentNewProjectForm({
         <OLButton
           variant="primary"
           onClick={createNewProject}
-          disabled={projectName === '' || isLoading || redirecting}
+          disabled={projectName === '' || redirecting}
           isLoading={isLoading}
           loadingLabel={t('creating')}
         >
