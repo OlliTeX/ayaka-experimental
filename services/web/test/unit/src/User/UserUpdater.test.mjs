@@ -1182,6 +1182,42 @@ describe('UserUpdater', function () {
     })
   })
 
+  describe('unsuspendUser', function () {
+    beforeEach(function (ctx) {
+      ctx.auditLog = {
+        initiatorId: 'abc123',
+        ip: '0.0.0.0',
+        info: { script: true },
+      }
+    })
+
+    it('should unsuspend the user', async function (ctx) {
+      await ctx.UserUpdater.promises.unsuspendUser(ctx.user._id, ctx.auditLog)
+      expect(ctx.db.users.updateOne).to.have.been.calledWith(
+        { _id: ctx.user._id, suspended: true },
+        { $set: { suspended: false } }
+      )
+    })
+
+    it('should log the unsuspension to the audit log', async function (ctx) {
+      await ctx.UserUpdater.promises.unsuspendUser(ctx.user._id, ctx.auditLog)
+      expect(ctx.UserAuditLogHandler.promises.addEntry).to.have.been.calledWith(
+        ctx.user._id,
+        'account-suspension-lifted',
+        ctx.auditLog.initiatorId,
+        ctx.auditLog.ip,
+        ctx.auditLog.info
+      )
+    })
+
+    it('should handle not finding a suspended record to update', async function (ctx) {
+      ctx.db.users.updateOne.resolves({ matchedCount: 0 })
+      await expect(
+        ctx.UserUpdater.promises.unsuspendUser(ctx.user._id, ctx.auditLog)
+      ).to.be.rejectedWith(Errors.NotFoundError)
+    })
+  })
+
   describe('suspendUser', function () {
     beforeEach(function (ctx) {
       ctx.auditLog = {

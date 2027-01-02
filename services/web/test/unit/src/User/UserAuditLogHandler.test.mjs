@@ -27,6 +27,7 @@ describe('UserAuditLogHandler', function () {
     }
     ctx.UserAuditLogEntryMock = sinon.mock(UserAuditLogEntry)
     ctx.getUniqueManagedSubscriptionMemberOfMock = sinon.stub().resolves()
+    ctx.hasFeatureMock = sinon.stub().withArgs('saas').returns(true)
     vi.doMock(
       '../../../../app/src/Features/Subscription/SubscriptionLocator',
       () => ({
@@ -41,6 +42,12 @@ describe('UserAuditLogHandler', function () {
 
     vi.doMock('../../../../app/src/models/UserAuditLogEntry', () => ({
       UserAuditLogEntry,
+    }))
+
+    vi.doMock('../../../../app/src/infrastructure/Features', () => ({
+      default: {
+        hasFeature: ctx.hasFeatureMock,
+      },
     }))
 
     ctx.UserAuditLogHandler = (await import(MODULE_PATH)).default
@@ -89,6 +96,17 @@ describe('UserAuditLogHandler', function () {
             removedEmail: 'foo',
             script: true,
           }
+        )
+        ctx.UserAuditLogEntryMock.verify()
+      })
+
+      it('updates the log for an account suspension lift via script', async function (ctx) {
+        await ctx.UserAuditLogHandler.promises.addEntry(
+          ctx.userId,
+          'account-suspension-lifted',
+          undefined,
+          ctx.action.ip,
+          { script: true }
         )
         ctx.UserAuditLogEntryMock.verify()
       })
