@@ -80,7 +80,11 @@ describe('<EmailPreferencesForm />', function () {
     const button = screen.getByRole('button', { name: 'Unsubscribe' })
     fireEvent.click(button)
 
-    await screen.findByRole('button', { name: 'Saving…' })
+    const loadingButton = await screen.findByRole('button', {
+      name: 'Saving…',
+    })
+    expect(loadingButton.disabled).to.be.false
+    expect(loadingButton.getAttribute('aria-disabled')).to.equal('true')
 
     finishRequest({ status: 200, body: { subscribed: false } })
     await screen.findByRole('button', { name: 'Subscribe' })

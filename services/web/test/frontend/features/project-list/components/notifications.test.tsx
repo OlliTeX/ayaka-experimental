@@ -129,7 +129,8 @@ describe('<UserNotifications />', function () {
 
       fireEvent.click(joinBtn)
 
-      expect(joinBtn.disabled).to.be.true
+      expect(joinBtn.disabled).to.be.false
+      expect(joinBtn.getAttribute('aria-disabled')).to.equal('true')
 
       await waitForElementToBeRemoved(() =>
         screen.getByRole('button', { name: /joining/i })
@@ -935,6 +936,11 @@ describe('<UserNotifications />', function () {
       fireEvent.click(
         screen.getByRole('button', { name: /confirm affiliation/i })
       )
+      const loadingButton = await screen.findByRole('button', {
+        name: /reconfirming/i,
+      })
+      expect(loadingButton.disabled).to.be.false
+      expect(loadingButton.getAttribute('aria-disabled')).to.equal('true')
       sinon.assert.calledOnce(this.locationWrapperStub.assign)
       sinon.assert.calledWithMatch(
         this.locationWrapperStub.assign,

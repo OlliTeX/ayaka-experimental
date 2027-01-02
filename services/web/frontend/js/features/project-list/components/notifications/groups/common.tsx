@@ -97,7 +97,6 @@ function CommonNotification({ notification }: CommonNotificationProps) {
                 variant="secondary"
                 isLoading={isLoading}
                 loadingLabel={t('joining')}
-                disabled={isLoading}
                 onClick={() => handleAcceptInvite(notification)}
               >
                 {t('join_project')}

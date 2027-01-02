@@ -60,7 +60,6 @@ function EmailPreferencesForm() {
           <OLButton
             variant="danger"
             onClick={handleToggleSubscription}
-            disabled={isLoading}
             isLoading={isLoading}
             loadingLabel={`${t('saving')}…`}
           >
@@ -70,7 +69,6 @@ function EmailPreferencesForm() {
           <OLButton
             variant="primary"
             onClick={handleToggleSubscription}
-            disabled={isLoading}
             isLoading={isLoading}
             loadingLabel={`${t('saving')}…`}
           >
