@@ -5,6 +5,7 @@ import React, {
   useContext,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import {
@@ -16,6 +17,7 @@ import {
   DropdownHeader,
   Button,
 } from 'react-bootstrap'
+import type { DropdownProps } from 'react-bootstrap'
 import type {
   OLDropdownProps,
   OLDropdownItemProps,
@@ -38,6 +40,30 @@ type DropdownInternalContextValue = {
 const DropdownInternalContext =
   createContext<DropdownInternalContextValue | null>(null)
 
+function assignRef<T>(ref: React.ForwardedRef<T>, value: T | null) {
+  if (typeof ref === 'function') {
+    ref(value)
+  } else if (ref) {
+    ref.current = value
+  }
+}
+
+// Mirrors focusUnlessInUseElsewhere in the source editor
+function focusUnlessInUseElsewhere(
+  toggle: HTMLElement,
+  menu: HTMLElement | null
+) {
+  const active = toggle.ownerDocument.activeElement
+  if (
+    active &&
+    active !== toggle.ownerDocument.body &&
+    !menu?.contains(active)
+  ) {
+    return
+  }
+  toggle.focus()
+}
+
 // Owner r20: dropdowns opened from the navbar / drawer must be exclusive —
 // opening one closes any other open OLDropdown, instead of leaving several
 // menus stacked open. Opt out per instance by passing a controlled `show`.
@@ -52,23 +78,35 @@ export function OLDropdown({
   const [uncontrolledShow, setUncontrolledShow] = useState(false)
   const closeSelf = useCallback(() => setUncontrolledShow(false), [])
   const controlled = controlledShow !== undefined
-  const handleToggle = useCallback(
-    (next: boolean) => {
+  const handleToggle = useCallback<NonNullable<DropdownProps['onToggle']>>(
+    (nextShow, meta) => {
       if (!controlled) {
-        if (next) {
+        if (nextShow) {
           const previous = closeActiveDropdown
           closeActiveDropdown = closeSelf
           if (previous) previous()
         } else if (closeActiveDropdown === closeSelf) {
           closeActiveDropdown = null
         }
-        setUncontrolledShow(next)
+        setUncontrolledShow(nextShow)
       }
-      onToggle?.(next)
+      onToggle?.(nextShow)
+      if (
+        !nextShow &&
+        meta.source === 'select' &&
+        toggleElementRef.current
+      ) {
+        focusUnlessInUseElsewhere(
+          toggleElementRef.current,
+          menuElementRef.current
+        )
+      }
     },
     [controlled, closeSelf, onToggle]
   )
   const [toggleCount, setToggleCount] = useState(0)
+  const toggleElementRef = useRef<HTMLElement | null>(null)
+  const menuElementRef = useRef<HTMLElement | null>(null)
 
   const registerToggle = useCallback(() => {
     setToggleCount(c => c + 1)
@@ -76,7 +114,12 @@ export function OLDropdown({
   }, [])
 
   const value = useMemo(
-    () => ({ registerToggle, hasToggle: toggleCount > 0 }),
+    () => ({
+      registerToggle,
+      hasToggle: toggleCount > 0,
+      toggleElementRef,
+      menuElementRef,
+    }),
     [registerToggle, toggleCount]
   )
 
@@ -194,32 +237,54 @@ export const OLDropdownToggle = forwardRef<
   HTMLButtonElement,
   OLDropdownToggleProps
 >((props, ref) => {
-  const registerToggle = useContext(DropdownInternalContext)?.registerToggle
+  const context = useContext(DropdownInternalContext)
+  const registerToggle = context?.registerToggle
+  const toggleElementRef = context?.toggleElementRef
 
   useLayoutEffect(() => registerToggle?.(), [registerToggle])
 
-  return <DropdownToggle {...props} ref={ref} />
+  const mergedRef = useCallback(
+    (element: HTMLButtonElement | null) => {
+      if (toggleElementRef) {
+        toggleElementRef.current = element
+      }
+      assignRef(ref, element)
+    },
+    [ref, toggleElementRef]
+  )
+
+  return <DropdownToggle {...props} ref={mergedRef} />
 })
 OLDropdownToggle.displayName = 'OLDropdownToggle'
 
-export const OLDropdownMenu = forwardRef<
-  typeof DropdownMenu,
-  OLDropdownMenuProps
->(({ as = 'ul', className, ...props }, ref) => {
-  const context = useContext(DropdownInternalContext)
+export const OLDropdownMenu = forwardRef<HTMLElement, OLDropdownMenuProps>(
+  ({ as = 'ul', className, ...props }, ref) => {
+    const context = useContext(DropdownInternalContext)
+    const menuElementRef = context?.menuElementRef
 
-  return (
-    <DropdownMenu
-      as={as}
-      role="menu"
-      className={classnames(className, {
-        'dropdown-menu-popper': !!context?.hasToggle,
-      })}
-      {...props}
-      ref={ref}
-    />
-  )
-})
+    const mergedRef = useCallback(
+      (element: HTMLElement | null) => {
+        if (menuElementRef) {
+          menuElementRef.current = element
+        }
+        assignRef(ref, element)
+      },
+      [ref, menuElementRef]
+    )
+
+    return (
+      <DropdownMenu
+        as={as}
+        role="menu"
+        className={classnames(className, {
+          'dropdown-menu-popper': !!context?.hasToggle,
+        })}
+        {...props}
+        ref={mergedRef}
+      />
+    )
+  }
+)
 OLDropdownMenu.displayName = 'OLDropdownMenu'
 
 export function OLDropdownDivider({

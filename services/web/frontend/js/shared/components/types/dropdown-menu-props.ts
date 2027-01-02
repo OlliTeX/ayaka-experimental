@@ -38,6 +38,7 @@ export type OLDropdownItemProps = PropsWithChildren<
     disabled?: boolean
     eventKey?: string | number
     href?: string
+    id?: string
     leadingIcon?: string | React.ReactNode
     onClick?: React.MouseEventHandler
     onMouseEnter?: React.MouseEventHandler
@@ -51,6 +52,7 @@ export type OLDropdownItemProps = PropsWithChildren<
     download?: boolean | string
     rel?: string
     translate?: React.HTMLAttributes<HTMLElement>['translate']
+    lang?: string
   } & React.AriaAttributes & { [key: `data-${string}`]: unknown }
 >
 
@@ -82,6 +84,7 @@ export type OLDropdownMenuProps = PropsWithChildren<
     popperConfig?: DropdownMenuProps['popperConfig']
     tabIndex?: number
     onKeyDown?: (event: React.KeyboardEvent) => void
+    role?: AriaRole
   } & React.AriaAttributes
 >
 
